@@ -15,3 +15,16 @@ PR: local validation merge only; no merge or push to `main`
 - **RLA-001 — WS5 dependency is prose-only.** The relationship auditor found issue #1 says WS5 depends on integrated WS1–WS4 heads, while no native dependency/blocked-by relationship is observable. WS1–WS5 issue numbers were not guessed. Status: follow-up for relationship reconciliation.
 
 No repair has been applied. This checkpoint is an append-only review artifact for the local validation branch.
+
+## WS5 independent re-review — round 2
+
+Checkpoint: 2026-09-18 UTC; state=PASS_WITH_FOLLOWUPS
+Branch/worktree: `agent/ws5/ws5-integration-review`; `/home/ash/documents/nix-arbor/worktrees/agent-ws5-ws5-integration-review`
+Integrated head: `8c9a1d00c5021bc20d33f0e922b1c1da23337848` (local merge of WS4 repair `731758f901fa5f1c8ab5a09ed76449b4e45d59b1`)
+Default main: unchanged at `9c391650c6da4ecfffdc453389ebca2912756250`; human-stop boundary preserved
+
+Evidence: forced recursive probe exit 47 produced `NOT_READY` and process exit 1; real recursive probe exit 128 produced `NOT_READY` and process exit 1; controlled successful probe produced `READY_WITH_RECOMMENDATIONS` and exit 0. `bash -n`, all Codex TOML parsing, strict Codex smoke, `nix develop --command true`, `nix flake check --no-update-lock-file`, `scripts/codex-setup` controlled success, `git diff --check`, and worktree safety checks passed. Real `scripts/codex-setup` safely stopped with `NOT_READY` on the malformed pre-existing recursive submodule mapping.
+
+Disposition: RF-001 remains open non-blocking (README/template sandbox-policy wording mismatch). RF-002 remains an environment follow-up. RF-003 remains an auth/network limitation. RF-004 is FIXED and independently verified; no fall-through to READY remains. RLA-001 is unchanged: current native issue state still has no parent, sub-issues, blocked-by, blocking, or closed-by-PR relationships, matching the prior read-only auditor evidence; no ambiguous relationships were inferred.
+
+Trust audit: confidence=high for RF-004 repair behavior and local acceptance checks; least-trusted claims are native GitHub rendering/permissions and the controlled success shim versus a fresh network-backed recursive fixture; untested path is a real multi-level initialized submodule checkout; next evidence is an agreed RF-001 wording repair and native relationship reconciliation if concrete workstream issue IDs are created.
