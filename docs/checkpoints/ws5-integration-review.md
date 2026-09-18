@@ -1,0 +1,16 @@
+# WS5 integration review checkpoint
+
+Checkpoint: 2026-09-18 UTC; state=REVIEWING
+Branch/worktree: `agent/ws5/ws5-integration-review`; `/home/ash/documents/nix-arbor/worktrees/agent-ws5-ws5-integration-review`
+Base/head: `main @ 9c391650c6da4ecfffdc453389ebca2912756250`; local integration head `3280a451c7001093484eb8e2d1374402fb8fbe07`
+Integrated heads: WS1 `00f7202d8e5290a4d12b987ba060fd35f235dd55`; WS2 `3781733aaf8c3c6045a39c40692db9440464bf3f`; WS3 `85ee4a9aac79ba039bf8d2e2c4eac150242ee7df`; WS4 `a1913fe493c5a8bb282759ce244a2a560314117b`
+PR: local validation merge only; no merge or push to `main`
+
+## Findings recorded before repair
+
+- **RF-001 — role-template README contradicts template contents.** The README says reusable templates contain no sandbox policy, but `adviser.toml`, `prompt-loader.toml`, `reviewer.toml`, and `verifier.toml` set `sandbox_mode`. A repair contract must either narrow the README claim to exclude role execution boundaries or remove those per-role settings after confirming Codex role semantics. Affected SHA: `3280a451c7001093484eb8e2d1374402fb8fbe07`. Status: open, non-blocking documentation/config-boundary follow-up.
+- **RF-002 — recursive submodule readiness remains environment-sensitive.** Direct `scripts/codex-setup` succeeds, while `git submodule update --init --recursive` exits 128 because the pre-existing `references/flake-devbox` tree contains `docs/plans/dendritic/dendritic` without a mapping in its `.gitmodules`. The helper intentionally initializes direct submodules only. A repair contract is not requested unless the project wants recursive reference-submodule readiness to be a gate. Affected SHA: `3280a451c7001093484eb8e2d1374402fb8fbe07`. Status: documented follow-up/limitation.
+- **RF-003 — live GitHub authentication became unavailable during the audit.** The initial issue read succeeded, but later `gh auth status` reported an invalid token and direct `git ls-remote` could not resolve GitHub. No token was printed or stored; live relationship conclusions are limited to the successful issue snapshot plus the bounded auditor's public-page evidence. Status: environment limitation, not an implementation repair.
+- **RLA-001 — WS5 dependency is prose-only.** The relationship auditor found issue #1 says WS5 depends on integrated WS1–WS4 heads, while no native dependency/blocked-by relationship is observable. WS1–WS5 issue numbers were not guessed. Status: follow-up for relationship reconciliation.
+
+No repair has been applied. This checkpoint is an append-only review artifact for the local validation branch.
