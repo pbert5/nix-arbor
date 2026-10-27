@@ -152,3 +152,19 @@ Do not expose the physical Docker socket, use global `docker system prune`,
 change the existing ZFS dataset, or claim the full CI/OCI platform is accepted
 based on these basic workflows. Keep `R640_CI_READY` unset until its broader
 original acceptance criteria have passed.
+
+## Browser-only CI screenshots on R640
+
+The runner image includes the Chromium native libraries and basic fonts used by
+Playwright 1.56.1 on Ubuntu 24.04. The browser binary is installed by the
+consumer workflow; the runner remains non-root.
+
+An existing container does not acquire new packages automatically. `rebuild`
+is an alias for idempotent `up` and does not rebuild an existing image.
+`up-up` builds with `--pull --no-cache` and force-recreates the selected
+container, but its image tag is shared across repository projects. Neither is
+an isolated production refresh procedure. For an approved refresh, validate a
+uniquely tagged image, establish that the selected runner is idle and dispatch
+is controlled, and use a per-service Compose override that selects the unique
+image while preserving the registration volume. Record the existing image ID
+and rollback procedure before recreating the selected service.
