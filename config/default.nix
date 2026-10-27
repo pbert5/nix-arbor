@@ -32,6 +32,7 @@ let
         nh
         tailscale
         zfs
+        bubblewrap
         inputs.codex-nixpkgs.legacyPackages.${pkgs.system}.codex
         inputs.codex-switch.packages.${pkgs.system}.codex-switch
         rtk
