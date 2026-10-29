@@ -267,3 +267,8 @@ The operator-managed, repository-scoped Docker Compose runner tools are
 documented in [the runner guide](docs/github-runners.md). They do not modify
 NixOS services or grant jobs the host Docker socket. Enroll only private
 repositories, and route only trusted workflow events to the runner labels.
+
+For eVolver, run `./tools/evolver/switch` to switch remotely through the
+configured `root-evolver` SSH alias. `--check` evaluates the target hostname;
+`--dry-run` builds its system closure locally without activation. Configure the
+SSH alias and its key on the machine running the command.

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
+case "${1:-}" in
+  '')
+    [[ $# -eq 0 ]] || exit 2
+    exec nixos-rebuild switch --flake "$repo_root#eVolver" --target-host root-evolver
+    ;;
+  --check)
+    [[ $# -eq 1 ]] || exit 2
+    host=$(nix eval --raw "$repo_root#nixosConfigurations.eVolver.config.networking.hostName")
+    [[ $host == eVolver ]] || { printf 'Unexpected hostname: %s\n' "$host" >&2; exit 1; }
+    printf 'Flake target: %s#eVolver\n' "$repo_root"
+    ;;
+  --dry-run)
+    [[ $# -eq 1 ]] || exit 2
+    exec nix build --no-link "$repo_root#nixosConfigurations.eVolver.config.system.build.toplevel"
+    ;;
+  -h|--help)
+    [[ $# -eq 1 ]] || exit 2
+    printf 'Usage: %s [--check | --dry-run]\nDefault: switch eVolver remotely via root-evolver.\n' "$0"
+    ;;
+  *) printf 'Usage: %s [--check | --dry-run]\n' "$0" >&2; exit 2 ;;
+esac
