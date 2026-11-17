@@ -93,8 +93,8 @@ if [[ $op == identity/init-self ]]; then touch "$fixture/initialized"; fi
 fingerprint=$(printf '%064d' 0)
 if [[ -e $fixture/restarted && -n ${rotate:-} ]]; then fingerprint=$(printf '%064d' 1); fi
 if [[ -e $fixture/initialized ]]; then
-  data=$(jq -nc --arg node "${foreign:-$node}" --arg fp "$fingerprint" '{nodeId:$node,initialized:true,generation:1,
-    publicFingerprint:$fp,localGenesis:true,selfRooted:true,parents:0,peers:0,records:{accepted:1,total:1,quarantined:0},projection:{total:1}}')
+  data=$(jq -nc --arg node "${foreign:-$node}" --arg fp "$fingerprint" --argjson parents "${parents:-0}" '{nodeId:$node,initialized:true,generation:1,
+    publicFingerprint:$fp,localGenesis:true,selfRooted:true,parents:$parents,peers:0,records:{accepted:1,total:1,quarantined:0},projection:{total:1}}')
 elif [[ $op == identity/inspect ]]; then
   data='{"nodeId":null,"initialized":false,"localGenesis":false}'
 else
@@ -144,6 +144,10 @@ no_mutation
 actual_host=eVolver "$cli" init-self eVolver >/dev/null
 [[ ! -s routes ]]
 "$cli" summary eVolver | jq -e '.records.accepted == 1' >/dev/null
+parents=1 "$cli" inspect eVolver | jq -e '.selfRooted and .parents == 1' >/dev/null
+parents=1 "$cli" summary eVolver | jq -e '.parents == 1' >/dev/null
+parents=1 expect_failure "$cli" inspect r640-0
+parents=2 expect_failure "$cli" summary eVolver
 : > log
 foreign=other expect_failure "$cli" init-self r640-0
 no_mutation
