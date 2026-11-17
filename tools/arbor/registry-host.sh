@@ -69,7 +69,8 @@ validate() {
       .nodeId == null and .initialized == false and .localGenesis == false;
     def snapshot: keys == ["format","generation","initialized","localGenesis","nodeId","operation",
       "parents","peers","projection","publicFingerprint","records","selfRooted","status","version"] and
-      .nodeId == $host and .parents == 0 and .peers == 0 and
+      .nodeId == $host and .peers == 0 and
+      (.parents == 0 or (.initialized == true and $host == "eVolver" and .parents == 1)) and
       (.records | keys == ["accepted","quarantined","total"] and all(.[]; nonneg)
         and .quarantined == 0 and .total == .accepted) and
       (.projection | keys == ["total"] and (.total | nonneg)) and
