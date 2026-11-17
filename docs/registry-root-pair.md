@@ -24,6 +24,8 @@ Use the reviewed Nix Arbor checkout and the exact Registry component commit supp
 )
 ```
 
+Before any separately approved upgrade or rollback, stop both Registry and transport services on each affected host and verify the old transport process has exited. The new service gives transport a separate account; a surviving old transport still has access to Registry signing state. Preserve both state directories. Existing custom token and socket paths require an ownership and permissions preflight; do not change or regenerate a live token while either daemon is running.
+
 Under the normal host change approval, copy each closure to its corresponding host with `nix copy --to ssh://HOST CLOSURE`, using the existing verified SSH alias. On that host, record the current system path, review `nix store diff-closures /run/current-system CLOSURE` and deploy that exact closure through the normal NixOS system-profile workflow. For an approved temporary activation, `sudo CLOSURE/bin/switch-to-configuration test` uses the new services until the next system switch or reboot. Require matching deployments and healthy services on **both** machines before pairing. Preserve the Registry state directories and local keys during upgrades and recovery.
 
 On each trusted console, run the following from the reviewed root checkout. Record each node's public fingerprint and exchange the expected fingerprints over an independently authenticated channel. Each host must have its own distinct fingerprint, local genesis, generation one, and the expected hostname. For a new relationship, both have zero parents and peers.
