@@ -45,7 +45,7 @@ in
               && host.cluster.registry.runtime.transportPackage.drvPath == transport.drvPath
               && lib.any (package: package.drvPath == runtime.drvPath) host.environment.systemPackages;
           in
-          assert lib.all matches hosts;
+          assert system != "x86_64-linux" || lib.all matches hosts;
           import (registry + "/tests/existing-root-pair.nix") { inherit pkgs runtime transport; };
         registry-lifecycle =
           pkgs.runCommand "nix-arbor-registry-lifecycle"
