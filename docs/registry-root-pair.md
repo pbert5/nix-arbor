@@ -4,7 +4,7 @@ This operation records one directed parent relationship, from `r640-0` to `eVolv
 
 ## Prepare both hosts
 
-Use the reviewed Nix Arbor checkout and the exact Registry component commit supplied in the implementation handoff. The default root flake still uses the published Registry pin. Build both host systems on the management machine from an archive of the selected commit. The override applies to the daemon, transport module and installed CLI on each host.
+Use the reviewed Nix Arbor checkout and the exact Registry component commit supplied in the implementation handoff. The root flake pins the reviewed Registry candidate; verify the lock before building. Build both host systems on the management machine from an archive of the selected commit. The override applies to the daemon, transport module and installed CLI on each host.
 
 ```bash
 : "${REGISTRY_REPO:?set to the local arbor-registry checkout}"
