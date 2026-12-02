@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Deletes ALL containers, volumes, images, unused networks, and build cache
+# on the Docker daemon selected by the current Docker context.
+docker ps -aq | xargs -r docker rm -f
+docker volume ls -q | xargs -r docker volume rm
+docker system prune --all --force --volumes
+docker builder prune --all --force
