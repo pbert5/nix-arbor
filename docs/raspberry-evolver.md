@@ -1,15 +1,14 @@
 # raspberry-evolver
 
-This is a headless Raspberry Pi 4 Model B configuration. Ethernet uses DHCP;
-an optional selected NetworkManager Wi-Fi profile provides a backup. The Pi
-enrolls in Tailscale on first boot and accepts SSH for the shared operator
-public keys as `ash`. The Pioreactor HAT and Evolver application stack are
-separate future work.
+This headless Raspberry Pi 4 Model B uses Ethernet with DHCP and an optional
+NetworkManager Wi-Fi backup. First boot starts Tailscale enrollment. SSH
+accepts the operator's public keys as `ash`. The HAT and Evolver application
+stack are planned for the hardware phase.
 
 ## Build and personalize
 
-From a committed Nix Arbor checkout on a machine with a working aarch64 Nix
-builder and enough free disk space:
+To build and personalize in one session, run these commands from a committed
+Nix Arbor checkout with a working ARM build route.
 
 ```sh
 ./tools/raspberry-evolver/doctor
@@ -17,21 +16,16 @@ builder and enough free disk space:
 ```
 
 Once the build finishes, paste the Tailscale Linux install command or just its
-auth key at the hidden prompt. The tool extracts the key as data; it never
-executes the pasted command. Prefer a fresh single-use, non-ephemeral key for
+auth key at the hidden prompt. The tool extracts the key from the pasted text
+without executing it. Prefer a fresh single-use, non-ephemeral key for
 each image. Account approval, key expiry and Tailnet Lock can still require
 operator action. Do not paste a real key into chat, Git or a shell command.
 
-For Wi-Fi, select one simple WPA-PSK NetworkManager profile from the source
-machine. Put a private, owner-only copy somewhere outside the checkout and
-pass it with `--wifi-file /path/to/profile.nmconnection`. The profile must
-contain its saved PSK and be readable by the operator; the tool removes
-source interface and connection identities and configures DHCP. It does not
-support enterprise Wi-Fi or external certificates. Delete the private copy
-when finished. Ethernet does not require this profile.
-
-On the machine that has the saved Wi-Fi connection, use the filename of the
-selected profile. With the clean image and manifest present on that machine:
+To personalize on eVolver, copy the clean image and its adjacent `.img.json`
+manifest into the same directory there. Select the NetworkManager profile for
+the backup network. It must use WPA-PSK and include the saved PSK. The tool
+gives the Pi its own connection UUID, drops source interface bindings and
+configures DHCP. Substitute the selected filename and clean image path below.
 
 ```sh
 nmcli -f NAME,TYPE,FILENAME connection show
@@ -42,19 +36,10 @@ rm -- "$private/backup.nmconnection"
 rmdir -- "$private"
 ```
 
-To build and personalize on different machines, run `image --build-only` on
-the builder, securely copy the printed clean image **and its adjacent `.json`
-manifest** to the operator machine, and run:
-
-```sh
-./tools/raspberry-evolver/image --from /path/to/clean.img --wifi-file /path/to/profile.nmconnection
-```
-
-Omit `--wifi-file` when no Wi-Fi backup is needed. Build outputs and private
-copies live outside the repository under `${XDG_STATE_HOME:-$HOME/.local/state}/raspberry-evolver`.
-The personalized image and any copies contain credentials, even after a Pi
-boots; protect and dispose of them accordingly. Deleting a file does not
-guarantee secure erasure.
+For Ethernet only, omit `--wifi-file`. Build outputs and private copies live
+under `${XDG_STATE_HOME:-$HOME/.local/state}/raspberry-evolver`. A saved
+personalized image still holds both credentials after the Pi boots. Protect
+every copy.
 
 Keep the clean image and manifest together. For each additional card, run
 `image --from` on that pair with a fresh Tailscale key. This skips both Nix
@@ -62,8 +47,8 @@ evaluation and image assembly.
 
 ### Building on r640-0
 
-r640-0 already has working AArch64 emulation. Run the build from the committed
-Pi checkout. This command limits parallelism on the shared host:
+r640-0 already has working AArch64 emulation. This invocation builds a clean
+image in the Pi checkout and limits parallelism on the shared host.
 
 ```sh
 cd /home/ash/documents/nix-arbor/.worktrees/raspberry-evolver-takeover
@@ -80,10 +65,14 @@ on r640-0. On x86, the image tool runs ext4 creation, partitioning and
 compression natively. An ARM builder or emulation prepares the Pi system and
 boot files. On ARM the tool uses the standard upstream SD image directly.
 
-On a different builder, this smoke test builds and prints its architecture:
+On a different builder, use this smoke test to build and print its architecture.
 
 ```sh
-cat "$(nix build --no-link --print-out-paths --impure --expr 'let p = import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = "aarch64-linux"; }; in p.runCommand "arm-builder-smoke" {} "uname -m > $out"')"
+probe=$(nix build --no-link --print-out-paths --impure --expr '
+  let p = import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = "aarch64-linux"; };
+  in p.runCommand ("arm-builder-smoke-" + toString builtins.currentTime)
+    { allowSubstitutes = false; } "uname -m > $out"')
+cat "$probe"
 ```
 
 The r640-0 smoke build printed `aarch64` after the operator activated
@@ -124,8 +113,9 @@ command requests privileged inspection and then requires the exact printed
 device identity and size. It refuses mounted or conflicting devices and checks
 the written byte range. It does not unmount devices or prove the Pi will boot.
 
-Insert the card in the Pi 4B, attach Ethernet and power it on. Confirm
-`raspberry-evolver` appears in the intended tailnet, then run:
+Insert the card in the Pi 4B, attach Ethernet and power it on. Once
+`raspberry-evolver` appears in the intended tailnet, check service status,
+root capacity and the preferred route.
 
 ```sh
 ./tools/raspberry-evolver/status --remote ash@raspberry-evolver
