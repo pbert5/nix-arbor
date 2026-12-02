@@ -202,17 +202,17 @@
     },
     "codex-nixpkgs": {
       "locked": {
-        "lastModified": 1793144846,
-        "narHash": "sha256-jPcJp45r05yMJ/rs910CayfbVEJMt9V9AStdaPXi3mE=",
+        "lastModified": 1794576620,
+        "narHash": "sha256-dVPQmm5Z3t4Skuum5106Tm1GZvf5IEV2lDwXKEoxC+Q=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1a0314d79053f08f889d7a2545eae9d22fa47937",
+        "rev": "63540c6f9fe6d8bd93905a9865b60974390d6473",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1a0314d79053f08f889d7a2545eae9d22fa47937",
+        "rev": "63540c6f9fe6d8bd93905a9865b60974390d6473",
         "type": "github"
       }
     },
