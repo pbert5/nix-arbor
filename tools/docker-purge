@@ -1,9 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deletes ALL containers, volumes, images, unused networks, and build cache
-# on the Docker daemon selected by the current Docker context.
-docker ps -aq | xargs -r docker rm -f
-docker volume ls -q | xargs -r docker volume rm
-docker system prune --all --force --volumes
+# Preserves nix-arbor action runners and their volumes on the selected daemon.
+# Deletes other containers and volumes, unused images and networks, and build cache.
+declare -A keep_volumes=()
+containers=$(docker ps -a --format '{{.ID}} {{.Names}}')
+while read -r id name; do
+  [[ -n $id ]] || continue
+  if [[ $name == nix-arbor-runner-* ]]; then
+    mounts=$(docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$id")
+    while IFS= read -r volume; do
+      [[ -z $volume ]] || keep_volumes["$volume"]=1
+    done <<< "$mounts"
+  else
+    docker rm -f "$id"
+  fi
+done <<< "$containers"
+
+volumes=$(docker volume ls -q)
+while IFS= read -r volume; do
+  if [[ -n $volume && $volume != nix-arbor-runner-* && ! ${keep_volumes[$volume]+set} ]]; then
+    docker volume rm "$volume"
+  fi
+done <<< "$volumes"
+docker image prune --all --force
+docker network prune --force
 docker builder prune --all --force
