@@ -29,6 +29,17 @@ in
     in
     {
       checks = {
+        ${
+          if (inputs.arbor-manager.lib.nodeAdminProfileVersion or 0) == 1 then
+            "node-admin-consumer-vm"
+          else
+            null
+        } =
+          import ../tests/node-admin/consumer-vm.nix {
+            inherit inputs;
+            pkgs = inputs.arbor-registry.inputs.nixpkgs.legacyPackages.${system};
+            nodeAdmin = config.flake.nixosModules.arborNodeAdmin;
+          };
         fastfetch-status =
           pkgs.runCommand "nix-arbor-fastfetch-status"
             {

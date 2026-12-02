@@ -1,4 +1,5 @@
 """Publish public evidence for the dedicated NixOS OpenBao unit after private custody setup."""
+from contextlib import contextmanager
 import http.client
 import json
 import os
@@ -16,6 +17,8 @@ SOCKET = "/run/arbor-node-openbao/api.sock"
 STATE = "/var/lib/arbor-node-openbao"
 CUSTODY = Path("/var/lib/arbor-node-custody")
 OUTPUT = Path("/run/arbor-node-admin/authority.json")
+PREREQUISITE = OUTPUT.with_name("custody-authority.json")
+ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, http.client.HTTPException, subprocess.SubprocessError)
 
 
 def private_file(name):
@@ -30,32 +33,53 @@ def private_file(name):
         return f.read(16385).strip()
 
 
-def observe(node, uid, findmnt):
-    custody = json.loads(private_file("retirement.json"))
-    if custody["nodeId"] != node or custody["initialRootRetired"] is not True or custody["exclusiveLocalStorage"] is not True:
-        raise ValueError("custody incomplete")
-    cluster = str(uuid.UUID(custody["clusterId"]))
-    fstype = subprocess.check_output([findmnt, "-n", "-T", STATE, "-o", "FSTYPE"], text=True).strip()
-    if fstype not in {"ext4", "xfs", "btrfs", "zfs", "f2fs"}:
-        raise ValueError("unverified storage")
-    storage = os.stat(STATE, follow_symlinks=False)
-    if not stat.S_ISDIR(storage.st_mode) or storage.st_uid != uid or storage.st_mode & 0o077:
-        raise ValueError("unverified storage owner")
+class Node:
+    def __init__(self, node, uid, findmnt, binary, config, systemctl):
+        self.node, self.uid = node, int(uid)
+        self.binary, self.config, self.systemctl = binary, config, systemctl
+        storage = os.stat(STATE, follow_symlinks=False)
+        self.storage_id = f"{storage.st_dev}:{storage.st_ino}"
+        declaration = json.loads(private_file("storage.json"))
+        if (declaration.get("nodeId") != node or declaration.get("storageId") != self.storage_id
+                or declaration.get("exclusiveLocalStorage") is not True):
+            raise ValueError("exclusive storage has not been commissioned")
+        fstype = subprocess.check_output([findmnt, "-n", "-T", STATE, "-o", "FSTYPE"], text=True).strip()
+        if fstype not in {"ext4", "xfs", "btrfs", "zfs", "f2fs"}:
+            raise ValueError("unverified storage")
+        if not stat.S_ISDIR(storage.st_mode) or storage.st_uid != self.uid or storage.st_mode & 0o077:
+            raise ValueError("unverified storage owner")
 
-    def read(path, token=None):
-        conn = http.client.HTTPConnection("localhost", timeout=2)
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    @contextmanager
+    def connect(self, expected=None):
+        with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(2)
             sock.connect(SOCKET)
-            pid, peer_uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-            if peer_uid != uid or os.path.samefile(f"/proc/{pid}/ns/net", "/proc/1/ns/net"):
-                raise ValueError("unverified socket peer")
-            interfaces = Path(f"/proc/{pid}/net/dev").read_text().splitlines()[2:]
+            pid, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            proc = Path(f"/proc/{pid}")
+            ticks = int((proc / "stat").read_text().rsplit(")", 1)[1].split()[19])
+            peer = (pid, ticks)
+            if uid != self.uid or (expected is not None and expected != peer):
+                raise ValueError("unexpected server process")
+            main_pid = subprocess.check_output([self.systemctl, "show", "-p", "MainPID", "--value",
+                                                "arbor-node-openbao.service"], text=True)
+            if pid != int(main_pid) or not os.path.samefile(proc / "exe", self.binary):
+                raise ValueError("unexpected service executable")
+            cmdline = (proc / "cmdline").read_bytes().split(b"\0")
+            if cmdline != [os.fsencode(self.binary), b"server", b"-config", os.fsencode(self.config), b""]:
+                raise ValueError("unexpected server configuration")
+            if not os.path.samefile(proc / "root" / STATE.lstrip("/"), STATE):
+                raise ValueError("server sees different storage")
+            if os.path.samefile(proc / "ns/net", "/proc/1/ns/net"):
+                raise ValueError("unverified service network")
+            interfaces = (proc / "net/dev").read_text().splitlines()[2:]
             if {line.split(":", 1)[0].strip() for line in interfaces} != {"lo"}:
                 raise ValueError("service network has external interfaces")
-            if not any(line.rstrip().endswith("/arbor-node-openbao.service") for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines()):
-                raise ValueError("unexpected service unit")
-            start = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+            yield sock, peer
+
+    def read(self, path, peer, token=None):
+        with self.connect(peer) as (sock, _):
+            conn = http.client.HTTPConnection("localhost")
+            conn.auto_open = False
             conn.sock = sock
             headers = {"X-Vault-No-Request-Forwarding": "true"}
             if token:
@@ -64,39 +88,58 @@ def observe(node, uid, findmnt):
             response = conn.getresponse()
             if response.status != 200:
                 raise ValueError("unavailable observation")
-            return (pid, start), json.loads(response.read(262145))
+            contents = response.read(262145)
+            if len(contents) > 262144:
+                raise ValueError("oversized observation")
+            return json.loads(contents)
 
-    peer, health = read("sys/health")
-    if health.get("cluster_id") != cluster or health.get("standby") is not False or health.get("sealed") is not False:
-        raise ValueError("unhealthy or mismatched server")
-    # The installed service uses a private network namespace and exposes only the Unix API outside it.
-    # The observer credential grants only this read. It never initializes or unseals Bao.
-    peer2, config = read("sys/storage/raft/configuration", private_file("observer.token"))
-    servers = config["data"]["config"]["servers"]
-    if peer != peer2 or len(servers) != 1 or servers[0].get("node_id") != node:
-        raise ValueError("unverified membership")
-    if servers[0].get("address") != "127.0.0.1:8201" or servers[0].get("voter") is not True or servers[0].get("leader") is not True:
-        raise ValueError("unverified leader")
-    return dict(version=1, nodeId=node, clusterId=cluster, storage="raft", exclusiveLocalStorage=True,
-                singleServerEnforced=True, remoteJoinDisabled=True, operatorBootstrapComplete=True,
-                initialRootRetired=True, peerPid=peer[0], peerStartTicks=peer[1], observedAt=int(time.time()),
-                voterCount=1, memberCount=1, privateNetworkEnforced=True, raftNodeId=node)
+    def readiness(self, peer):
+        receipt = json.loads(private_file("retirement.json"))
+        if (receipt.get("nodeId") != self.node or receipt.get("storageId") != self.storage_id
+                or receipt.get("initialRootRetired") is not True or receipt.get("operatorBootstrapComplete") is not True):
+            raise ValueError("custody incomplete")
+        cluster = str(uuid.UUID(receipt["clusterId"]))
+        health = self.read("sys/health", peer)
+        if health.get("cluster_id") != cluster or health.get("standby") is not False or health.get("sealed") is not False:
+            raise ValueError("unhealthy or mismatched server")
+        config = self.read("sys/storage/raft/configuration", peer, private_file("observer.token"))
+        servers = config["data"]["config"]["servers"]
+        if len(servers) != 1 or servers[0].get("node_id") != self.node:
+            raise ValueError("unverified membership")
+        leader = servers[0]
+        if leader.get("address") != "127.0.0.1:8201" or leader.get("voter") is not True or leader.get("leader") is not True:
+            raise ValueError("unverified leader")
+        return dict(clusterId=cluster, storage="raft", operatorBootstrapComplete=True, initialRootRetired=True,
+                    voterCount=1, memberCount=1, raftNodeId=self.node)
+
+
+def publish(path, data):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        try:
+            json.dump(data, f)
+            f.flush()
+            os.fchmod(f.fileno(), 0o644)
+            os.replace(f.name, path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
 
 
 def main():
     try:
-        data = observe(sys.argv[1], int(sys.argv[2]), sys.argv[3])
-        with tempfile.NamedTemporaryFile("w", dir=OUTPUT.parent, delete=False) as f:
-            try:
-                json.dump(data, f)
-                f.flush()
-                os.fchmod(f.fileno(), 0o644)
-                os.replace(f.name, OUTPUT)
-            finally:
-                Path(f.name).unlink(missing_ok=True)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, http.client.HTTPException, subprocess.SubprocessError):
+        node = Node(*sys.argv[1:])
+        with node.connect() as (_, peer):
+            evidence = dict(version=1, nodeId=node.node, storageId=node.storage_id, exclusiveLocalStorage=True,
+                            singleServerEnforced=True, remoteJoinDisabled=True, privateNetworkEnforced=True,
+                            peerPid=peer[0], peerStartTicks=peer[1], observedAt=int(time.time()))
+        publish(PREREQUISITE, evidence)
+    except ERRORS:
+        PREREQUISITE.unlink(missing_ok=True)
         OUTPUT.unlink(missing_ok=True)
-        # Absence is a normal state before the node's private custody ceremony.
+        return
+    try:
+        publish(OUTPUT, {**evidence, **node.readiness(peer)})
+    except ERRORS:
+        OUTPUT.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

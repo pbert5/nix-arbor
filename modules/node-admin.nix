@@ -20,6 +20,7 @@ let
   socket = mkOption { type = runtimePath; };
   peerUid = mkOption { type = types.ints.unsigned; };
   bao = cfg.standaloneOpenBao;
+  baoBinary = "${baoPackages.${pkgs.stdenv.hostPlatform.system}.openbao}/bin/bao";
   service = types.submodule { options = { inherit socket peerUid; }; };
   bindings = lib.mapAttrsToList (
     name: value: lib.filterAttrs (_: v: v != null) (value // { id = name; })
@@ -56,6 +57,8 @@ let
     listener "unix" {
       address = "/run/arbor-node-openbao/api.sock"
       socket_mode = "0660"
+      socket_user = "arbor-node-openbao"
+      socket_group = "arbor-node-openbao"
       tls_disable = true
     }
   '';
@@ -149,8 +152,10 @@ in
               name:
               lib.elem name [
                 "registry"
+                "registry-maintenance"
                 "network"
                 "yggdrasil"
+                "custody"
               ]
             ) (lib.attrNames cfg.services);
             message = "arbor-node-admin accepts only named local component services.";
@@ -175,55 +180,55 @@ in
           isSystemUser = true;
           group = "arbor-node-openbao";
         };
-        systemd.tmpfiles.rules = [
-          "d /run/arbor-node-admin 0755 root root -"
-          "d /var/lib/arbor-node-custody 0700 root root -"
-        ];
-        systemd.services.arbor-node-openbao = {
-          description = "Standalone node OpenBao with an isolated Raft transport";
-          wantedBy = [ "multi-user.target" ];
-          serviceConfig = {
-            User = "arbor-node-openbao";
-            Group = "arbor-node-openbao";
-            RuntimeDirectory = "arbor-node-openbao";
-            RuntimeDirectoryMode = "0755";
-            StateDirectory = "arbor-node-openbao";
-            StateDirectoryMode = "0700";
-            UMask = "0077";
-            PrivateNetwork = true;
-            RestrictAddressFamilies = [
-              "AF_UNIX"
-              "AF_INET"
-              "AF_INET6"
-            ];
-            ProtectSystem = "strict";
-            ProtectHome = true;
-            NoNewPrivileges = true;
-            ExecStart = "${
-              baoPackages.${pkgs.stdenv.hostPlatform.system}.openbao
-            }/bin/bao server -config ${serverConfig}";
-            Restart = "on-failure";
+        systemd = {
+          tmpfiles.rules = [
+            "d /run/arbor-node-admin 0755 root root -"
+            "d /var/lib/arbor-node-custody 0700 root root -"
+          ];
+          services.arbor-node-openbao = {
+            description = "Standalone node OpenBao with an isolated Raft transport";
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              User = "arbor-node-openbao";
+              Group = "arbor-node-openbao";
+              RuntimeDirectory = "arbor-node-openbao";
+              RuntimeDirectoryMode = "0755";
+              StateDirectory = "arbor-node-openbao";
+              StateDirectoryMode = "0700";
+              UMask = "0077";
+              PrivateNetwork = true;
+              RestrictAddressFamilies = [
+                "AF_UNIX"
+                "AF_INET"
+                "AF_INET6"
+              ];
+              ProtectSystem = "strict";
+              ProtectHome = true;
+              NoNewPrivileges = true;
+              ExecStart = "${baoBinary} server -config ${serverConfig}";
+              Restart = "on-failure";
+            };
           };
-        };
-        systemd.services.arbor-node-authority = {
-          description = "Observe this node's OpenBao custody and local Raft member";
-          after = [ "arbor-node-openbao.service" ];
-          serviceConfig = {
-            Type = "oneshot";
-            ExecStart = "${pkgs.python3}/bin/python3 ${./node-admin-authority.py} ${cfg.nodeId} ${toString bao.uid} ${pkgs.util-linux}/bin/findmnt";
-            ProtectSystem = "strict";
-            ReadWritePaths = [ "/run/arbor-node-admin" ];
-            ProtectHome = true;
-            NoNewPrivileges = true;
-            RestrictAddressFamilies = [ "AF_UNIX" ];
+          services.arbor-node-authority = {
+            description = "Observe this node's OpenBao custody and local Raft member";
+            after = [ "arbor-node-openbao.service" ];
+            serviceConfig = {
+              Type = "oneshot";
+              ExecStart = "${pkgs.python3}/bin/python3 ${./node-admin-authority.py} ${cfg.nodeId} ${toString bao.uid} ${pkgs.util-linux}/bin/findmnt ${baoBinary} ${serverConfig} ${pkgs.systemd}/bin/systemctl";
+              ProtectSystem = "strict";
+              ReadWritePaths = [ "/run/arbor-node-admin" ];
+              ProtectHome = true;
+              NoNewPrivileges = true;
+              RestrictAddressFamilies = [ "AF_UNIX" ];
+            };
           };
-        };
-        systemd.timers.arbor-node-authority = {
-          wantedBy = [ "timers.target" ];
-          timerConfig = {
-            OnBootSec = "2s";
-            OnUnitInactiveSec = "5s";
-            AccuracySec = "1s";
+          timers.arbor-node-authority = {
+            wantedBy = [ "timers.target" ];
+            timerConfig = {
+              OnBootSec = "2s";
+              OnUnitInactiveSec = "5s";
+              AccuracySec = "1s";
+            };
           };
         };
       })
