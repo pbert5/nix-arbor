@@ -61,6 +61,25 @@
             addKeysToAgent = "no";
             forwardAgent = false;
           };
+          # Pinned host-bootstrap.json endpoint; source identities already granted.
+          t320-0 = {
+            hostname = "100.97.17.20";
+            user = "ash";
+            identityFile = "/home/ash/.ssh/r640-0";
+            identitiesOnly = true;
+            identityAgent = "$SSH_AUTH_SOCK";
+            addKeysToAgent = "no";
+            forwardAgent = false;
+          };
+          t320-0-desktop = {
+            hostname = "100.97.17.20";
+            user = "ash";
+            identityFile = "/home/ash/.ssh/cluster-leader-ed25519";
+            identitiesOnly = true;
+            identityAgent = "$SSH_AUTH_SOCK";
+            addKeysToAgent = "no";
+            forwardAgent = false;
+          };
           bal-lab = {
             hostname = "bal-lab.glbrc.org";
             user = "psilbert";

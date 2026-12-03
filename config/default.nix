@@ -200,6 +200,7 @@ let
     machinesPath = ./machines;
     extraModules = [ { time.timeZone = "America/Chicago"; } ];
     profiles = {
+      cli = [ serverTools ];
       inherit
         arborParticipant
         desktop

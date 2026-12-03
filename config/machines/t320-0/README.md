@@ -1,0 +1,93 @@
+# T320 thin host
+
+Scoped reconstruction on `agent/codex/t320-thin` from origin/main
+`2a8a55451d27a9383ba39dd1022612454951519c`. The approved task is the
+workstream contract: one writer, no workers, no merge, deployment, remote
+T320 connection, secrets, disk operations, or unrelated changes. Publication
+is authorized only to that branch. Validation is syntax, scoped review and
+one lightweight Nix evaluation when inputs are available; no large suite.
+
+The eVolver machine descriptor is the thin template. The shared server/CLI
+profiles supply headless tools (including devcontainer), with host Docker.
+Registry and private-overlay enrollment are not prerequisites. Historical
+configuration is inspected at flake-devbox
+`c9aec10d5610a86473324812737bab05510ee521`; no runtime imports use references.
+
+The old draft `29a0746357075357204c956ea052c18b39c92e44` was absent from the
+local object database, and no existing Work attachment retrieval tool was
+available. This is reconstructed source, not that exact patch; byte-for-byte
+and behavioral differences from that unavailable draft cannot be established.
+
+## Retained infrastructure
+
+System and Home Manager state versions remain `25.11`. Root and EFI use `nixos-root` and `NIXBOOT` labels; there is no installer or
+partitioning configuration. ZFS retains host ID `21f0da5a`, imports `big` and
+`fast`, and leaves historically faulted `small` alone. The existing safeguard
+marks replicated LXD backup descendants `canmount=noauto` at service startup;
+it is carried over, not executed by preparation. LVM scanning stays disabled.
+The historical eno1/eno2 NetworkManager bridge is retained because Desktop
+traffic passes through it. Confirm it still matches the physical wiring.
+
+The historical override sets EFI variable writes to true, but its comment and
+`docs/cluster-ops/deployment/fleet-rollout.md` explicitly describe full NVRAM
+and fallback boot with false. This host uses false; operator confirmation of
+fallback boot remains necessary before switching.
+
+Tape drivers and persistent changer/dual-drive identifiers are retained in
+`/etc/t320-0/tape-devices.json`, with Ash in the tape group. No LTFS package,
+backup jobs, automatic tape commands or Docker-in-Docker are included.
+
+RomM retains Podman service names, the `romm` network, MariaDB `romm` database
+and `romm-user`, `/var/lib/romm` bind mounts, both existing secret env files,
+`/fast/GameLibrary`, port 8095 (firewall allowance on Tailscale only), and ten scan workers. Nothing initializes
+secrets, changes library ownership, or initiates a scan. A prerequisite fails
+if the existing database, paths, or env files are absent, or `/fast` is not
+mounted. Images use the historical tags with `pull = "never"` to prevent
+an accidental application/database upgrade. The operator must verify the
+existing root Podman image cache and image versions before switching.
+No runtime state or image cache was inspected during preparation.
+
+## SSH and unresolved migration dependencies
+
+The static catalog uses the historical bootstrap Tailscale address
+`100.97.17.20`, without Registry or invented host fingerprints. From R640 use
+`t320-0` with `/home/ash/.ssh/r640-0`; from Desktop use `t320-0-desktop` with
+`/home/ash/.ssh/cluster-leader-ed25519`. T320 grants the existing public
+operator/deployment and R640 key sets to Ash. Private identities remain on
+the source machines. Routing and key possession have not been tested live.
+No verified Laptop Toodle identity or routing was found; access from it
+remains blocked pending an operator-verified public key and source route.
+Do not assume canoodle or an unrelated operator key identifies that laptop.
+
+Historical `/big/GameLibrary` NFS is separate from RomM's fast library. The
+pinned inventory names R640 and Desktop as clients using `.ygg` names; the
+media guide uses `-ygg` aliases. Current Arbor sources contain no such mount,
+but that does not prove the live clients have stopped using it. The thin
+host does not recreate the old private Ygg/NFS/annex stack. **Do not switch
+until the operator establishes whether that export or annex listener is still
+needed.** If active, preserve the legacy configuration until a scoped follow-up
+retains verified peer addresses, the private interface, exact export allowlist
+and mount routing. Do not replace the allowlist with `*` or open NFS globally.
+
+## Operator action after review and integration
+
+From the intended on-disk checkout on T320, after the code reaches main:
+
+```sh
+./tools/machines/t320-0/switch
+```
+
+The script checks the local hostname and uses `path:<current-checkout>#t320-0`
+so local edits are included. It has no clean-tree gate or Git operations.
+Preparation never runs it. Review backups, runtime image/state availability,
+NFS/annex usage, network wiring, EFI fallback, and laptop access before any
+activation. A configuration evaluation does not validate those live facts.
+
+## Preparation review
+
+Scoped self-review only: no independent reviewer/worker was launched, as
+requested. The diff retains the root flake lock and every component pin.
+NixOS assertions and selected storage/container/SSH/CLI values evaluated
+offline with available locked inputs. Nix syntax, formatting, Bash syntax
+and whitespace checks are the bounded checks; no system build, broad test suite,
+flake check, activation or live-host validation is claimed.
