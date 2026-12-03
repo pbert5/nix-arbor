@@ -10,6 +10,8 @@ in
 {
   networking.hostId = "21f0da5a";
   boot.supportedFilesystems = [ "zfs" ];
+  # The root filesystem is ext4; never force-import a root pool.
+  boot.zfs.forceImportRoot = false;
   # small is historically FAULTED/UNAVAIL: do not auto-import or repair it.
   boot.zfs.extraPools = [
     "big"

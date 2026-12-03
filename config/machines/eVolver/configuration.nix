@@ -46,7 +46,7 @@
       inherit inputs;
       system = pkgs.stdenv.hostPlatform.system;
     })
-    inputs.codex-switch.packages.${pkgs.system}.codex-switch
+    inputs.codex-switch.packages.${pkgs.stdenv.hostPlatform.system}.codex-switch
     jq
     ripgrep
     fd

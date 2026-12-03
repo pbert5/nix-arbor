@@ -117,7 +117,7 @@ in
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      matchBlocks = config.arbor.environment.public.sshHosts;
+      settings = import ../modules/ssh-settings.nix config.arbor.environment.public.sshHosts;
     };
   };
   home-manager.users.madeline = {
@@ -127,7 +127,7 @@ in
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      matchBlocks = config.arbor.environment.public.sshHosts;
+      settings = import ../modules/ssh-settings.nix config.arbor.environment.public.sshHosts;
     };
   };
 }
