@@ -10,7 +10,37 @@ let
     (lib.hasPrefix "2.34." version && lib.versionAtLeast version "2.34.9")
     || (lib.hasPrefix "2.35." version && lib.versionAtLeast version "2.35.3");
   bundles = lib.mapAttrsToList (_: machine: machine.config.security.pki.caBundle) machines;
+  baseline =
+    machine:
+    let
+      c = machine.config;
+    in
+    lib.any (p: (p.pname or "") == "git-annex") c.environment.systemPackages
+    && c.services.clamav.updater.enable
+    && !c.services.clamav.daemon.enable
+    && c.systemd.timers.clamav-staging-scan.wantedBy == [ "timers.target" ]
+    && c.systemd.services.clamav-staging-scan.requires == [ "clamav-freshclam.service" ]
+    && lib.hasInfix "/bin/unshare --mount --propagation private " c.systemd.services.clamav-staging-scan.serviceConfig.ExecStart
+    && c.services.fail2ban.enable == c.services.openssh.enable
+    && (
+      !c.services.openssh.enable
+      || (
+        c.services.fail2ban.jails.sshd.enabled
+        && c.services.fail2ban.jails.DEFAULT.settings.backend == "systemd"
+        && c.services.openssh.settings.LogLevel == "VERBOSE"
+        &&
+          c.services.fail2ban.banaction
+          == (if c.networking.nftables.enable then "nftables-multiport" else "iptables-multiport")
+        &&
+          builtins.attrNames c.services.fail2ban.jails == [
+            "DEFAULT"
+            "sshd"
+          ]
+        && c.services.fail2ban.ignoreIP == [ ]
+      )
+    );
 in
+assert lib.all baseline (builtins.attrValues machines);
 assert !patchedNix "2.34.8";
 assert !patchedNix "2.35.2";
 assert !patchedNix "2.36.0";
