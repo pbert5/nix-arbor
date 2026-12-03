@@ -198,7 +198,43 @@ let
   machines = inputs.arbor-manager.lib.mkMachines {
     inherit inputs;
     machinesPath = ./machines;
-    extraModules = [ { time.timeZone = "America/Chicago"; } ];
+    extraModules = [
+      { time.timeZone = "America/Chicago"; }
+      ({ config, pkgs, ... }: {
+        environment.systemPackages = [ pkgs.git-annex ];
+        services.clamav.updater.enable = true;
+        systemd.tmpfiles.rules = [ "d /var/lib/download-staging 0755 root root - -" ];
+        systemd.services.clamav-staging-scan = {
+          description = "Scan download staging with ClamAV";
+          after = [ "clamav-freshclam.service" ];
+          requires = [ "clamav-freshclam.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStartPre = pkgs.writeShellScript "clamav-staging-mount-check" ''
+              set -eu
+              ${pkgs.util-linux}/bin/findmnt --raw --noheadings --output TARGET > "$RUNTIME_DIRECTORY/mounts"
+              if ${pkgs.gnugrep}/bin/grep -Eq '^/var/lib/download-staging(/|$)' "$RUNTIME_DIRECTORY/mounts"; then
+                echo "Refusing to scan mounted content under download staging" >&2
+                exit 1
+              fi
+            '';
+            RuntimeDirectory = "clamav-staging-scan";
+            ExecStart = "${pkgs.clamav}/bin/clamscan --recursive --infected --cross-fs=no --follow-dir-symlinks=0 --follow-file-symlinks=0 /var/lib/download-staging";
+            Nice = 15;
+            IOSchedulingClass = "idle";
+          };
+        };
+        systemd.timers.clamav-staging-scan = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = "*-*-* 03:30:00";
+            Persistent = true;
+            RandomizedDelaySec = "45m";
+          };
+        };
+        services.fail2ban.enable = config.services.openssh.enable;
+      })
+    ];
     profiles = {
       cli = [ serverTools ];
       inherit
