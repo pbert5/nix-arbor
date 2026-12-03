@@ -35,7 +35,7 @@ These are three separate pieces:
 * the source user's runtime environment supplies the matching private identity;
 * the SSH `Host` alias selects the endpoint, user, and identity.
 
-The five aliases in the current matrix are an explicit allowlist. Every entry
+The seven aliases in the current matrix are an explicit allowlist. Every entry
 uses `IdentitiesOnly yes`, `IdentityAgent $SSH_AUTH_SOCK`,
 `AddKeysToAgent no`, `ForwardAgent no`, and one exact path from the checked-in
 allowlist under `/home/ash/.ssh/`; host assertions reject any other path. The
@@ -94,3 +94,14 @@ bootstrap and authenticate as `ash`, for example
 `ash@<r640-0 Tailscale address>`; Mosh traffic then uses UDP ports `60000-61000`
 on `tailscale0` only. Keep `tmux` available above Mosh when processes or shell
 work should persist independently of the client connection.
+
+## T320 static access
+
+The `t320-0` alias selects historical Tailscale endpoint `100.97.17.20` and
+the R640 identity `/home/ash/.ssh/r640-0`. Desktop uses `t320-0-desktop`
+with `/home/ash/.ssh/cluster-leader-ed25519`. T320 authorizes both existing
+public key sets for Ash. These routes use the shared static catalog without
+Registry; source identities and Tailscale reachability must already exist.
+Laptop Toodle has no verified source identity/route in the inspected sources.
+See [the T320 migration notes](../config/machines/t320-0/README.md) for the
+unresolved laptop and historical NFS dependencies before activation.

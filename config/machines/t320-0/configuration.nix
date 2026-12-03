@@ -1,0 +1,32 @@
+{ inputs, lib, ... }:
+{
+  imports = [
+    ../../access/module.nix
+    ../../env.nix
+    ../../users/default.nix
+    inputs.sops-nix.nixosModules.sops
+    ./storage.nix
+    ./romm.nix
+  ];
+  # Preserve persisted service defaults from the original host.
+  system.stateVersion = lib.mkForce "25.11";
+  home-manager.users.ash.home.stateVersion = lib.mkForce "25.11";
+  home-manager.users.madeline.home.stateVersion = lib.mkForce "25.11";
+  arbor.access.authorizedKeySets = [
+    "operator"
+    "deployment"
+    "r640EvolverDeployer"
+  ];
+  boot.loader.grub.enable = lib.mkForce false;
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 10;
+  # Preserve the fallback EFI boot path without writing the full NVRAM store.
+  # The deployment guide contradicts the old override's `true`; see README.
+  boot.loader.efi.canTouchEfiVariables = false;
+  networking.networkmanager.enable = true;
+  services.tailscale.enable = true;
+  virtualisation.docker.enable = true;
+  home-manager.backupFileExtension = "nix-arbor-backup";
+  home-manager.users.ash.programs.btop.settings.disks_filter = lib.mkForce "/ /boot /big /fast";
+  systemd.services.NetworkManager-wait-online.enable = lib.mkForce false;
+}
