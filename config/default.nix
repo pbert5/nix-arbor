@@ -199,6 +199,7 @@ let
     inherit inputs;
     machinesPath = ./machines;
     extraModules = [
+      ./modules/shell-tools.nix
       { time.timeZone = "America/Chicago"; }
       ({ config, pkgs, ... }: {
         environment.systemPackages = [ pkgs.git-annex ];
