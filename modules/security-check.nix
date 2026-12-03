@@ -20,7 +20,7 @@ let
     && !c.services.clamav.daemon.enable
     && c.systemd.timers.clamav-staging-scan.wantedBy == [ "timers.target" ]
     && c.systemd.services.clamav-staging-scan.requires == [ "clamav-freshclam.service" ]
-    && lib.hasInfix "--cross-fs=no --follow-dir-symlinks=0 --follow-file-symlinks=0 /var/lib/download-staging" c.systemd.services.clamav-staging-scan.serviceConfig.ExecStart
+    && lib.hasInfix "/bin/unshare --mount --propagation private " c.systemd.services.clamav-staging-scan.serviceConfig.ExecStart
     && c.services.fail2ban.enable == c.services.openssh.enable
     && (
       !c.services.openssh.enable

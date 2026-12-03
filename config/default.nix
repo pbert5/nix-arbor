@@ -210,16 +210,16 @@ let
           requires = [ "clamav-freshclam.service" ];
           serviceConfig = {
             Type = "oneshot";
-            ExecStartPre = pkgs.writeShellScript "clamav-staging-mount-check" ''
+            ExecStart = "${pkgs.util-linux}/bin/unshare --mount --propagation private ${pkgs.writeShellScript "clamav-staging-scan" ''
               set -eu
               ${pkgs.util-linux}/bin/findmnt --raw --noheadings --output TARGET > "$RUNTIME_DIRECTORY/mounts"
               if ${pkgs.gnugrep}/bin/grep -Eq '^/var/lib/download-staging(/|$)' "$RUNTIME_DIRECTORY/mounts"; then
                 echo "Refusing to scan mounted content under download staging" >&2
                 exit 1
               fi
-            '';
+              exec ${pkgs.clamav}/bin/clamscan --recursive --infected --cross-fs=no --follow-dir-symlinks=0 --follow-file-symlinks=0 /var/lib/download-staging
+            ''}";
             RuntimeDirectory = "clamav-staging-scan";
-            ExecStart = "${pkgs.clamav}/bin/clamscan --recursive --infected --cross-fs=no --follow-dir-symlinks=0 --follow-file-symlinks=0 /var/lib/download-staging";
             Nice = 15;
             IOSchedulingClass = "idle";
           };
