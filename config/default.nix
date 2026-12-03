@@ -198,7 +198,10 @@ let
   machines = inputs.arbor-manager.lib.mkMachines {
     inherit inputs;
     machinesPath = ./machines;
-    extraModules = [ { time.timeZone = "America/Chicago"; } ];
+    extraModules = [
+      ./modules/shell-tools.nix
+      { time.timeZone = "America/Chicago"; }
+    ];
     profiles = {
       cli = [ serverTools ];
       inherit
