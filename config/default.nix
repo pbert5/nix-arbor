@@ -26,14 +26,14 @@ let
         neovim
         rsync
         openssh
-        nixfmt-rfc-style
+        nixfmt
         nil
         nix-tree
         nh
         tailscale
         zfs
-        inputs.codex-nixpkgs.legacyPackages.${pkgs.system}.codex
-        inputs.codex-switch.packages.${pkgs.system}.codex-switch
+        inputs.codex-nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.codex
+        inputs.codex-switch.packages.${pkgs.stdenv.hostPlatform.system}.codex-switch
         (import ../modules/rtk.nix {
           inherit inputs;
           system = pkgs.stdenv.hostPlatform.system;
@@ -77,8 +77,8 @@ let
         home-manager.useGlobalPkgs = true;
         home-manager.useUserPackages = true;
         home-manager.users.madeline.home.packages = [
-          inputs.codex-nixpkgs.legacyPackages.${pkgs.system}.codex
-          inputs.codex-switch.packages.${pkgs.system}.codex-switch
+          inputs.codex-nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.codex
+          inputs.codex-switch.packages.${pkgs.stdenv.hostPlatform.system}.codex-switch
         ];
         home-manager.users.ash = {
           imports = [
@@ -97,7 +97,7 @@ let
           programs.ssh = {
             enable = true;
             enableDefaultConfig = false;
-            matchBlocks = config.arbor.environment.public.sshHosts;
+            settings = import ./modules/ssh-settings.nix config.arbor.environment.public.sshHosts;
           };
         };
 
