@@ -221,6 +221,7 @@ let
               exec ${pkgs.clamav}/bin/clamscan --recursive --infected --cross-fs=no --follow-dir-symlinks=0 --follow-file-symlinks=0 /var/lib/download-staging
             ''}";
             RuntimeDirectory = "clamav-staging-scan";
+            ProtectHome = true;
             Nice = 15;
             IOSchedulingClass = "idle";
           };
