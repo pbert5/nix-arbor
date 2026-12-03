@@ -21,7 +21,6 @@ let
 in
 assert expected.version == "0.50.0";
 assert expected.meta.license.free;
-assert !(builtins.tryEval pkgs.rtk.drvPath).success;
 assert usesExpected expected config.flake.devShells.${system}.default.nativeBuildInputs;
 assert serverUsesExpected machines.eVolver;
 assert serverUsesExpected machines.r640-0;

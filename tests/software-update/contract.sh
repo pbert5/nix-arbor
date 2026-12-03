@@ -140,6 +140,7 @@ git -C "$checkout" add .
 git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
 cp "$checkout/flake.lock" "$scratch/original.lock"
 cp "$checkout/flake.nix" "$scratch/original.nix"
+host_node=$(jq -er '.nodes[.root].inputs.nixpkgs' "$checkout/flake.lock")
 
 codex="$checkout/tools/software/update/codex"
 vscode="$checkout/tools/software/update/vscode"
@@ -267,14 +268,14 @@ if rg -q '^machine ' "$log"; then fail 'failed host update reached the machine w
 running_host=eVolver expected_switch_rev="$revision" "$codex" update --host eVolver --revision "$revision" --allow-host-nixpkgs --switch >"$scratch/output"
 require '0.199.0' "$scratch/output"
 require '^machine evolver$' "$log"
-assert_scoped_lock nixpkgs_5
+assert_scoped_lock "$host_node"
 cmp "$checkout/flake.nix" "$scratch/original.nix"
-jq -e '.nodes.nixpkgs_5.original.ref == "nixos-unstable"' "$checkout/flake.lock" >/dev/null
+jq -e --arg node "$host_node" '.nodes[$node].original.ref == "nixos-unstable"' "$checkout/flake.lock" >/dev/null
 restore
 running_host=eVolver expected_switch_rev="$revision" switch_failure=yes reject \
   "$codex" update --host eVolver --revision "$revision" --allow-host-nixpkgs --switch
 require 'Updated nixpkgs' "$scratch/output"
-assert_scoped_lock nixpkgs_5
+assert_scoped_lock "$host_node"
 restore
 
 mkdir "$checkout/result-vscode"
