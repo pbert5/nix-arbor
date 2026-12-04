@@ -28,5 +28,15 @@
   virtualisation.docker.enable = true;
   home-manager.backupFileExtension = "nix-arbor-backup";
   home-manager.users.ash.programs.btop.settings.disks_filter = lib.mkForce "/ /boot /big /fast";
+  # Avoid opening tape contents just by highlighting an entry in Yazi.
+  home-manager.users.ash.xdg.configFile."yazi/yazi.toml".text = ''
+    [[plugin.prepend_previewers]]
+    url = "/home/ash/tape-mounts/**"
+    run = "noop"
+
+    [[plugin.prepend_preloaders]]
+    url = "/home/ash/tape-mounts/**"
+    run = "noop"
+  '';
   systemd.services.NetworkManager-wait-online.enable = lib.mkForce false;
 }
