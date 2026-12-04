@@ -1,4 +1,7 @@
 { pkgs, ... }:
 {
-  environment.systemPackages = [ pkgs.yazi ];
+  environment.systemPackages = [
+    pkgs.yazi
+    pkgs.mc
+  ];
 }
