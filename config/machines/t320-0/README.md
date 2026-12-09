@@ -91,3 +91,33 @@ NixOS assertions and selected storage/container/SSH/CLI values evaluated
 offline with available locked inputs. Nix syntax, formatting, Bash syntax
 and whitespace checks are the bounded checks; no system build, broad test suite,
 flake check, activation or live-host validation is claimed.
+
+## Natalie’s GameLibrary file access
+
+Natalie uses the live media directories on both disks, not separate clones.
+Access is applied explicitly by an operator. A NixOS rebuild does not traverse
+the datasets or change permissions.
+
+```sh
+./tools/machines/t320-0/gamelibrary-access --check
+./tools/machines/t320-0/gamelibrary-access --apply
+# Just finish the downloader dataset:
+./tools/machines/t320-0/gamelibrary-access --apply --jdownloads-only
+```
+
+The helper verifies the mount layout, requires POSIX ACL support on the target
+datasets, saves the old ACLs, and tests a temporary write as Natalie. Apply
+while library writers are idle. The current T320 datasets already have POSIX
+ACLs enabled. After recreating a dataset, check its ACL mode before applying;
+for example, changing the SSD pool filesystem with
+`sudo zfs set acltype=posix fast` affects that entire filesystem, not only
+GameLibrary. The helper does not change ZFS properties.
+
+The named ACL covers ROMs, incoming files, source archives, and catalogs on
+both disks, plus the HDD downloader dataset. The roots, Git metadata, annex
+objects, tape staging, and tooling are not granted write access. Links and
+multiply linked files are skipped. Locked annex content must be modified
+through the normal git-annex workflow, not by changing object permissions.
+If an apply fails partway, keep the reported ACL backup; on an idle library,
+`sudo setfacl --restore=PATH_TO_BACKUP` restores the recorded ACLs on the
+original paths. Review any intervening ownership or path changes first.

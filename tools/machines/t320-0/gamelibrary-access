@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo 'Usage: gamelibrary-access [--check|--apply] [--jdownloads-only]'
+}
+
+# GNU find -execdir requires an absolute, trusted PATH for privileged ACL operations.
+export PATH=/run/current-system/sw/bin
+mode=check
+jdownloads_only=false
+while (( $# )); do
+  case "$1" in
+    --check) mode=check ;;
+    --apply) mode=apply ;;
+    --jdownloads-only) jdownloads_only=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+fail() { echo "$*" >&2; exit 1; }
+[[ "$(hostname -s)" == t320-0 ]] || fail 'Run on t320-0.'
+id natalie >/dev/null || fail 'Natalie is not configured on this host.'
+paths=()
+datasets=()
+
+add_path() {
+  local path=$1 dataset=$2
+  [[ -d "$path" && "$(realpath -e -- "$path")" == "$path" ]] ||
+    fail "Missing or linked GameLibrary folder: $path"
+  [[ "$(findmnt -n -T "$path" -o SOURCE,FSTYPE)" == "$dataset zfs" ]] ||
+    fail "Expected ZFS dataset $dataset at $path."
+  paths+=("$path")
+  datasets+=("$dataset")
+}
+
+if ! "$jdownloads_only"; then
+  for disk in big fast; do
+    dataset=fast
+    [[ "$disk" != big ]] || dataset=big/GameLibrary
+    for dir in roms incoming _source-archives _catalog; do
+      add_path "/$disk/GameLibrary/$dir" "$dataset"
+    done
+  done
+fi
+add_path /big/GameLibrary/jdownloads big/GameLibrary/jdownloads
+
+acl_ready=true
+for i in "${!paths[@]}"; do
+  acltype=$(zfs get -H -o value acltype "${datasets[i]}")
+  printf '%s (%s, ACL type: %s)\n' "${paths[i]}" "${datasets[i]}" "$acltype"
+  [[ "$acltype" == posix ]] || acl_ready=false
+done
+[[ "$mode" == apply ]] || exit 0
+"$acl_ready" || fail 'POSIX ACLs are required; see the T320 runbook before enabling them.'
+
+# Do not follow symlinks, enter child mounts or hidden metadata, or modify
+# multiply linked files (a hard link can point to an annex object).
+walk() {
+  local path=$1
+  shift
+  sudo -n find -P "$path" -xdev \( -name .zfs -o -name .git \) -prune -o "$@"
+}
+
+sudo -v
+umask 077
+backup=$(mktemp "$HOME/gamelibrary-natalie-acl-XXXXXXXX")
+for p in "${paths[@]}"; do
+  walk "$p" \( -type d -o \( -type f -links 1 \) \) -exec getfacl -P -p -- {} + >> "$backup"
+done
+printf 'ACL backup: %s\n' "$backup"
+
+for p in "${paths[@]}"; do
+  walk "$p" -type d -execdir setfacl -P -m u:natalie:rwx,d:u:natalie:rwx -- {} +
+  walk "$p" -type f -links 1 -execdir setfacl -P -m u:natalie:rw- -- {} +
+  sudo -n -H -u natalie bash -c 'set -e; probe=$(mktemp "$1/.natalie-write-check.XXXXXXXX"); rm -- "$probe"' _ "$p"
+  printf 'Natalie write test passed: %s\n' "$p"
+done
+
+for root in /big/GameLibrary /fast/GameLibrary; do
+  sudo -n -H -u natalie bash -c 'test ! -w "$1" && test ! -w "$1/.git"' _ "$root"
+done
