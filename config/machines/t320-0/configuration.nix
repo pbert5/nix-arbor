@@ -7,6 +7,7 @@
     inputs.sops-nix.nixosModules.sops
     ./storage.nix
     ./romm.nix
+    ./natalie.nix
   ];
   # Preserve persisted service defaults from the original host.
   system.stateVersion = lib.mkForce "25.11";
