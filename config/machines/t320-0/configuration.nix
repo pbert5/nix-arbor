@@ -11,6 +11,15 @@
   # Preserve persisted service defaults from the original host.
   system.stateVersion = lib.mkForce "25.11";
   home-manager.users.ash.home.stateVersion = lib.mkForce "25.11";
+  home-manager.users.ash.programs.zsh.shellAliases = {
+    th = "$HOME/tape-helper";
+    TH = "$HOME/tape-helper";
+  };
+  home-manager.users.ash.programs.zsh.initContent = lib.mkAfter ''
+    if [[ -r "''${TAPE_REPO:-$HOME/documents/tape}/tools/th-completion.zsh" ]]; then
+      source "''${TAPE_REPO:-$HOME/documents/tape}/tools/th-completion.zsh"
+    fi
+  '';
   home-manager.users.madeline.home.stateVersion = lib.mkForce "25.11";
   arbor.access.authorizedKeySets = [
     "operator"
