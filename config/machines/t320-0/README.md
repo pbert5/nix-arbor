@@ -91,3 +91,28 @@ NixOS assertions and selected storage/container/SSH/CLI values evaluated
 offline with available locked inputs. Nix syntax, formatting, Bash syntax
 and whitespace checks are the bounded checks; no system build, broad test suite,
 flake check, activation or live-host validation is claimed.
+
+## T320 disk Git-annex toolkit
+
+The tools below are available to normal T320 users after rebuilding. They do
+not add sudo, a Docker group, tape helpers, or a background network listener.
+
+| Task | Tools |
+| --- | --- |
+| Core and inspection | Git, Git-annex, Git LFS, `ga` shortcuts for info, status, whereis, lookupkey, find, metadata, and the built-in webapp |
+| Disk and web | Local directory remotes, OpenSSH, rsync, curl, aria2 for BitTorrent, and yt-dlp |
+| Cloud remotes | rclone and the rclone special-remote helper; remote credentials are never installed by this module |
+| Peers | `ga peer` / `annex-peer`, Tor, the Iroh helper, dumbpipe, Magic Wormhole, and GnuPG |
+| Dataset workflows | DataLad; Archivist (datalad-next) is separate and not installed globally |
+
+Use `ga h` and `ga peer h` for shortcuts. `ga peer list` shows the
+configured remote names and types without printing their addresses.
+Pairing, listeners, and transfers are started only by explicit commands.
+For an existing Tor peer, use a local Tor SOCKS service; `ga peer tor-client`
+can start a loopback-only client if one is not already running. An incoming
+onion service is a separate Tor configuration. Git-annex Browser and Control
+Center remain optional tools in the separate annex lab.
+
+Natalie can use these tools in her own clones without elevation. Direct
+GameLibrary file permissions are separate from permission to change the
+shared clones' Git metadata, remotes, and credentials.

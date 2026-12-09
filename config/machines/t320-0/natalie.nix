@@ -19,7 +19,6 @@
       ../../../modules/fastfetch-arbor.nix
     ];
     home.stateVersion = "26.05";
-    home.packages = [ pkgs.git-annex ];
     home.sessionVariables.DOCKER_HOST = "unix://$XDG_RUNTIME_DIR/docker.sock";
     programs.git.enable = true;
   };

@@ -8,6 +8,7 @@
     ./storage.nix
     ./romm.nix
     ./natalie.nix
+    ./annex-tools.nix
   ];
   # Preserve persisted service defaults from the original host.
   system.stateVersion = lib.mkForce "25.11";
