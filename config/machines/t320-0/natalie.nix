@@ -21,6 +21,11 @@
     home.stateVersion = "26.05";
     home.sessionVariables.DOCKER_HOST = "unix://$XDG_RUNTIME_DIR/docker.sock";
     programs.git.enable = true;
+    # Trust these Ash-owned shared repositories only for Natalie.
+    programs.git.settings.safe.directory = [
+      "/big/GameLibrary"
+      "/fast/GameLibrary"
+    ];
   };
 
   virtualisation.docker.rootless = {
