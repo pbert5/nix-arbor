@@ -15,7 +15,7 @@ let
 in
 {
   environment.systemPackages = with pkgs; [
-    git-annex
+    (haskell.lib.appendPatch git-annex ./git-annex-info-ignore.patch)
     git-lfs
     ga
     peer
