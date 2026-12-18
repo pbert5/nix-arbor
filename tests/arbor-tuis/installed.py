@@ -14,6 +14,8 @@ import tempfile
 import termios
 import time
 
+import pyte
+
 BIN = "/run/current-system/sw/bin"
 SENSITIVE = (
     b"simulated-hidden-input", b"simulated result marker", b"simulated backend stderr marker",
@@ -41,6 +43,9 @@ def terminal(directory, command, *args):
             os._exit(127)
     output = bytearray()
     cursor = 0
+    explorer = "explorer" in Path(command).name
+    screen = pyte.Screen(118, 30)
+    stream = pyte.ByteStream(screen)
 
     def exchange(expected, keys=None):
         nonlocal cursor
@@ -50,18 +55,27 @@ def terminal(directory, command, *args):
             return
         deadline = time.monotonic() + 10
         fragment = expected.encode()
-        while output.find(fragment, cursor) < 0:
+        def seen():
+            if explorer:
+                return any(expected in line for line in screen.display)
+            return output.find(fragment, cursor) >= 0
+
+        while not seen():
             if time.monotonic() > deadline:
                 # Do not dump raw terminal output into check logs.
                 raise AssertionError(f"Missing expected terminal text: {expected!r}")
             if select.select([master], [], [], 0.1)[0]:
                 try:
-                    output.extend(os.read(master, 65536))
+                    chunk = os.read(master, 65536)
+                    output.extend(chunk)
+                    if explorer:
+                        stream.feed(chunk)
                 except OSError as error:
                     if error.errno == errno.EIO:
                         raise AssertionError(f"TTY closed before expected text: {expected!r}") from None
                     raise
-        cursor = output.index(fragment, cursor) + len(fragment)
+        if not explorer:
+            cursor = output.index(fragment, cursor) + len(fragment)
 
     try:
         yield exchange

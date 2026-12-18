@@ -1,6 +1,11 @@
 { pkgs, manager }:
 let
   python = "${pkgs.python3}/bin/python3";
+  terminalPython = "${
+    manager.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.python3.withPackages (ps: [
+      ps.pyte
+    ])
+  }/bin/python3";
   fixture = "${manager}/tests/fixtures/installed-runtime-v1.json";
   simulatedAdapter = pkgs.writeShellScriptBin "arbor-registry-manager-adapter" ''
     exec ${python} ${./adapter.py} ${fixture} "$@"
@@ -22,6 +27,7 @@ pkgs.testers.runNixOSTest {
       config = {
         nix.enable = false;
         virtualisation.vlans = [ ];
+        virtualisation.qemu.networkingOptions = lib.mkForce [ ];
         arbor.installedTools = {
           enable = true;
           revision = "fixture-revision";
@@ -61,7 +67,7 @@ pkgs.testers.runNixOSTest {
     machine.fail("command -v nix")
     machine.fail("grep -q sealed-test-inventory-value /etc/arbor/tui/inventory.json")
     runner = "${pkgs.util-linux}/bin/runuser -u"
-    terminal = "${python} ${./installed.py}"
+    terminal = "${terminalPython} ${./installed.py}"
     machine.succeed(f"{runner} viewer -- {terminal} viewer ${launchers}")
     machine.succeed("touch /tmp/arbor-tui-unavailable")
     machine.succeed(f"{runner} viewer -- {terminal} offline ${launchers}")
