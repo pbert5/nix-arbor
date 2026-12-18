@@ -2,6 +2,8 @@
 """Exercise the real locked Manager through each checkout-local launcher."""
 import hashlib
 import json
+import os
+import shlex
 from pathlib import Path
 import socketserver
 import subprocess
@@ -63,4 +65,43 @@ with tempfile.TemporaryDirectory() as tmp:
     file.write_text(json.dumps(snapshot))
     assert "snapshotDigest does not match" in run("snapshot", "--snapshot", file, ok=False)
     assert "Usage:" in run("plan", "--help")
+# Use the real locked Manager with a fake sudo and Registry adapter. This
+# verifies its cleared child environment, request stdin and --config forwarding.
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp)
+    bindir = path / "bin"
+    bindir.mkdir()
+    package = path / "registry"
+    (package / "bin").mkdir(parents=True)
+    log = path / "sudo.log"
+    def executable(file, text):
+        file.write_text(text)
+        file.chmod(0o755)
+    quote = shlex.quote
+    real_nix = subprocess.check_output(["which", "nix"], text=True).strip()
+    executable(bindir / "nix", f"#!/bin/sh\ncase \"$*\" in *arbor-registry.packages*) echo {quote(str(package))};; *) exec {quote(real_nix)} \"$@\";; esac\n")
+    executable(bindir / "sudo", f"""#!/bin/sh
+if [ "$1" = -v ] && [ "$2" = -u ] && [ "$3" = arbor-registry ]; then echo auth >> {quote(str(log))}; exit 0; fi
+[ "$1" = -n ] && [ "$2" = -u ] && [ "$3" = arbor-registry ] && [ "$4" = -- ] || exit 1
+shift 4
+echo adapter >> {quote(str(log))}
+exec "$@"
+""")
+    executable(package / "bin/arbor-registry-manager-adapter", """#!/bin/sh
+[ "$1" = --config ] && [ "$2" = /etc/arbor-registry/config.json ] || exit 1
+read -r request
+case "$request" in *identity/inspect*) ;; *) exit 1;; esac
+printf '%s\n' '{"format":"arbor-manager/runtime-response","version":1,"status":"accepted","operation":"identity/inspect","initialized":false}'
+""")
+    env = os.environ | {"PATH": str(bindir) + os.pathsep + os.environ["PATH"], "XDG_STATE_HOME": str(path / "state")}
+    result = subprocess.run([str(TOOLS / "tuis/admin-registry")],
+                            input="1\nq\n", text=True, capture_output=True, cwd="/tmp", env=env)
+    assert result.returncode == 0 and "Registry reachable. No local genesis" in result.stdout, (result.stdout, result.stderr)
+    assert log.read_text().splitlines() == ["auth", "adapter"]
+    for option in ("--config=/tmp/untrusted", "--runtime=/tmp/untrusted"):
+        rejected = subprocess.run([str(TOOLS / "tuis/admin-registry"), option],
+                                  text=True, capture_output=True, cwd="/tmp", env=env)
+        assert rejected.returncode != 0 and "only --overrides" in rejected.stderr
+    assert log.read_text().splitlines() == ["auth", "adapter"]
+
 print("Arbor tools: all checks passed")

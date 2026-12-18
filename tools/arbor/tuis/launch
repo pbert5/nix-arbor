@@ -29,12 +29,31 @@ case $mode in
       in l.snapshot.exportDeployment { plan = l.plan { inherit nodes; roots = builtins.attrNames nodes; }; }
     ' > "$snapshot"
     "$manager/bin/arbor-manager" tui --snapshot "$snapshot" "$@" ;;
-  admin)
+  admin|admin-registry)
     registry=$(nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
       '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-registry.packages.${builtins.currentSystem}.arbor-registry-runtime')
+    adapter=$registry/bin/arbor-registry-manager-adapter
+    if [[ $mode == admin-registry ]]; then
+      args=("$@")
+      while (( ${#args[@]} )); do
+        case ${args[0]} in
+          --overrides) (( ${#args[@]} >= 2 )) || { echo 'admin-registry: --overrides requires a path' >&2; exit 2; }; args=("${args[@]:2}") ;;
+          --overrides=*) args=("${args[@]:1}") ;;
+          *) echo 'admin-registry: only --overrides is supported' >&2; exit 2 ;;
+        esac
+      done
+      sudo_path=$(command -v sudo)
+      "$sudo_path" -v -u arbor-registry
+      wrapper_dir=$(mktemp -d)
+      trap 'rm -rf -- "$wrapper_dir"' EXIT
+      printf '#!/usr/bin/env bash\n(( $# == 0 )) || exit 2\nexec %q -n -u arbor-registry -- %q --config /etc/arbor-registry/config.json\n' \
+        "$sudo_path" "$adapter" > "$wrapper_dir/adapter"
+      chmod 700 "$wrapper_dir/adapter"
+      adapter=$wrapper_dir/adapter
+    fi
     state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/arbor
     mkdir -p -- "$state_dir"
-    "$manager/bin/arbor-manager" tui --admin --runtime-executable "$registry/bin/arbor-registry-manager-adapter" --overrides "$state_dir/session-overrides.json" "$@" ;;
+    "$manager/bin/arbor-manager" tui --admin --runtime-executable "$adapter" --overrides "$state_dir/session-overrides.json" "$@" ;;
   explorer-demo) "$manager/bin/arbor-manager" tui --demo "$@" ;;
   admin-demo) "$manager/bin/arbor-manager" tui --admin --demo "$@" ;;
   *) echo "Unknown TUI: $mode" >&2; exit 2 ;;

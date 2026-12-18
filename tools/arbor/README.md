@@ -29,6 +29,7 @@ handle it accordingly. These commands do not deploy or modify hosts.
 ```sh
 tools/arbor/tuis/explorer
 tools/arbor/tuis/admin
+tools/arbor/tuis/admin-registry
 tools/arbor/tuis/explorer-demo
 tools/arbor/tuis/admin-demo
 ```
@@ -40,7 +41,12 @@ reevaluate changes. Admin uses the locked Registry runtime adapter and its
 default `/etc/arbor-registry/config.json`. The operator needs permission to
 access the Registry socket and token. On this host those are restricted to the
 `arbor-registry` service account, so the ordinary `ash` account can open Admin
-but Registry actions fail without separately configured access. Admin actions can modify Registry state;
+but Registry actions fail without separately configured access. Use the explicit
+`admin-registry` variant on hosts where sudo permits access as `arbor-registry`:
+run it in a terminal: it prompts for sudo authentication before opening the console, then runs only
+the adapter as that service account, with the fixed local Registry config. It
+rejects custom adapter and config options. If authentication expires during a session,
+exit and reopen the variant to authenticate again. Admin actions can modify Registry state;
 opening the console itself does not. Demo variants use fictional data. The
 state edits default to `${XDG_STATE_HOME:-$HOME/.local/state}/arbor/session-overrides.json`;
 this is a separate session override and does not change the evaluated machine
