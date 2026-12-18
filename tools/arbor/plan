@@ -1,1 +1,45 @@
-arbor
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ${1-} == --help || ${1-} == -h ]]; then
+  cat <<'USAGE'
+Usage: tools/arbor/plan --snapshot FILE [--format json|text]
+
+Show the embedded deployment plan from a validated Manager snapshot.
+The default output format is JSON.
+USAGE
+  exit 0
+fi
+
+format=json
+args=()
+while (($#)); do
+  case $1 in
+    --format)
+      (($# >= 2)) || { echo 'arbor plan: --format requires a value' >&2; exit 2; }
+      format=$2
+      shift 2
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+case $format in json|text) ;; *) echo "arbor plan: unknown format '$format'" >&2; exit 2 ;; esac
+
+# shellcheck source=tools/arbor/_manager.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/_manager.bash"
+# shellcheck disable=SC2016 # Nix expands builtins.currentSystem.
+jq_package=$(arbor_build \
+  '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.nixpkgs.legacyPackages.${builtins.currentSystem}.jq.bin') || exit 1
+if [[ $format == json ]]; then
+  manager deployment-plan "${args[@]}" --format json | "$jq_package/bin/jq" '{snapshotDigest, plan, acknowledgement}'
+else
+  manager deployment-plan "${args[@]}" --format json | "$jq_package/bin/jq" -r '
+    "snapshot=" + .snapshotDigest,
+    "backend=" + (.plan.backend // "unknown"),
+    "risks=" + ((.plan.risks // []) | tojson),
+    (.plan.phases[] | "phase=" + .name + " names=" + (.names | tojson) + " commands=" + (.commands | tojson))
+  '
+fi

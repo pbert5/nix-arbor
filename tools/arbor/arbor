@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 command=${0##*/}
 command_path=$command
 if [[ $command == arbor && ${1-} == network ]]; then
@@ -31,56 +30,17 @@ if [[ $command == network ]]; then
   if [[ ${2-} == --help || ${2-} == -h ]]; then usage; exit 0; fi
 fi
 if [[ $command == inspect && $# == 0 ]]; then usage >&2; exit 2; fi
-if ! command -v nix >/dev/null 2>&1; then
-  echo 'arbor: Nix is unavailable; install Nix and enable flakes' >&2
-  exit 1
-fi
+# shellcheck source=tools/arbor/_manager.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/_manager.bash"
 
-flake_ref=$root
-if [[ -e $root/.git ]]; then
-  # Use Git's file set so ignored images and worktrees stay out of the store.
-  flake_ref=${root//%/%25}
-  flake_ref=${flake_ref//\?/%3F}
-  flake_ref=${flake_ref//\#/%23}
-  flake_ref=${flake_ref// /%20}
-  flake_ref="git+file://$flake_ref"
-fi
-
-manager() {
-  local package
-  package=$(NIX_ARBOR_TOOLS_FLAKE="$flake_ref" nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
-    '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-manager.packages.${builtins.currentSystem}.default') || {
-      echo 'arbor: locked Manager package is unavailable (check Nix and flake inputs)' >&2
-      return 1
-    }
-  "$package/bin/arbor-manager" "$@"
-}
 case "$command" in
   nodes) exec_args=(nodes list "$@") ;;
   inspect) exec_args=(machine inspect "$@") ;;
   snapshot) exec_args=(deployment-plan "$@") ;;
-  plan)
-    format=json
-    args=()
-    while (($#)); do
-      case $1 in
-        --format) (($# >= 2)) || { echo 'arbor plan: --format requires a value' >&2; exit 2; }; format=$2; shift 2 ;;
-        *) args+=("$1"); shift ;;
-      esac
-    done
-    case $format in json|text) ;; *) echo "arbor plan: unknown format '$format'" >&2; exit 2 ;; esac
-    jq_package=$(NIX_ARBOR_TOOLS_FLAKE="$flake_ref" nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
-      '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.nixpkgs.legacyPackages.${builtins.currentSystem}.jq.bin') || exit 1
-    if [[ $format == json ]]; then
-      manager deployment-plan "${args[@]}" --format json | "$jq_package/bin/jq" '{snapshotDigest, plan, acknowledgement}'
-    else
-      manager deployment-plan "${args[@]}" --format json | "$jq_package/bin/jq" -r '"snapshot=" + .snapshotDigest, "backend=" + (.plan.backend // "unknown"), "risks=" + ((.plan.risks // []) | tojson), (.plan.phases[] | "phase=" + .name + " names=" + (.names | tojson) + " commands=" + (.commands | tojson))'
-    fi
-    exit ;;
-
   network) exec_args=(network "$@") ;;
   status)
-    snapshot= socket=
+    snapshot=''
+    socket=''
     while (($#)); do
       case $1 in
         --snapshot|--socket)
