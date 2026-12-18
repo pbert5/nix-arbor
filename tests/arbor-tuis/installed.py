@@ -47,9 +47,14 @@ def terminal(directory, command, *args):
     screen = pyte.Screen(118, 30)
     stream = pyte.ByteStream(screen)
 
-    def exchange(expected, keys=None):
+    def exchange(expected, keys=None, *, private=False):
         nonlocal cursor
         if keys is not None:
+            if private:
+                deadline = time.monotonic() + 3
+                while termios.tcgetattr(master)[3] & termios.ECHO:
+                    assert time.monotonic() < deadline, "Protected PTY input never disabled echo"
+                    time.sleep(0.02)
             os.write(master, keys)
         if expected is None:
             return
@@ -116,7 +121,7 @@ def main(mode, launchers):
             with terminal(directory, f"{BIN}/arbor-admin") as exchange:
                 exchange("Choose 1-9")
                 exchange("password", b"1\n")
-                exchange("Authentication denied", b"arbor-test-password\n")
+                exchange("Authentication denied", b"arbor-test-password\n", private=True)
                 exchange(None, b"q\n")
         elif mode == "offline":
             with terminal(directory, f"{BIN}/arbor-explorer", "--tab", "registry") as exchange:
@@ -132,7 +137,7 @@ def main(mode, launchers):
             with terminal(directory, f"{launchers}/admin-registry") as exchange:
                 exchange("Choose 1-9")
                 exchange("password", b"1\n")
-                exchange("No local genesis", b"arbor-test-password\n")
+                exchange("No local genesis", b"arbor-test-password\n", private=True)
                 exchange("Cancelled.", b"8\nstatus\n:cancel\n")
                 for action in ("status", "offer", "accept", "confirm"):
                     keys = f"8\n{action}\nissuer\nrecipient\n"
@@ -152,7 +157,7 @@ def main(mode, launchers):
                     exchange(f"Registry accepted {action}", b"APPLY\n")
                 exchange("Preview changed", b"9\nrotate\nstale\nAPPLY\n")
                 exchange("Simulated protected value", b"9\nimport\nsynthetic-key\nAPPLY\n")
-                exchange("Registry accepted import", b"simulated-hidden-input\n")
+                exchange("Registry accepted import", b"simulated-hidden-input\n", private=True)
                 exchange("Verified session override", b"6\nissuer\nstandby\nissuer\nAPPLY\n")
                 exchange(None, b"q\n")
             contents = (Path(directory) / "state/arbor/session-overrides.json").read_bytes()
