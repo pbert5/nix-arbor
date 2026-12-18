@@ -29,7 +29,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
-    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/v1.20261108.0";
     arbor-manager.url = "github:pbert5/arbor-manager";
     arbor-registry.url = "github:pbert5/arbor-registry/816befee87ac8abde6746491579c121b5690c400";
     arbor-network-manager.url = "github:pbert5/arbor-network-manager";
