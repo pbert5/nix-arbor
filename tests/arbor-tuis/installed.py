@@ -115,7 +115,8 @@ def main(mode, launchers):
                 exchange(None, b"q")
             with terminal(directory, f"{BIN}/arbor-admin") as exchange:
                 exchange("Choose 1-9")
-                exchange("Authentication denied", b"1\n")
+                exchange("password", b"1\n")
+                exchange("Authentication denied", b"arbor-test-password\n")
                 exchange(None, b"q\n")
         elif mode == "offline":
             with terminal(directory, f"{BIN}/arbor-explorer", "--tab", "registry") as exchange:

@@ -27,7 +27,7 @@ pkgs.testers.runNixOSTest {
       config = {
         nix.enable = false;
         virtualisation.vlans = [ ];
-        virtualisation.qemu.networkingOptions = lib.mkForce [ ];
+        virtualisation.restrictNetwork = true;
         arbor.installedTools = {
           enable = true;
           revision = "fixture-revision";
@@ -52,7 +52,10 @@ pkgs.testers.runNixOSTest {
             isSystemUser = true;
             group = "arbor-registry";
           };
-          viewer.isNormalUser = true;
+          viewer = {
+            isNormalUser = true;
+            initialPassword = "arbor-test-password";
+          };
           operator = {
             isNormalUser = true;
             initialPassword = "arbor-test-password";
@@ -76,6 +79,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed(f"{runner} operator -- {terminal} incompatible ${launchers}")
     machine.succeed("rm /tmp/arbor-tui-incompatible")
     machine.succeed(f"{runner} operator -- {terminal} operator ${launchers}")
+    machine.succeed(f"printf '1\\nq\\n' | {runner} operator -- arbor-admin | grep 'Authentication denied or expired'")
     rules = machine.succeed("grep arbor-tui-authorized-adapter /etc/sudoers")
     helper = rules.split()[-2]
     machine.fail(f"{runner} operator -- /run/wrappers/bin/sudo -n -u arbor-registry -- {helper} --config /tmp/fake")
