@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ class RoleTests(unittest.TestCase):
         self.assertFalse(owner.exists())
         self.assertTrue(owner.is_symlink())
 
-    def test_stock_migration(self):
+    def stock_templates(self):
         if subprocess.run(["git", "cat-file", "-e", BASE], cwd=ROOT,
                           capture_output=True).returncode:
             self.skipTest("migration fixture needs the pre-migration Git commit")
@@ -79,6 +80,11 @@ class RoleTests(unittest.TestCase):
                 ["git", "show", f"{BASE}:codex/roles/{template.name}"], cwd=ROOT)
             originals[template.name] = data
             (self.dest / template.name).write_bytes(data)
+            (self.dest / template.name).chmod(0o600)
+        return originals
+
+    def test_stock_migration(self):
+        originals = self.stock_templates()
         self.helper("--install", 1)
         self.helper("--check", 1)
         self.helper("--migrate")
@@ -86,8 +92,30 @@ class RoleTests(unittest.TestCase):
         self.helper("--migrate")
         backup, = self.home.glob("roles-backup.*")
         for name, data in originals.items():
+            for path in (backup / name, self.dest / name):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertEqual((backup / name).read_bytes(), data)
             self.assertEqual((self.dest / name).read_bytes(), (ROLES / name).read_bytes())
+
+    def test_concurrent_edit(self):
+        originals = self.stock_templates()
+        target = self.dest / "workstream-owner.toml"
+        for command in ("install", "ln"):
+            with self.subTest(during=command):
+                target.write_bytes(originals[target.name])
+                wrapper = self.home / command
+                wrapper.write_text(f"""#!/usr/bin/env bash
+set -eu
+if [[ "$*" == *workstream-owner.toml* ]]; then
+  printf '# concurrent edit' > "$CODEX_HOME/agents/workstream-owner.toml"
+fi
+PATH=${{PATH#*:}} exec {command} "$@"
+""")
+                wrapper.chmod(0o700)
+                with patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"):
+                    self.assertIn("changed during migration", self.helper("--migrate", 1))
+                self.assertEqual(target.read_text(), "# concurrent edit")
+                wrapper.unlink()
 
 
 if __name__ == "__main__":

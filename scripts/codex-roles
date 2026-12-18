@@ -20,8 +20,8 @@ fi
 # is needed on the target machine. Unknown personal changes stay untouched.
 stock_role() {
   local hash
-  hash=$(sha256sum < "$dest/$1") || return 1
-  case "$1:${hash%% *}" in
+  hash=$(sha256sum < "$1") || return 1
+  case "${1##*/}:${hash%% *}" in
     integration-reviewer.toml:80542760861ed62e55bd700673857560350f44d8d1eddb3603f97e3557a4abb8|\
     primary-executor.toml:b840c6a9ff4c06c5c97962edacb3cdbde853cd486cb7208c228b950497729681|\
     test-verifier.toml:f35656651e3e3dc44b7b3958babe9d38382065cf8d5402be600290212520400d|\
@@ -49,7 +49,7 @@ for source in "$root"/codex/roles/*.toml; do
     fi
   elif cmp -s "$source" "$target"; then
     printf 'unchanged: %s\n' "$target"
-  elif stock_role "$name"; then
+  elif stock_role "$target"; then
     if [[ $mode == --migrate ]]; then
       updates+=("$name")
     else
@@ -73,18 +73,42 @@ if ((${#updates[@]})); then
   for name in "${updates[@]}"; do
     cp -p -- "$dest/$name" "$backup/$name"
   done
-  for name in "${updates[@]}"; do
-    target="$dest/$name"
-    [[ ! -L $target && -f $target ]] && stock_role "$name" && cmp -s "$backup/$name" "$target" ||
-      { echo "changed during migration: $target" >&2; exit 1; }
-    install -m 0644 -- "$root/codex/roles/$name" "$backup/.new"
-    mv -T -- "$backup/.new" "$target"
-    printf 'migrated: %s\n' "$target"
-  done
 fi
-for name in "${missing[@]}"; do
+
+if ((${#updates[@]} + ${#missing[@]})); then
   mkdir -p -- "$dest"
+  stage=$(mktemp -d -- "$dest/.install.XXXXXXXX")
+  trap 'rm -f -- "$stage/new"; rmdir -- "$stage"' EXIT
+fi
+for name in "${updates[@]}"; do
   target="$dest/$name"
-  (set -o noclobber; umask 022; cat -- "$root/codex/roles/$name" > "$target")
+  saved="$backup/$name"
+  install -m 0600 -- "$root/codex/roles/$name" "$stage/new"
+  chmod --reference="$saved" -- "$stage/new"
+  # Verify after staging. Keep the actual displaced inode in the backup so
+  # that even an editor holding the old file open cannot lose its writes.
+  if [[ -L $target || ! -f $target ]] || ! stock_role "$target" || ! cmp -s "$saved" "$target"; then
+    echo "changed during migration: $target" >&2
+    exit 1
+  fi
+  mv -T -- "$target" "$saved"
+  # Publish by hard link only when the destination is still vacant. A racing
+  # writer keeps its new path. Restore any displaced custom file if possible.
+  if [[ -L $saved || ! -f $saved ]] || ! stock_role "$saved" ||
+     ! ln -T -- "$stage/new" "$target"; then
+    echo "changed during migration: $target" >&2
+    if [[ -e $target || -L $target ]] || ! ln -T -- "$saved" "$target"; then
+      echo "recover displaced file from $saved" >&2
+    fi
+    exit 1
+  fi
+  rm -- "$stage/new"
+  printf 'migrated: %s\n' "$target"
+done
+for name in "${missing[@]}"; do
+  target="$dest/$name"
+  install -m 0644 -- "$root/codex/roles/$name" "$stage/new"
+  ln -T -- "$stage/new" "$target"
+  rm -- "$stage/new"
   printf 'installed: %s\n' "$target"
 done
