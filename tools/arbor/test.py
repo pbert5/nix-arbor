@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
         thread.join()
     assert "not supplied" in run("status", ok=False)
     assert "--snapshot is required" in run("nodes", ok=False)
+    assert "inspect  --snapshot FILE --name NODE" in run("inspect", ok=False)
     assert "cannot connect" in run("network", "status", "--socket", path / "missing", ok=False)
     snapshot["snapshot"]["selector"] = "tampered"
     file.write_text(json.dumps(snapshot))
