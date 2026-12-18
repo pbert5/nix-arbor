@@ -26,34 +26,43 @@ handle it accordingly. These commands do not deploy or modify hosts.
 
 ## Terminal interfaces
 
-```sh
-tools/arbor/tuis/explorer
-tools/arbor/tuis/admin
-tools/arbor/tuis/admin-registry
-tools/arbor/tuis/explorer-demo
-tools/arbor/tuis/admin-demo
-```
+Run `arbor-admin` or `arbor-explorer` from any directory on a host with the
+Arbor installed-tools module. `tools/arbor/tuis/admin`,
+`tools/arbor/tuis/explorer`, `tools/arbor/admin` and `tools/arbor/tui` resolve
+to the installed commands. The `admin-registry` alias also uses this
+installation and accepts an optional `--overrides FILE`.
+Use `arbor-admin-demo` or `arbor-explorer-demo` for fictional data. From a
+checkout without an installation, `tools/arbor/tuis/{admin,explorer}-demo`
+builds the locked Manager package for the explicit demo.
 
-Explorer evaluates the checkout's real machine configurations at startup and
-creates a temporary Manager deployment snapshot. It is read-only; the plan is
-an inspection of all eligible machines, not a deployment. Restart it to
-reevaluate changes. Admin uses the locked Registry runtime adapter and its
-default `/etc/arbor-registry/config.json`. The operator needs permission to
-access the Registry socket and token. On this host those are restricted to the
-`arbor-registry` service account, so the ordinary `ash` account can open Admin
-but Registry actions fail without separately configured access. Use the explicit
-`admin-registry` variant on hosts where sudo permits access as `arbor-registry`:
-run it in a terminal: it prompts for sudo authentication before opening the console, then runs only
-the adapter as that service account, with the fixed local Registry config. It
-rejects custom adapter and config options. If authentication expires during a session,
-exit and reopen the variant to authenticate again. Admin actions can modify Registry state;
-opening the console itself does not. Demo variants use fictional data. The
-state edits default to `${XDG_STATE_HOME:-$HOME/.local/state}/arbor/session-overrides.json`;
-this is a separate session override and does not change the evaluated machine
-inventory unless incorporated into its sources. The old `tools/arbor/tui` and
-`tools/arbor/admin` paths remain aliases. Pass Manager
-TUI options after the launcher name. See the [Manager operator guide](https://github.com/pbert5/arbor-manager#administration-console)
-for controls and action previews.
+Explorer displays the installed build revision and static public inventory.
+The Nodes tab identifies configured nodes and overlays current Registry
+observation and connection status. The Registry and Delivery tabs show
+accepted public metadata and receipt stages. An unavailable projection
+leaves the configured inventory visible. Press `r` to refresh runtime
+observations. Explorer has no credential value operations.
+
+Admin runs under your user account. Run it in a terminal and authenticate
+when a protected operation needs the Registry service account. The host
+administrator grants that access through the `arbor-operators` group.
+If authentication expires, repeat the operation after inspecting its state.
+A capability or version error calls for checking the installed Registry
+daemon and adapter together.
+
+Admin steps 1–7 inspect identity, initialize standalone roots, enroll fresh
+nodes and change Manager session overrides. Step 8 pairs existing roots.
+Use Status before Offer or Accept, compare root identity with the other
+operator, and confirm the active relationship digest on both hosts.
+Step 9 lists or inspects credentials and previews Generate, Import, Grant,
+Revoke, Rotate and Retry. Review issuer, target fingerprint, slot, expiry,
+scope, effect and revision before typing `APPLY`. Request a fresh preview
+if the revision changes. For Import, enter the value only at the protected
+helper's prompt. Enter public identifiers in Admin prompts. Inspect the
+resulting receipt stages in Explorer.
+
+Admin's session state override defaults to
+`${XDG_STATE_HOME:-$HOME/.local/state}/arbor/session-overrides.json`.
+It takes effect when Manager planning consumes it.
 
 ## Local Registry
 
