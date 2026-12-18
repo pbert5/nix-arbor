@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Keep the Codex CLI refresh independent from unrelated host packages.
     # Update this exact pin deliberately when selecting a newer Codex release.
-    codex-nixpkgs.url = "github:NixOS/nixpkgs/c041d6efa4d84193899fc512417b5c80e2b6d8c7";
+    codex-nixpkgs.url = "github:NixOS/nixpkgs/9957eba20038054580d34c9dc4e42e9811687d2a";
     rtk-nixpkgs.url = "github:NixOS/nixpkgs/55bfb4d7437bd4e09ab7cba58a43bd68eb310044";
     home-manager.url = "github:nix-community/home-manager";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
