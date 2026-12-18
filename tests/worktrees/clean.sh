@@ -27,7 +27,14 @@ add_tree() {
   repo_git worktree add -qb "agent/test/${1// /-}" "$trees/$1" "${2:-main}"
 }
 
-run() { ( cd "$scratch" && "$repo/$tool" "$@" ); }
+run() (
+  cd "$scratch"
+  case ${1-} in
+    --preview) shift; "$repo/tools/worktrees/preview" "$@" ;;
+    --apply) shift; "$repo/tools/worktrees/remove" "$@" ;;
+    *) "$repo/$tool" "$@" ;;
+  esac
+)
 
 expect_refusal() {
   local path=$1 reason=$2 output code=0
@@ -40,11 +47,11 @@ expect_refusal() {
 git init -q -b main "$repo"
 mkdir -p "$repo/tools/worktrees" "$trees"
 [[ -x $root/$tool ]] || fail "missing executable $tool"
-cp "$root/$tool" "$repo/$tool"
+cp "$root"/tools/worktrees/{clean,preview,remove} "$repo/tools/worktrees/"
 printf 'data\n' > "$repo/tracked"
 printf '*.ignored\n' > "$repo/.gitignore"
 printf 'tracked filter=fixture-clean\n' > "$repo/.gitattributes"
-repo_git add tracked .gitignore .gitattributes "$tool"
+repo_git add tracked .gitignore .gitattributes tools/worktrees
 repo_git commit -qm 'Start fixture'
 repo_git remote add origin "$scratch/offline-origin"
 repo_git update-ref refs/remotes/origin/main HEAD

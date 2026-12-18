@@ -30,7 +30,9 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test -f flake.nix
-          bash -n scripts/agent-worktree scripts/codex-preflight tools/github/runners tools/r640/switch
+          for script in scripts/agent-worktree scripts/codex-preflight tools/github/runners/* tools/r640/switch; do
+            bash -n "$script"
+          done
 
 # This workflow is not an approval to enroll a self-hosted runner on a public
 # repository. First isolate the runner and verify fork PRs cannot schedule it.

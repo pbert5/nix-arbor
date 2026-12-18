@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+target=$(dirname -- "${BASH_SOURCE[0]}")/../arbor
+exec "$target" network providers "$@"

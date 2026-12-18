@@ -7,7 +7,7 @@ config_root=${XDG_CONFIG_HOME:-${HOME:?HOME is unset}/.config}/nix-arbor/runners
 repo_arg=
 usage() {
   cat <<'USAGE'
-Usage: ./tools/github/runners COMMAND [--repo OWNER/REPO]
+Usage: ./tools/github/runners/COMMAND [--repo OWNER/REPO]
 
 Commands: up, rebuild, up-up, enroll, status, logs, doctor, down
   up/rebuild   Start the selected repository runner idempotently.
@@ -19,7 +19,6 @@ With no --repo, commands prompt when more than one repository is enrolled.
 USAGE
 }
 die() { printf 'r640 runners: %s\n' "$*" >&2; exit 1; }
-command -v docker >/dev/null || die 'docker is required'
 
 [[ $# -ge 1 ]] || { usage >&2; exit 2; }
 command_name=$1; shift
@@ -32,6 +31,7 @@ while (($#)); do
   esac
 done
 
+command -v docker >/dev/null || die 'docker is required'
 mkdir -p "$config_root"
 chmod 700 "$config_root"
 valid_repo() { [[ $1 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; }

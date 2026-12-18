@@ -3,16 +3,22 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 command=${0##*/}
+command_path=$command
+if [[ $command == arbor && ${1-} == network ]]; then
+  command=network
+  shift
+  command_path=network${1:+/$1}
+fi
 usage() {
   cat <<USAGE
-Usage: tools/arbor/$command [options]
+Usage: tools/arbor/$command_path [options]
 
   status   [--snapshot FILE] [--socket FILE]  Check supplied inputs and services
   nodes    --snapshot FILE [--scope SCOPE] [--format FORMAT]
   inspect  --snapshot FILE --name NODE [--format json|text]
   snapshot --snapshot FILE [--format json|text]  Inspect a validated snapshot
   plan     --snapshot FILE [--format json|text]  Show its deployment plan
-  network  status|providers|endpoints|snapshot|export --socket FILE [--format json|text]
+  network/{status,providers,endpoints,snapshot,export} --socket FILE [--format json|text]
 
 All snapshot commands read an existing Manager deployment snapshot. Network
 commands contact only the explicitly supplied socket. Nix and the locked root
@@ -20,6 +26,10 @@ flake inputs must be available; component submodules are not required.
 USAGE
 }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
+if [[ $command == network ]]; then
+  case ${1-} in status|providers|endpoints|snapshot|export) ;; *) usage >&2; exit 2 ;; esac
+  if [[ ${2-} == --help || ${2-} == -h ]]; then usage; exit 0; fi
+fi
 if [[ $command == inspect && $# == 0 ]]; then usage >&2; exit 2; fi
 if ! command -v nix >/dev/null 2>&1; then
   echo 'arbor: Nix is unavailable; install Nix and enable flakes' >&2
@@ -68,9 +78,7 @@ case "$command" in
     fi
     exit ;;
 
-  network)
-    case ${1:-} in status|providers|endpoints|snapshot|export) ;; *) usage >&2; exit 2 ;; esac
-    exec_args=(network "$@") ;;
+  network) exec_args=(network "$@") ;;
   status)
     snapshot= socket=
     while (($#)); do

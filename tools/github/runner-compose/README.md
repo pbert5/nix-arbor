@@ -1,7 +1,7 @@
 # R640-0 GitHub Actions rollout
 
 Each repository has its own GitHub Actions runner registration. The
-`./tools/github/runners` CLI in Nix Arbor only enrolls **private**
+launchers in `./tools/github/runners/` in Nix Arbor only enrolls **private**
 repositories and uses a Docker Compose container with a persistent registration
 volume. It does **not** mount the host Docker socket, run privileged, install
 an OCI registry, or alter NixOS.
@@ -35,13 +35,13 @@ registration token or requests one using the existing `gh` login.
 cd ~/documents/nix-arbor
 git pull --ff-only
 
-./tools/github/runners enroll --repo pbert5/meta_webui_demo
-./tools/github/runners status --repo pbert5/meta_webui_demo
-./tools/github/runners doctor --repo pbert5/meta_webui_demo
+./tools/github/runners/enroll --repo pbert5/meta_webui_demo
+./tools/github/runners/status --repo pbert5/meta_webui_demo
+./tools/github/runners/doctor --repo pbert5/meta_webui_demo
 
-./tools/github/runners enroll --repo pbert5/meta_bal
-./tools/github/runners status --repo pbert5/meta_bal
-./tools/github/runners doctor --repo pbert5/meta_bal
+./tools/github/runners/enroll --repo pbert5/meta_bal
+./tools/github/runners/status --repo pbert5/meta_bal
+./tools/github/runners/doctor --repo pbert5/meta_bal
 ```
 
 Confirm each exact runner is online with its labels, and check the private

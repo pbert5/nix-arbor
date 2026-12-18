@@ -11,7 +11,7 @@ tools/arbor/nodes --snapshot deployment.json --scope selected --format names
 tools/arbor/inspect --snapshot deployment.json --name my-node
 tools/arbor/snapshot --snapshot deployment.json
 tools/arbor/plan --snapshot deployment.json --format text
-tools/arbor/network status --socket /run/arbor/networkd.sock
+tools/arbor/network/status --socket /run/arbor/networkd.sock
 ```
 
 Use `--help` on any command for options. Snapshot, nodes, inspect and plan
@@ -58,8 +58,8 @@ for controls and action previews.
 ## Local Registry
 
 Run the commands for your host from its checkout. On eVolver, for example,
-run `tools/arbor/registry status eVolver` in `~/nix-arbor`. The exact local
-hostname selects local execution on either host. From r640-0, selecting eVolver
+run `tools/arbor/registry/status eVolver` in `~/nix-arbor`. For status, inspect, and summary, omit the target to use the local hostname.
+Initialization and restart require an explicit host. From r640-0, selecting eVolver
 uses the configured `root-evolver` SSH alias with strict host-key checking,
 public key authentication, and noninteractive sudo. The SSH route streams the
 helper from the invoking checkout. The r640-0 target requires running on r640-0.
@@ -70,12 +70,12 @@ if sudo needs your password. The adapter runs as `arbor-registry` and reads the
 token itself. In VS Code, choose **Tasks: Run Task** and select **Arbor: Registry**.
 
 ```sh
-tools/arbor/registry status r640-0
-tools/arbor/registry status eVolver
-tools/arbor/registry inspect r640-0
-tools/arbor/registry inspect eVolver
-tools/arbor/registry summary r640-0
-tools/arbor/registry summary eVolver
+tools/arbor/registry/status r640-0
+tools/arbor/registry/status eVolver
+tools/arbor/registry/inspect r640-0
+tools/arbor/registry/inspect eVolver
+tools/arbor/registry/summary r640-0
+tools/arbor/registry/summary eVolver
 ```
 
 Status checks both unit states, their canary state directories, the local IPC
@@ -92,8 +92,8 @@ The daemon rejects conflicting domains and keys. A failed initialization may
 have written state. Inspect and summarize the host before any retry.
 
 ```sh
-tools/arbor/registry init-self r640-0
-tools/arbor/registry init-self eVolver
+tools/arbor/registry/init-self r640-0
+tools/arbor/registry/init-self eVolver
 ```
 
 Record the public fingerprint from each result and verify the two differ.
@@ -109,8 +109,8 @@ the full public identity, and verifies both services are active. A mismatch or
 unavailable service exits nonzero.
 
 ```sh
-tools/arbor/registry restart-check r640-0
-tools/arbor/registry restart-check eVolver
+tools/arbor/registry/restart-check r640-0
+tools/arbor/registry/restart-check eVolver
 ```
 
 For checkout setup and machine switch commands, see the

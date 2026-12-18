@@ -7,7 +7,7 @@ Install Python 3.13+ on Windows or Python 3.10+ on Linux. In the Python environm
 1. Obtain the authority ID and its full Ed25519 public key from an authenticated operator. The key uses unpadded base64url as in the Registry bootstrap authority file. On the joining computer, substitute your own values and run this command from the tool directory.
 
    ```sh
-   python arbor_enrollment.py request --state-dir ./my-arbor --node guest1 --authority parent1 --authority-key PUBLIC_KEY --out request.json
+   python enrollment/request.py --state-dir ./my-arbor --node guest1 --authority parent1 --authority-key PUBLIC_KEY --out request.json
    ```
 
 2. Transfer `request.json` to the operator. Independently compare the entire printed SHA-256 digest, node ID, platform, and authority ID. An unapproved request lasts 15 minutes. Repeating the command with a fresh output filename returns the same request while valid or creates a new one using the same key after expiry.
@@ -30,8 +30,8 @@ Install Python 3.13+ on Windows or Python 3.10+ on Linux. In the Python environm
 4. Return only the signed `approval.json` to the joining computer. Verify it against the originally pinned authority and the locally held signing key.
 
    ```sh
-   python arbor_enrollment.py finish --state-dir ./my-arbor --approval approval.json
-   python arbor_enrollment.py status --state-dir ./my-arbor
+   python enrollment/finish.py --state-dir ./my-arbor --approval approval.json
+   python enrollment/status.py --state-dir ./my-arbor
    ```
 
    Local status records verification of the signed identity. The operator can inspect Registry on the approving host for acceptance and current lifecycle state. A previously issued approval may be finished after the request expires. The portable client runs without a local Registry daemon and does not replicate Registry or monitor later revocations.

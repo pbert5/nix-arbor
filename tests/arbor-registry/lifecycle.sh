@@ -111,51 +111,59 @@ expect_failure() {
 }
 no_mutation() { ! grep -Eq '^(identity/init-self|restart)$' log; }
 : > log
-"$cli" --help >/dev/null
-expect_failure "$cli" init-self unknown
-expect_failure "$cli" invalid r640-0
-actual_host=other expect_failure "$cli" init-self r640-0
-active=failed expect_failure "$cli" init-self r640-0
-state_dir=historical expect_failure "$cli" init-self r640-0
-environment_file=/test-override expect_failure "$cli" init-self r640-0
-no_adapter=1 expect_failure "$cli" init-self r640-0
+for action in status inspect summary init-self restart-check; do
+  "$cli/$action" --help | grep -F "registry/$action " >/dev/null
+  expect_failure "$cli/$action" r640-0 eVolver
+done
+for target in r640-0 eVolver; do
+  actual_host=$target expect_failure "$cli/init-self"
+  actual_host=$target expect_failure "$cli/restart-check"
+done
+[[ ! -s log ]]
+expect_failure "$cli/init-self" unknown
+actual_host=other expect_failure "$cli/init-self"
+actual_host=other expect_failure "$cli/init-self" r640-0
+active=failed expect_failure "$cli/init-self" r640-0
+state_dir=historical expect_failure "$cli/init-self" r640-0
+environment_file=/test-override expect_failure "$cli/init-self" r640-0
+no_adapter=1 expect_failure "$cli/init-self" r640-0
 cp config.json config.clean
 jq '.keyDir="/var/lib/arbor-registry/keys"' config.clean >config.json
-expect_failure "$cli" init-self r640-0
+expect_failure "$cli/init-self" r640-0
 jq '.stream="fixture"' config.clean >config.json
-expect_failure "$cli" init-self r640-0
+expect_failure "$cli/init-self" r640-0
 mv config.clean config.json
-"$cli" status r640-0 >/dev/null
+"$cli/status" >/dev/null
 : > routes
-actual_host=eVolver "$cli" inspect eVolver | jq -e '.initialized == false' >/dev/null
+actual_host=eVolver "$cli/inspect" | jq -e '.initialized == false' >/dev/null
 [[ ! -s routes ]]
-"$cli" inspect eVolver | jq -e '.initialized == false and .nodeId == null' >/dev/null
+"$cli/inspect" eVolver | jq -e '.initialized == false and .nodeId == null' >/dev/null
 [[ $(cat routes) == ssh ]]
-remote_host=r640-0 expect_failure "$cli" init-self eVolver
-actual_host=eVolver expect_failure "$cli" init-self r640-0
-records=2 expect_failure "$cli" init-self r640-0
-bad_op=identity/inspect expect_failure "$cli" init-self r640-0
-extra_op=registry/summary expect_failure "$cli" init-self r640-0
-fail_op=registry/summary expect_failure "$cli" init-self r640-0
-expect_failure "$cli" restart-check r640-0
+remote_host=r640-0 expect_failure "$cli/init-self" eVolver
+actual_host=eVolver expect_failure "$cli/init-self" r640-0
+records=2 expect_failure "$cli/init-self" r640-0
+bad_op=identity/inspect expect_failure "$cli/init-self" r640-0
+extra_op=registry/summary expect_failure "$cli/init-self" r640-0
+fail_op=registry/summary expect_failure "$cli/init-self" r640-0
+expect_failure "$cli/restart-check" r640-0
 no_mutation
-"$cli" init-self eVolver | jq -e '.nodeId == "eVolver" and .generation == 1' >/dev/null
+"$cli/init-self" eVolver | jq -e '.nodeId == "eVolver" and .generation == 1' >/dev/null
 : > routes
-actual_host=eVolver "$cli" init-self eVolver >/dev/null
+actual_host=eVolver "$cli/init-self" eVolver >/dev/null
 [[ ! -s routes ]]
-"$cli" summary eVolver | jq -e '.records.accepted == 1' >/dev/null
+"$cli/summary" eVolver | jq -e '.records.accepted == 1' >/dev/null
 : > log
-foreign=other expect_failure "$cli" init-self r640-0
+foreign=other expect_failure "$cli/init-self" r640-0
 no_mutation
-fail_op=identity/init-self expect_failure "$cli" init-self r640-0
-delay=1 "$cli" restart-check r640-0 >/dev/null
+fail_op=identity/init-self expect_failure "$cli/init-self" r640-0
+delay=1 "$cli/restart-check" r640-0 >/dev/null
 [[ -e retried ]]
 rm restarted
-rotate=1 expect_failure "$cli" restart-check r640-0
+rotate=1 expect_failure "$cli/restart-check" r640-0
 rm restarted
-no_listener=1 expect_failure "$cli" restart-check r640-0
+no_listener=1 expect_failure "$cli/restart-check" r640-0
 for unit in arbor-registry-transport.service arbor-registry.service; do
   rm restarted
-  failed_after=$unit expect_failure "$cli" restart-check r640-0
+  failed_after=$unit expect_failure "$cli/restart-check" r640-0
 done
 printf 'Registry lifecycle contract checks passed.\n'

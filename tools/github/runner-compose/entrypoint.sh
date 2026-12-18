@@ -45,7 +45,7 @@ if [[ ${1:-} == enroll ]]; then
 fi
 
 [[ -f "$state/.runner" && -f "$state/.credentials" ]] || {
-  echo 'runner not enrolled; run ./tools/github/runners enroll' >&2
+  echo 'runner not enrolled; run ./tools/github/runners/enroll' >&2
   exit 3
 }
 cd "$state"

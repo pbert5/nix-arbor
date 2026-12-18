@@ -40,17 +40,17 @@ Create a profile once. Replace the example address, port, and public key. Repeat
 `--peer` for additional upstreams. On Linux run:
 
 ```sh
-sudo python3 arbor-connect.py init --peer 'tls://192.0.2.10:14743?key=REPLACE_WITH_64_HEX_DIGITS'
-sudo python3 arbor-connect.py identity
-sudo python3 arbor-connect.py up
+sudo python3 connect/init.py --peer 'tls://192.0.2.10:14743?key=REPLACE_WITH_64_HEX_DIGITS'
+sudo python3 connect/identity.py
+sudo python3 connect/up.py
 ```
 
 On Windows use an elevated PowerShell under the same Windows account:
 
 ```powershell
-py -3.13 arbor-connect.py init --peer 'tls://192.0.2.10:14743?key=REPLACE_WITH_64_HEX_DIGITS'
-py -3.13 arbor-connect.py identity
-py -3.13 arbor-connect.py up
+py -3.13 connect/init.py --peer 'tls://192.0.2.10:14743?key=REPLACE_WITH_64_HEX_DIGITS'
+py -3.13 connect/identity.py
+py -3.13 connect/up.py
 ```
 
 Give the operator the three public values printed by `identity`. A restricted
@@ -65,9 +65,9 @@ that a remote service is reachable. From another terminal, replace the address
 and SSH account with values verified with the operator:
 
 ```sh
-sudo python3 arbor-connect.py status
-python3 arbor-connect.py check 200:1234::1 --port 22
-python3 arbor-connect.py ssh 200:1234::1 --user alice
+sudo python3 connect/status.py
+python3 connect/check.py 200:1234::1 --port 22
+python3 connect/ssh.py 200:1234::1 --user alice
 ```
 
 On Windows replace `python3` with `py -3.13` and run `status` under the profile
@@ -78,7 +78,7 @@ use `up --peer 'tls://...'`. To use a different loopback port, set `init --port`
 when creating a profile.
 
 Linux state defaults to `/var/lib/arbor-connect`. Windows uses
-`%LOCALAPPDATA%\ArborConnect`. Set `--state-dir PATH` **before the command** to
+`%LOCALAPPDATA%\ArborConnect`. Pass `--state-dir PATH` to the action script to
 use another profile under a trusted, existing parent directory. Back up
 `identity.json` as a secret. A second init refuses to replace an existing profile.
 The loopback link authenticates the private key at the sidecar and pins the
@@ -90,7 +90,7 @@ forwarding disabled. This client does not publish a server.
 
 ## Arbor Registry
 
-Use `python3 arbor-connect.py enrollment --help` for offline operator pairing
+Use the action scripts in `enrollment/` for offline operator pairing
 and the [enrollment guide](ENROLLMENT.md) for request, authority approval, and
 verified receipt steps. Operators manage network admission and SSH authorization
 separately.
@@ -113,11 +113,11 @@ IPv6 address shown by `identity`, never the private key or config file.
 From the checkout root in PowerShell:
 
 ```powershell
-.\tools\yggdrasil\arbor-ygg.ps1 identity
+.\tools\yggdrasil\arbor-ygg\identity.ps1
 # After the operator has authorized the guest and supplied a pinned listener:
-.\tools\yggdrasil\arbor-ygg.ps1 connect -Listener 'tls://192.0.2.10:12345?key=REPLACE_WITH_64_HEX_PUBLIC_KEY'
-.\tools\yggdrasil\arbor-ygg.ps1 peers
-.\tools\yggdrasil\arbor-ygg.ps1 ssh -Address '200:1234::1' -User 'alice'
+.\tools\yggdrasil\arbor-ygg\connect.ps1 -Listener 'tls://192.0.2.10:12345?key=REPLACE_WITH_64_HEX_PUBLIC_KEY'
+.\tools\yggdrasil\arbor-ygg\peers.ps1
+.\tools\yggdrasil\arbor-ygg\ssh.ps1 -Address '200:1234::1' -User 'alice'
 ```
 
 Replace every example with the operator's actual values. The listener must be

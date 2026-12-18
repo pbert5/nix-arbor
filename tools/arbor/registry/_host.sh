@@ -1,4 +1,4 @@
-# Host-side implementation of tools/arbor/registry, also streamed over SSH.
+# Host-side implementation of the Registry action scripts, also streamed over SSH.
 set -euo pipefail
 shopt -s inherit_errexit
 

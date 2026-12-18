@@ -54,12 +54,12 @@ MOCK
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
 
-if "$cli" enroll --repo pbert5/nix-arbor </dev/null >"$tmp/public.out" 2>&1; then
+if "$cli/enroll" --repo pbert5/nix-arbor </dev/null >"$tmp/public.out" 2>&1; then
   echo 'public repository enrollment unexpectedly succeeded' >&2; exit 1
 fi
 grep -q 'only private repositories' "$tmp/public.out"
 
-printf 'y\n\n\n' | run_tty "$cli enroll --repo pbert5/meta_bal" >"$tmp/enroll.out" || { cat "$tmp/enroll.out" >&2; exit 1; }
+printf 'y\n\n\n' | run_tty "$cli/enroll --repo pbert5/meta_bal" >"$tmp/enroll.out" || { cat "$tmp/enroll.out" >&2; exit 1; }
 slug=$(printf 'pbert5/meta_bal' | sha256sum | cut -c1-8)
 slug="pbert5-meta-bal-$slug"
 conf="$XDG_CONFIG_HOME/nix-arbor/runners/$slug.conf"
@@ -75,19 +75,19 @@ if grep -q 'mock-short-token\|mock-long-lived-token' "$conf" "$tmp/enroll.out" "
 fi
 
 rm -f "$MOCK_STATE_FLAG"
-if printf 'y\n\n\n' | run_tty "$cli enroll --repo pbert5/meta_bal" >"$tmp/repair.out"; then
+if printf 'y\n\n\n' | run_tty "$cli/enroll --repo pbert5/meta_bal" >"$tmp/repair.out"; then
   :
 else
   cat "$tmp/repair.out" >&2; exit 1
 fi
 grep -q 'runner registration state is missing or unreadable; renewing enrollment' "$tmp/repair.out"
-"$cli" enroll --repo pbert5/meta_bal >"$tmp/already.out"
+"$cli/enroll" --repo pbert5/meta_bal >"$tmp/already.out"
 grep -q 'Already configured' "$tmp/already.out"
 
 : >"$MOCK_LOG"
 export MOCK_VOLUME_WRITABLE=0
 rm -f "$MOCK_STATE_FLAG"
-if "$cli" up --repo pbert5/meta_bal >"$tmp/unregistered.out" 2>&1; then
+if "$cli/up" --repo pbert5/meta_bal >"$tmp/unregistered.out" 2>&1; then
   echo 'up unexpectedly started a runner without registration state' >&2; exit 1
 fi
 grep -q 'runner registration state is missing' "$tmp/unregistered.out"
@@ -96,12 +96,12 @@ if grep -q 'up -d runner' "$MOCK_LOG"; then
 fi
 : >"$MOCK_STATE_FLAG"
 : >"$MOCK_LOG"
-"$cli" up --repo pbert5/meta_bal >/dev/null
+"$cli/up" --repo pbert5/meta_bal >/dev/null
 grep -q -- '--user 0:0 --entrypoint /bin/sh runner -c chown -R 1001:1001 /runner' "$MOCK_LOG"
 export MOCK_VOLUME_WRITABLE=1
-"$cli" rebuild --repo pbert5/meta_bal >/dev/null
+"$cli/rebuild" --repo pbert5/meta_bal >/dev/null
 [[ $(grep -c 'up -d runner' "$MOCK_LOG") == 2 ]]
-"$cli" up-up --repo pbert5/meta_bal >/dev/null
+"$cli/up-up" --repo pbert5/meta_bal >/dev/null
 grep -q 'build --pull --no-cache runner' "$MOCK_LOG"
 grep -q 'up -d --force-recreate runner' "$MOCK_LOG"
 if grep -Eq 'down.*-v|volume prune|system prune' "$MOCK_LOG"; then
@@ -110,14 +110,14 @@ fi
 grep -q -- "--project-name nix-arbor-runner-$slug" "$MOCK_LOG"
 
 { printf 'y\n'; sleep 0.2; printf 'n\n'; sleep 0.2; printf 'manual-token\n'; } |
-  run_tty "$cli enroll --repo pbert5/simple-evolver" >"$tmp/manual.out"
+  run_tty "$cli/enroll --repo pbert5/simple-evolver" >"$tmp/manual.out"
 grep -qx 'manual-token' "$MOCK_STDIN"
 if grep -q 'manual-token' "$tmp/manual.out" "$MOCK_LOG"; then
   echo 'manual token leaked to output or Docker arguments' >&2; exit 1
 fi
 
 export MOCK_DOCKER_FAIL_ENROLL=1
-if printf 'y\n\n\n' | run_tty "$cli enroll --repo pbert5/failure" >"$tmp/failure.out" 2>&1; then
+if printf 'y\n\n\n' | run_tty "$cli/enroll --repo pbert5/failure" >"$tmp/failure.out" 2>&1; then
   echo 'failed registration unexpectedly succeeded' >&2; exit 1
 fi
 grep -q 'registration failed' "$tmp/failure.out"
@@ -126,7 +126,7 @@ failure_slug=$(printf 'pbert5/failure' | sha256sum | cut -c1-8)
 unset MOCK_DOCKER_FAIL_ENROLL
 
 export MOCK_DOCKER_FAIL_BUILD=1
-if printf 'y\n\n\n' | run_tty "$cli enroll --repo pbert5/buildfailure" >"$tmp/buildfailure.out" 2>&1; then
+if printf 'y\n\n\n' | run_tty "$cli/enroll --repo pbert5/buildfailure" >"$tmp/buildfailure.out" 2>&1; then
   echo 'failed image build unexpectedly succeeded' >&2; exit 1
 fi
 grep -q 'runner image build failed' "$tmp/buildfailure.out"
@@ -134,7 +134,7 @@ buildfailure_slug=$(printf 'pbert5/buildfailure' | sha256sum | cut -c1-8)
 [[ ! -e "$XDG_CONFIG_HOME/nix-arbor/runners/pbert5-buildfailure-$buildfailure_slug.conf" ]]
 unset MOCK_DOCKER_FAIL_BUILD
 
-if "$cli" up --repo 'pbert5/meta_bal;touch' >"$tmp/invalid.out" 2>&1; then
+if "$cli/up" --repo 'pbert5/meta_bal;touch' >"$tmp/invalid.out" 2>&1; then
   echo 'invalid repository argument unexpectedly succeeded' >&2; exit 1
 fi
 printf 'GitHub runner tool contract checks passed.\n'

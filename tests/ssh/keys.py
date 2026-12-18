@@ -85,7 +85,9 @@ class KeysTest(unittest.TestCase):
 
     def test_remove_targets_only_exact_host_user_and_fingerprint(self):
         before_named = self.named.read_bytes()
-        dry_run = self.remove('--dry-run')
+        dry_run = self.call(
+            'preview-remove', '--host', 'host-a', '--user', 'ash', '--fingerprint', self.fingerprint,
+        )
         self.assertEqual(dry_run.returncode, 0, dry_run.stderr)
         self.assertIn(self.fingerprint, dry_run.stdout)
         self.assertIn(self.key, self.extra.read_text())

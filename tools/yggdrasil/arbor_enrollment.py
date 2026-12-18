@@ -218,6 +218,7 @@ def register(parser):
             command.add_argument("--out", type=Path, required=True)
         elif name == "finish":
             command.add_argument("--approval", type=Path, required=True)
+    return subs.choices
 
 
 def run(args):
@@ -229,8 +230,15 @@ def run(args):
     return 0
 
 
-if __name__ == "__main__":
+def main(action=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    register(parser)
+    actions = register(parser)
+    if action is not None:
+        parser = actions[action]
+        parser.prog = Path(sys.argv[0]).name
     args = parser.parse_args()
-    sys.exit(args.handler(args))
+    return args.handler(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

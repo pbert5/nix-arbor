@@ -5,7 +5,7 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/bin"
-for command in bash cat grep; do
+for command in bash cat dirname grep; do
   ln -s "$(command -v "$command")" "$tmp/bin/$command"
 done
 
@@ -66,7 +66,12 @@ run() (
   cd "$tmp"
   : > calls
   status=0
-  PATH="$tmp/bin" "$root/tools/store/clean" "$@" > out 2> err || status=$?
+  local tool=clean
+  case ${1-} in
+    --list) if [[ $# == 1 ]]; then tool=list; shift; fi ;;
+    --apply) if [[ $# -gt 1 ]]; then tool=delete; shift; fi ;;
+  esac
+  PATH="$tmp/bin" "$root/tools/store/$tool" "$@" > out 2> err || status=$?
   if [[ $status != "$expected" ]]; then
     printf 'Expected exit %s, got %s for %s\n' "$expected" "$status" "$*" >&2
     cat err >&2

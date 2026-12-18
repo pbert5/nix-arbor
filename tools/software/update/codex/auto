@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+target=$(dirname -- "${BASH_SOURCE[0]}")/run
+case $#:${1-} in
+  0:) exec "$target" ;;
+  1:-h|1:--help) exec "$target" --help ;;
+  *) printf 'Usage: tools/software/update/codex/auto\n' >&2; exit 2 ;;
+esac

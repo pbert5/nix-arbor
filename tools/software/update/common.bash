@@ -3,9 +3,9 @@
 fail() { printf '%s update: %s\n' "$tool" "$*" >&2; exit 1; }
 usage() {
   cat <<USAGE
-Usage: tools/software/update/$tool preview --host HOST
-       tools/software/update/$tool update --host HOST --revision NIXPKGS_SHA [--switch]
-       tools/software/update/$tool switch --host HOST
+Usage: tools/software/update/$tool/preview --host HOST
+       tools/software/update/$tool/update --host HOST --revision NIXPKGS_SHA [--switch]
+       tools/software/update/$tool/switch --host HOST
 
 Preview prints the checkout's current pin and scope. Update takes an explicit
 40-digit hexadecimal Nixpkgs commit and evaluates the resulting package
@@ -16,7 +16,7 @@ USAGE
     cat <<'USAGE'
 
 Hosts: r640-0, eVolver
-  On r640-0, run codex with no arguments to discover and pin a newer
+  On r640-0, run codex/auto to discover and pin a newer
   Codex package from Nixpkgs master.
   r640-0 updates the exact codex-nixpkgs declaration and lock. After review and
   commit, run switch separately from the canonical clean main checkout.

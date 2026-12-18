@@ -1,19 +1,19 @@
 # Repository-scoped GitHub Actions runners
 
-`./tools/github/runners` manages one runner per **private** GitHub repository
+The `./tools/github/runners/` scripts manage one runner per **private** GitHub repository
 through its own Compose project and named `runner-state` volume. It uses the
 existing Docker Engine and `/mypool/docker_data`; it does not configure
 NixOS, create a registry, change other Compose projects, or remove volumes.
 
 ```sh
-./tools/github/runners enroll --repo pbert5/meta_bal
-./tools/github/runners up --repo pbert5/meta_bal
-./tools/github/runners status --repo pbert5/meta_bal
-./tools/github/runners logs --repo pbert5/meta_bal
-./tools/github/runners rebuild --repo pbert5/meta_bal
-./tools/github/runners up-up --repo pbert5/meta_bal
-./tools/github/runners doctor --repo pbert5/meta_bal
-./tools/github/runners down --repo pbert5/meta_bal
+./tools/github/runners/enroll --repo pbert5/meta_bal
+./tools/github/runners/up --repo pbert5/meta_bal
+./tools/github/runners/status --repo pbert5/meta_bal
+./tools/github/runners/logs --repo pbert5/meta_bal
+./tools/github/runners/rebuild --repo pbert5/meta_bal
+./tools/github/runners/up-up --repo pbert5/meta_bal
+./tools/github/runners/doctor --repo pbert5/meta_bal
+./tools/github/runners/down --repo pbert5/meta_bal
 ```
 
 `rebuild` is an idempotent normal start. `up-up` rebuilds the pinned official
@@ -68,7 +68,7 @@ cannot be completed.
 Validation:
 
 ```sh
-bash -n tools/github/runners tools/github/runner-compose/cli \
+bash -n tools/github/runners/run tools/github/runner-compose/cli \
   tools/github/runner-compose/entrypoint.sh tests/github/runners-contract.sh
 bash tests/github/runners-contract.sh
 bash tests/github/runners-compose-smoke.sh

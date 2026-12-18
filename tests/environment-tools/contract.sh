@@ -97,7 +97,7 @@ touch -t 200001010000 "$checkout/flake.nix"
 git -C "$checkout" config core.fsmonitor "$fixture/bin/fsmonitor"
 cp -- "$checkout/.git/index" "$fixture/index-before"
 cp -- "$checkout/.git/config" "$fixture/config-before"
-status=$(GIT_DIR="$foreign/.git" GIT_WORK_TREE="$foreign" "$setup" --status --json)
+status=$(GIT_DIR="$foreign/.git" GIT_WORK_TREE="$foreign" "$checkout/tools/env/status" --json)
 jq -e --arg repo "$checkout" '
   .classification == "READY_WITH_RECOMMENDATIONS" and
   any(.checks[]; .name == "repo" and .detail == $repo) and
@@ -109,7 +109,7 @@ cmp -s "$fixture/config-before" "$checkout/.git/config" || fail 'status modified
 [[ ! -e "$checkout/components/direct child/.git" && ! -e $NIX_CALL ]] || fail 'status initialized a submodule or invoked Nix'
 
 mv -- "$checkout/flake.nix" "$fixture/flake.nix"
-expect_exit 1 "$setup" --status --json > "$fixture/status"
+expect_exit 1 "$checkout/tools/env/status" --json > "$fixture/status"
 jq -e '.classification == "NOT_READY" and any(.checks[]; .name == "flake" and .state == "NOT_READY")' "$fixture/status" > /dev/null
 expect_exit 1 "$setup" 2> /dev/null
 expect_exit 1 "$shell" --check 2> /dev/null
@@ -127,8 +127,8 @@ expect_nix print-dev-env --no-update-lock-file --json .
 
 "$shell"
 expect_nix develop --no-update-lock-file .
-"$shell" --check
+"$checkout/tools/env/check"
 expect_nix print-dev-env --no-update-lock-file --json .
-NIX_EXIT=39 expect_exit 39 "$shell" -- printf '%s' 'two words' '' --check
+NIX_EXIT=39 expect_exit 39 "$checkout/tools/env/run" printf '%s' 'two words' '' --check
 expect_nix develop --no-update-lock-file . --command printf '%s' 'two words' '' --check
 printf 'Environment tools contract checks passed.\n'

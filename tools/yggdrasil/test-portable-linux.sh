@@ -2,7 +2,7 @@
 # Exercise real upstream daemons in private namespaces. The wrapper always
 # creates the outer namespace itself, including for callers running as root.
 set -euo pipefail
-app=$(realpath "$(dirname "$0")/arbor-connect.py")
+app=$(realpath "$(dirname "$0")/connect")
 export app
 # Keep NixOS system executables reachable after mounting a private /run.
 if [[ -d /run/current-system/sw/bin ]]; then
@@ -30,7 +30,11 @@ umask 077
 yggdrasil -genconf -json > server.json
 key=$(yggdrasil -useconffile server.json -publickey)
 remote=$(yggdrasil -useconffile server.json -address)
-client() { python3 "$app" --state-dir "$work/profile" "$@"; }
+client() {
+    local action=$1
+    shift
+    python3 "$app/$action.py" --state-dir "$work/profile" "$@"
+}
 client init --peer "tls://192.0.2.2:17171?key=$key" > public.json
 client identity | cmp - public.json
 if client init --peer "tls://192.0.2.2:17171?key=$key" > /dev/null 2>&1; then exit 1; fi
@@ -59,7 +63,7 @@ for i in {1..30}; do
     sleep .1
 done
 client check "$guest" --port 18081
-if ip netns exec operator python3 "$app" check "$guest" --port 18081; then
+if ip netns exec operator python3 "$app/check.py" "$guest" --port 18081; then
     echo 'Unexpected inbound TCP connection' >&2; exit 1
 fi
 client down

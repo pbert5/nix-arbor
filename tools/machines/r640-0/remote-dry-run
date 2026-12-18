@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+target=$(dirname -- "${BASH_SOURCE[0]}")/remote-switch
+if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then
+  exec "$target" --help
+fi
+exec "$target" --dry-run "$@"

@@ -182,7 +182,7 @@ for command in "$evolver" "$evolver_remote" "$r640" "$r640_remote"; do
   [[ ! -s $MOCK_CALLS ]]
 done
 
-run 0 "$evolver" --check
+run 0 "${evolver%/*}/check"
 called "nix<eval><--raw><$checkout#nixosConfigurations.eVolver.config.networking.hostName>"
 called 'hostname<-s>'
 no_activation
@@ -195,7 +195,7 @@ no_activation
 run 0 "$evolver"
 called "sudo<nixos-rebuild><switch><--flake><$checkout#eVolver>"
 
-run 0 "$evolver_remote" --check
+run 0 "${evolver_remote%/*}/remote-check"
 called 'ssh<root-evolver>'
 no_activation
 run 1 env MOCK_REMOTE_HOST=wrong "$evolver_remote"
@@ -206,8 +206,8 @@ no_activation
 run 0 env NIX_SSHOPTS='-o HostName=wrong' NIXOS_REBUILD_SSH_DEFAULT_OPTS='-o StrictHostKeyChecking=no' "$evolver_remote"
 called 'ssh<root-evolver>'
 called "nixos-rebuild<switch><--flake><$checkout#eVolver><--target-host><root-evolver>"
-for command in "$evolver" "$evolver_remote"; do
-  run 0 env MOCK_HOST=wrong "$command" --dry-run
+for command in "${evolver%/*}/dry-run" "${evolver_remote%/*}/remote-dry-run"; do
+  run 0 env MOCK_HOST=wrong "$command"
   called "nix<build><--no-link><$checkout#nixosConfigurations.eVolver.config.system.build.toplevel>"
   no_activation
   if grep -Eq '^(ssh|hostname)<' "$MOCK_CALLS"; then exit 1; fi
@@ -215,7 +215,7 @@ done
 
 run 1 "$checkout/tools/machines/r640-0/switch" --check
 output 'expected primary checkout'
-run 0 env MOCK_HOST=r640-0 "$r640" --check
+run 0 env MOCK_HOST=r640-0 "${r640%/*}/check"
 called "nix<eval><--raw><$MOCK_PRIMARY#nixosConfigurations.r640-0.config.networking.hostName>"
 called "mountpoint<-q><$MOCK_PRIMARY/mypool>"
 called 'zpool<list><-H><mypool>'
@@ -227,8 +227,9 @@ no_activation
 run 1 env MOCK_BRANCH=topic "$r640_remote"
 output 'expected branch main'
 no_activation
-run 1 env MOCK_DIRTY=' M flake.nix' "$r640_remote"
-output 'checkout is dirty'
+run 0 env MOCK_DIRTY=' M flake.nix' "${r640_remote%/*}/remote-check"
+output "checkout is dirty. Using committed revision $MOCK_HEAD"
+called "nix<eval><--raw><git+file://$MOCK_PRIMARY?rev=$MOCK_HEAD#nixosConfigurations.r640-0.config.networking.hostName>"
 no_activation
 run 98 env MOCK_GIT_STATUS_FAILURE=1 "$r640_remote"
 no_activation
@@ -251,13 +252,13 @@ no_activation
 mkdir "$MOCK_PRIMARY/mypool/docker_data"
 
 r640_pin="git+file://$MOCK_PRIMARY?rev=$MOCK_HEAD"
-run 0 "$r640_remote" --check
+run 0 "${r640_remote%/*}/remote-check"
 called 'ssh<r640-0>'
 called "nix<eval><--raw><$r640_pin#nixosConfigurations.r640-0.config.networking.hostName>"
 grep -Fq "nix<eval><--json><$r640_pin#nixosConfigurations.r640-0.config.environment.systemPackages>" "$MOCK_CALLS"
 output "$MOCK_HEAD"
 no_activation
-run 0 "$r640_remote" --dry-run
+run 0 "${r640_remote%/*}/remote-dry-run"
 called 'ssh<r640-0>'
 called "nix<build><--no-link><$r640_pin#nixosConfigurations.r640-0.config.system.build.toplevel>"
 no_activation
