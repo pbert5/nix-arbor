@@ -1,0 +1,78 @@
+{ pkgs, manager }:
+let
+  python = "${pkgs.python3}/bin/python3";
+  fixture = "${manager}/tests/fixtures/installed-runtime-v1.json";
+  simulatedAdapter = pkgs.writeShellScriptBin "arbor-registry-manager-adapter" ''
+    exec ${python} ${./adapter.py} ${fixture} "$@"
+  '';
+  launchers = ../../tools/arbor/tuis;
+in
+pkgs.testers.runNixOSTest {
+  name = "arbor-installed-tuis-simulated";
+  nodes.machine =
+    { lib, ... }:
+    {
+      imports = [
+        (import ../../modules/arbor-installed-tools.nix { inherit manager; })
+      ];
+      options.cluster.registry.runtime = {
+        enable = lib.mkEnableOption "simulate the Registry adapter";
+        runtimePackage = lib.mkOption { type = lib.types.package; };
+      };
+      config = {
+        nix.enable = false;
+        virtualisation.vlans = [ ];
+        arbor.installedTools = {
+          enable = true;
+          revision = "fixture-revision";
+          inventory = {
+            issuer = {
+              system = "x86_64-linux";
+              children = [ "recipient" ];
+              secret = "sealed-test-inventory-value";
+            };
+            recipient.system = "aarch64-linux";
+            isolated.system = "x86_64-linux";
+            fourth-node.system = "aarch64-linux";
+          };
+        };
+        cluster.registry.runtime = {
+          enable = true;
+          runtimePackage = simulatedAdapter;
+        };
+        users.groups.arbor-registry = { };
+        users.users = {
+          arbor-registry = {
+            isSystemUser = true;
+            group = "arbor-registry";
+          };
+          viewer.isNormalUser = true;
+          operator = {
+            isNormalUser = true;
+            initialPassword = "arbor-test-password";
+            extraGroups = [ "arbor-operators" ];
+          };
+        };
+      };
+    };
+  testScript = ''
+    machine.start()
+    machine.wait_for_unit("multi-user.target")
+    machine.fail("command -v nix")
+    machine.fail("grep -q sealed-test-inventory-value /etc/arbor/tui/inventory.json")
+    runner = "${pkgs.util-linux}/bin/runuser -u"
+    terminal = "${python} ${./installed.py}"
+    machine.succeed(f"{runner} viewer -- {terminal} viewer ${launchers}")
+    machine.succeed("touch /tmp/arbor-tui-unavailable")
+    machine.succeed(f"{runner} viewer -- {terminal} offline ${launchers}")
+    machine.succeed("rm /tmp/arbor-tui-unavailable")
+    machine.succeed("touch /tmp/arbor-tui-incompatible")
+    machine.succeed(f"{runner} operator -- {terminal} incompatible ${launchers}")
+    machine.succeed("rm /tmp/arbor-tui-incompatible")
+    machine.succeed(f"{runner} operator -- {terminal} operator ${launchers}")
+    rules = machine.succeed("grep arbor-tui-authorized-adapter /etc/sudoers")
+    helper = rules.split()[-2]
+    machine.fail(f"{runner} operator -- /run/wrappers/bin/sudo -n -u arbor-registry -- {helper} --config /tmp/fake")
+    machine.fail(f"{runner} operator -- /run/wrappers/bin/sudo -n -u arbor-registry SENTINEL_ENV=injected -- {helper}")
+  '';
+}
