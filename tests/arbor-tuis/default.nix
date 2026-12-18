@@ -47,6 +47,9 @@ pkgs.testers.runNixOSTest {
           runtimePackage = simulatedAdapter;
         };
         systemd.tmpfiles.rules = [ "d /run/arbor-tui-fixture 0750 arbor-registry arbor-registry -" ];
+        security.sudo.extraConfig = ''
+          Defaults passprompt="[arbor-test] Password: "
+        '';
         users.groups.arbor-registry = { };
         users.users = {
           arbor-registry = {
@@ -82,6 +85,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed(f"{runner} operator -- {terminal} operator ${launchers}")
     machine.succeed("grep -qx 'credentials/rotate synthetic-key' /run/arbor-tui-fixture/mutations")
     machine.fail("grep -q 'stale' /run/arbor-tui-fixture/mutations")
+    machine.succeed("test $(grep -c '^credentials/list$' /run/arbor-tui-fixture/calls) = 1")
     machine.succeed("test $(grep -c '^credentials/generate ' /run/arbor-tui-fixture/mutations) = 1")
     machine.succeed(f"printf '1\\nq\\n' | {runner} operator -- arbor-admin | grep 'Authentication denied or expired'")
     rules = machine.succeed("grep arbor-tui-authorized-adapter /etc/sudoers")

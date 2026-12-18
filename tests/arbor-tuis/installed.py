@@ -136,7 +136,7 @@ def main(mode, launchers):
     with tempfile.TemporaryDirectory() as directory:
         if mode == "policy":
             with terminal(directory, sys.executable, __file__, "policy-child", launchers) as exchange:
-                exchange("password")
+                exchange("[arbor-test] Password:")
                 exchange("Authorized fixed command succeeded.", b"arbor-test-password\n", private=True)
                 exchange("Authenticated argument and environment overrides refused.")
         elif mode == "viewer":
@@ -160,7 +160,7 @@ def main(mode, launchers):
                 exchange(None, b"q")
             with terminal(directory, f"{BIN}/arbor-admin") as exchange:
                 exchange("Choose 1-9")
-                exchange("password", b"1\n")
+                exchange("[arbor-test] Password:", b"1\n")
                 exchange("Authentication denied", b"arbor-test-password\n", private=True)
                 exchange(None, b"q\n")
         elif mode == "offline":
@@ -177,7 +177,7 @@ def main(mode, launchers):
             with terminal(directory, f"{launchers}/admin-registry") as exchange:
                 exchange("Choose 1-9")
                 exchange("Use an arbor-operators account", b"1\n")
-                exchange("password")
+                exchange("[arbor-test] Password:")
                 exchange("Simulated protected identity adapter reached", b"arbor-test-password\n", private=True)
                 exchange("No local genesis")
                 exchange("Initialized identity: issuer", b"2\nissuer\nsynthetic\nAPPLY\n")
