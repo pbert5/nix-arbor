@@ -23,34 +23,36 @@ belong in independent flakes and repositories.
 - Keep changes scoped to the request. Do not silently change architecture or
   port whole subsystems from a reference repository.
 
-## Normal-burn model selection
+## Codex role selection
 
-Use `gpt-6.1-terra` for substantive executors and implementation workstream owners: `low` effort for straightforward bounded work and `medium` for
-more involved implementation and debugging. Within execution work, reserve Luna
-for primitive actions, not substantive implementation. Pass the model and
-effort explicitly when personal role defaults differ. Apply this to future
-executor selection; do not interrupt active user-owned runs. Other burn tiers
-and the interactive leader's model are unchanged. Independent planning, review,
-and verification role defaults are unchanged.
+Follow the current task's explicit settings and preserve accepted choices on
+resume, including older runs. Keep the interactive leader's model unchanged.
+Use the Prompt Writer 1.3 launcher's role assignments when supplied. For new
+work without explicit assignments use these defaults at every depth. Select
+only useful roles and pass both model and effort when spawning.
 
-## Explicit high-burn opt-in
+| Responsibility | Normal | High burn |
+| --- | --- | --- |
+| New dedicated coordinator | Sol low | Sol medium |
+| Prompt loader | Luna high | Luna high |
+| Repository scout | Luna high | Sol medium |
+| Implementation owner or worker | Sol medium | Sol high |
+| Complex owner, architecture adviser or difficult integration | Astra medium | Astra high |
+| Routine test execution | Luna high | Terra medium |
+| Visual or browser checks | Terra high | Terra high |
+| Independent code review | Sol high | Astra medium |
 
-Only an explicit request in the current prompt/session setup enables high-burn
-mode. Use `gpt-6.2-sol` at `high` effort for owners, workers, prompt loaders,
-reviewers, verifiers, scouts, and all other high-burn subagent roles. Use
-`gpt-6.1-terra` at `high` effort for focused nested helpers. Use the
-`*-sol-high` project-role variants for Sol roles and select the model and
-effort explicitly on every spawn, including nested spawns. Do not infer
-opt-in from quota, urgency, task size or prior sessions.
-Normal mode and personal settings are unchanged. Keep the existing topology,
-issue-first groundwork, thin launchers, ownership and independent review.
-In high-burn, maximize independent READY workstreams within the actual supported
-session capacity and retaining owner/reviewer/helper tiers. Each owner manages
-capacity for its own review and helper work. Use only supported per-session concurrency overrides; ordinary
-ceilings and global settings stay unchanged. Report unknown capacity rather than
-inventing a maximum. No model benchmark or pilot is required; product correctness
-checks still apply.
-See `docs/agent-workflows.md#high-burn-session-option` for selection details.
+Use `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.1-terra` and `gpt-6-luna` for
+Sol, Astra, Terra and Luna respectively. Choose the mapping by responsibility.
+For example, a Nix specialist tracing inputs can scout while a specialist
+resolving a module design conflict advises. Check actual support and personal
+role pins. Disclose substitutions and flag any unmet required selection.
+
+High burn requires explicit opt-in for this run. Start useful independent
+READY work within live capacity, retaining the six-thread project ceiling.
+Keep review, repair and integration able to progress. Do not infer opt-in
+from quota, change global defaults or require a model trial.
+See [session guidance](docs/agent-workflows.md#high-burn-session-option).
 
 ## Execution contract
 
@@ -71,10 +73,13 @@ exact SHAs between sessions; separate sessions do not permit concurrent writers.
 The first-order workstream owner owns implementation, debugging, local
 verification, independent review and repair, durable checkpoints, and the
 terminal handoff. The owner may use bounded depth-2 specialists when the live
-runtime and contract support them. Use the normal-burn Terra low/medium selection above for owners and
-nested implementation specialists; reserve Luna for primitive execution actions. Probe runtime model/tool availability instead of assuming
-configuration guarantees it. Do not reserve root-owned review capacity or
-centralize stream-local checker/reviewer routing.
+runtime and contract support them.
+Split independent investigations by question. Keep the edit,
+test and repair loop with one writer. If a repair fails without narrowing
+the cause, give a read-only adviser the reproduction, evidence, failed
+hypothesis and open question. Obtain an independent assessment against
+the contract and diff before comparing with the author's diagnosis.
+Do not centralize stream-local checker or reviewer routing.
 
 The primary executor is bookkeeping-only: it tracks approved DAG readiness,
 dependencies, owner lifecycle, worktree/branch provenance, and compact terminal
@@ -141,12 +146,9 @@ human review is not itself a failure.
 
 - Follow the live task contract for delegation, concurrency, model, and depth;
   repository files do not promise runtime capabilities or impose a fixed task
-  graph. Normal-burn owners and implementation specialists use Terra low/medium;
-  Luna is reserved for primitive execution actions. Interactive leader model selection
-  remains personal.
-- Keep stable, reusable Codex roles in the user's personal Codex configuration.
-  Project `.codex/agents` contains two normal Nix Arbor-specific roles and
-  five self-contained, opt-in Sol/high compatibility variants.
+  graph. Use the role selection above for missing assignments.
+- Keep reusable roles in personal Codex configuration. Project roles cover
+  Nix semantics, integration checks and isolated CI discrepancy analysis.
 - Use delegation only when the active agent runtime supports it and the task
   contract permits it. Every concurrent mutable task gets its own
   `agent/<agent-or-role>/<task-slug>` branch and worktree unless an explicit
@@ -170,7 +172,7 @@ RTK never changes the repository's workflow or safety policy.
 
 When GitHub Actions tests fail while comparable local tests pass, and there is
 no obvious runner deficiency, use the isolated read-only
-`ci-discrepancy-consultant` role (`gpt-6.1-sol`, medium effort). Obvious missing
+`ci-discrepancy-consultant` role with the adviser selection above. Obvious missing
 tools, dependencies, services, or runner setup problems stay with the normal
 owner. Confirm the exact failing SHA and local test comparability first.
 

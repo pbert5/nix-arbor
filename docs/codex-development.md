@@ -38,23 +38,36 @@ acceptance/test/review contracts, integration target, and human stops. Read
 broader history only when needed; avoid dumping issue histories, logs, or
 transcripts into context.
 
-The current policy reference is Simple Evolver `main`; inspect its live
-`.codex/config.toml` and generic roles before adapting policy. Nix Arbor keeps
-project roles Nix-specific and does not import domain roles or optional MCP
-servers. In normal burn, use `gpt-6.1-terra` for first-order owners and
-nested implementation specialists: `low` effort for straightforward bounded work,
-`medium` for more involved implementation and debugging.
-Within execution work, reserve Luna for primitive execution actions. Pass model and effort explicitly when
-personal defaults differ; leave other burn tiers and active user-owned runs
-unchanged. Probe the active model/tool runtime because project settings
-do not guarantee capabilities. The interactive leader's model remains a
-personal choice.
+For new sessions, pass each delegated job its model and reasoning effort.
+Use the [role table](../AGENTS.md#codex-role-selection) when the launcher
+leaves an assignment open. Role files define responsibilities and limits.
+They deliberately omit model and effort pins, which can override spawn
+settings. Project roles cover Nix, integration checks and CI discrepancies.
 
-Reusable generic templates are in `codex/roles/`. Inspect them, then use
-`scripts/codex-roles --install` to copy missing roles into personal
-`CODEX_HOME/agents`; it leaves identical files alone and refuses to overwrite
-different files. `scripts/codex-roles --check` is read-only. Project-local
-`.codex/agents/` remains limited to Nix semantics and repository integration.
+### Personal role migration
+
+The four generic templates in `codex/roles/` install into
+`$CODEX_HOME/agents` (default `~/.codex/agents`). Run these commands on each
+machine where you installed them. Updating the checkout alone cannot update
+an existing personal copy.
+
+```sh
+scripts/codex-roles --check
+# For a fresh install, use --install. For stock older templates, use:
+scripts/codex-roles --migrate
+scripts/codex-roles --check
+```
+
+The check is read-only and returns nonzero for missing or differing roles.
+Both write modes install missing files. Only `--migrate` replaces known,
+byte-identical previous templates. It first saves those originals outside
+the agents directory and prints the backup path. To roll back, compare the
+saved files with the installed versions before restoring the originals.
+Both modes refuse custom differences and symlinks before making changes.
+Review conflicts manually and keep intentional personal overrides. Start a
+new session to pick up changes. Leave running sessions alone.
+
+### Execution and verification
 
 `PROMPT_READY` is the design-before-prompt gate. Do not launch implementation
 from an ambiguous issue or re-plan an approved contract without fresh evidence.
