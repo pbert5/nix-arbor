@@ -59,6 +59,7 @@
     lsof
     strace
   ];
+  services.udev.packages = [ pkgs.platformio-core.udev ];
   services.tailscale.enable = true;
   services.syncthing = {
     enable = true;
