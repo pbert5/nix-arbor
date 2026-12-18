@@ -95,8 +95,8 @@ authorized.
 
 ## R640 operator entrypoint
 
-The reviewed operator tool is `./tools/r640/switch`. Run it only from a clean
-primary `main` checkout on the R640 host. `--check` performs preflight without
+The reviewed operator tool is `./tools/r640/switch`. Run it from the primary
+checkout on the R640 host, on any branch. `--check` performs preflight without
 sudo or activation; `--dry-run` builds the exact `r640-0` flake output without
 activating it. A normal invocation prompts for sudo, records rollback state,
 switches that checkout's `#r640-0`, and verifies Codex afterward. See the

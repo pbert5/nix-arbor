@@ -3,10 +3,6 @@ set -euo pipefail
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 switch="$root/tools/r640/switch"
-[[ $(git -C "$root" branch --show-current) == main ]] || {
-  echo 'run this contract test from main' >&2
-  exit 2
-}
 checkout_status=$(git -C "$root" status --porcelain)
 
 tmp=$(mktemp -d)
@@ -63,7 +59,10 @@ if ! grep -q 'host must be r640-0' "$tmp/wrong.out"; then
   exit 1
 fi
 
-"$switch" --check 2>"$tmp/check.err"
+if ! "$root/tools/r640/check" 2>"$tmp/check.err"; then
+  cat "$tmp/check.err" >&2
+  exit 1
+fi
 if [[ -n $checkout_status ]]; then
   grep -Fq 'warning: checkout is dirty. Using the working tree' "$tmp/check.err"
   head=$(git -C "$root" rev-parse --verify HEAD)
@@ -75,7 +74,7 @@ fi
   echo '--check invoked sudo or activation' >&2
   exit 1
 }
-"$switch" --dry-run
+"$root/tools/r640/dry-run"
 [[ -e "$tmp/marker/build" ]] || { echo '--dry-run did not build the closure' >&2; exit 1; }
 [[ ! -e "$tmp/marker/sudo" && ! -e "$tmp/marker/activation" ]] || {
   echo '--dry-run invoked sudo or activation' >&2

@@ -215,7 +215,7 @@ done
 
 run 1 "$checkout/tools/machines/r640-0/switch" --check
 output 'expected primary checkout'
-run 0 env MOCK_HOST=r640-0 "${r640%/*}/check"
+run 0 env MOCK_HOST=r640-0 MOCK_BRANCH=topic "${r640%/*}/check"
 called "nix<eval><--raw><$MOCK_PRIMARY#nixosConfigurations.r640-0.config.networking.hostName>"
 called "mountpoint<-q><$MOCK_PRIMARY/mypool>"
 called 'zpool<list><-H><mypool>'
@@ -223,9 +223,6 @@ no_activation
 
 run 1 env MOCK_REMOTE_HEAD="$moved_head" "$r640_remote"
 output "expected remote HEAD $MOCK_HEAD"
-no_activation
-run 1 env MOCK_BRANCH=topic "$r640_remote"
-output 'expected branch main'
 no_activation
 run 0 env MOCK_DIRTY=' M flake.nix' "${r640_remote%/*}/remote-check"
 output "checkout is dirty. Using committed revision $MOCK_HEAD"
@@ -252,15 +249,16 @@ no_activation
 mkdir "$MOCK_PRIMARY/mypool/docker_data"
 
 r640_pin="git+file://$MOCK_PRIMARY?rev=$MOCK_HEAD"
-run 0 "${r640_remote%/*}/remote-check"
+run 0 env MOCK_BRANCH=topic "${r640_remote%/*}/remote-check"
 called 'ssh<r640-0>'
 called "nix<eval><--raw><$r640_pin#nixosConfigurations.r640-0.config.networking.hostName>"
 grep -Fq "nix<eval><--json><$r640_pin#nixosConfigurations.r640-0.config.environment.systemPackages>" "$MOCK_CALLS"
 output "$MOCK_HEAD"
 no_activation
-run 0 "${r640_remote%/*}/remote-dry-run"
+run 0 env MOCK_BRANCH= "${r640_remote%/*}/remote-dry-run"
 called 'ssh<r640-0>'
 called "nix<build><--no-link><$r640_pin#nixosConfigurations.r640-0.config.system.build.toplevel>"
+output 'branch=detached'
 no_activation
 run 0 env MOCK_MOVED_HEAD="$moved_head" "$r640_remote"
 called 'ssh<-t><r640-0>'

@@ -11,7 +11,7 @@ Usage: ./tools/r640/switch [--expected-head COMMIT] [--check | --dry-run]
   --dry-run   Run the same checks and build the exact r640-0 system closure.
   no option   Prompt for sudo, preserve rollback details, and activate r640-0.
 
-Run from the primary Nix Arbor main checkout on host r640-0.
+Run from the primary Nix Arbor checkout on host r640-0, on any branch.
 A dirty checkout triggers a warning.
 USAGE
 }
@@ -44,7 +44,7 @@ expected_root=/home/ash/documents/nix-arbor
 [[ $repo_root == "$expected_root" ]] || fail "expected primary checkout at $expected_root, found $repo_root"
 [[ $(git -C "$repo_root" rev-parse --show-toplevel) == "$repo_root" ]] || fail 'script is not inside the expected Git checkout'
 branch=$(git -C "$repo_root" branch --show-current)
-[[ $branch == main ]] || fail "expected branch main, found ${branch:-detached}; switch to the reviewed main checkout"
+branch=${branch:-detached}
 host=$(hostname -s)
 [[ $host == r640-0 ]] || fail "host must be r640-0; found $host"
 checkout_status=$(git -C "$repo_root" status --porcelain)

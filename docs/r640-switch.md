@@ -5,9 +5,11 @@ checkout. The script is intended for an operator on host `r640-0`; the Codex
 implementation workflow must not invoke a full activation.
 
 Before any mode continues, the script requires the canonical primary checkout
-at `/home/ash/documents/nix-arbor`, branch `main`, a clean worktree, the matching
-NixOS hostname, the expected flake output, mounted `/mypool`, the imported
-`mypool` ZFS pool, and the existing Docker/build directories.
+at `/home/ash/documents/nix-arbor`, the matching NixOS hostname, the expected
+flake output, mounted `/mypool`, the imported `mypool` ZFS pool, and the
+existing Docker/build directories. Any branch or detached HEAD works. Local
+commands use the working tree and warn when it is dirty. An explicit
+`--expected-head` uses the matching committed revision.
 
 ```sh
 ./tools/r640/switch --check

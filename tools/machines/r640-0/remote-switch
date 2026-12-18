@@ -5,7 +5,7 @@ usage() {
   cat <<'USAGE'
 Usage: ./tools/machines/r640-0/remote-switch [--check | --dry-run]
 
-Run the legacy switch through SSH alias r640-0. The remote primary main
+Run the legacy switch through SSH alias r640-0. The remote primary
 checkout must match this checkout's committed HEAD. Local changes on the
 remote checkout trigger a warning and the build uses the committed revision.
 
