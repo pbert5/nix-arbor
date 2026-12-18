@@ -13,6 +13,8 @@ Usage: tools/arbor/$command [options]
   snapshot --snapshot FILE [--format json|text]  Inspect a validated snapshot
   plan     --snapshot FILE [--format json|text]  Show its deployment plan
   network  status|providers|endpoints|snapshot|export --socket FILE [--format json|text]
+  tui      --demo | --snapshot FILE [--tab TAB] [--registry-projection FILE] [--socket FILE]
+  admin    --demo | --runtime-executable FILE [--config FILE] [--overrides FILE]
 
 All snapshot commands read an existing Manager deployment snapshot. Network
 commands contact only the explicitly supplied socket. Nix and the locked root
@@ -21,6 +23,10 @@ USAGE
 }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
 if [[ $command == inspect && $# == 0 ]]; then usage >&2; exit 2; fi
+if [[ $command == tui && ${1:-} == --admin ]]; then
+  echo 'arbor tui: use tools/arbor/admin for administration' >&2
+  exit 2
+fi
 if ! command -v nix >/dev/null 2>&1; then
   echo 'arbor: Nix is unavailable; install Nix and enable flakes' >&2
   exit 1
@@ -46,6 +52,8 @@ manager() {
   "$package/bin/arbor-manager" "$@"
 }
 case "$command" in
+  tui) exec_args=(tui "$@") ;;
+  admin) exec_args=(tui --admin "$@") ;;
   nodes) exec_args=(nodes list "$@") ;;
   inspect) exec_args=(machine inspect "$@") ;;
   snapshot) exec_args=(deployment-plan "$@") ;;

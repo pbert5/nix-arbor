@@ -24,6 +24,20 @@ may still report `ready: false` or a reload error; inspect its returned status. 
 can contain sensitive fields;
 handle it accordingly. These commands do not deploy or modify hosts.
 
+## Terminal interfaces
+
+```sh
+tools/arbor/tui --demo --tab network
+tools/arbor/admin --demo
+tools/arbor/tui --snapshot deployment.json --registry-projection projection.json
+```
+
+The explorer is read-only. Both demos use fictional data. For live identity
+operations, the admin console requires an authenticated Registry adapter
+provided explicitly with `--runtime-executable`; launching the console does not
+enroll a host. The [Manager operator guide](https://github.com/pbert5/arbor-manager#administration-console)
+covers configuration and action previews.
+
 ## Local Registry
 
 Run the commands for your host from its checkout. On eVolver, for example,

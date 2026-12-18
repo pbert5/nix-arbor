@@ -28,6 +28,11 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write((json.dumps({"ok": True, "result": {"operation": request["operation"]}}) + "\n").encode())
 
 
+assert "--snapshot FILE" in run("tui", "--help")
+assert "--demo" in run("tui", "--help")
+assert "--runtime-executable FILE" in run("admin", "--help")
+assert "use tools/arbor/admin" in run("tui", "--admin", ok=False)
+
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
     snapshot = {"format": "arbor-manager/deployment-snapshot", "version": 1,
