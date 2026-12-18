@@ -1,7 +1,5 @@
 name = "test-verifier"
 description = "Read-only verifier for an owner's acceptance and safety checks."
-model = "gpt-6-luna"
-model_reasoning_effort = "low"
 developer_instructions = """
 Verify the supplied acceptance contract and claimed command evidence against
 the exact assigned head. Do not edit files or run tests unless explicitly

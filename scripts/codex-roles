@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage() { printf 'Usage: scripts/codex-roles --check|--install\n'; }
+usage() { printf 'Usage: scripts/codex-roles --check|--install|--migrate\n'; }
 case "${1:-}" in
-  --check|--install) mode=$1 ;;
+  --check|--install|--migrate) mode=$1 ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -11,36 +11,104 @@ esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 codex_home=${CODEX_HOME:-${HOME:?HOME or CODEX_HOME must be set}/.codex}
 dest="$codex_home/agents"
+if [[ -L $dest || ( -e $dest && ! -d $dest ) ]]; then
+  printf 'conflict: expected a real directory at %s\n' "$dest" >&2
+  exit 1
+fi
+
+# Match both name and bytes shipped at b3fbd6c or 33ba3cf. No Git history
+# is needed on the target machine. Unknown personal changes stay untouched.
+stock_role() {
+  local hash
+  hash=$(sha256sum < "$1") || return 1
+  case "${1##*/}:${hash%% *}" in
+    integration-reviewer.toml:80542760861ed62e55bd700673857560350f44d8d1eddb3603f97e3557a4abb8|\
+    primary-executor.toml:b840c6a9ff4c06c5c97962edacb3cdbde853cd486cb7208c228b950497729681|\
+    test-verifier.toml:f35656651e3e3dc44b7b3958babe9d38382065cf8d5402be600290212520400d|\
+    workstream-owner.toml:2b2bb1d70e114eaa791650627990a2950565023bee1c0fd3cb18413334e2a8e8|\
+    workstream-owner.toml:5a74a31303f42cbaccb4733a8f657c176bd22f9195e8d2be2d1bafcf02a03acc) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 status=0
+missing=()
+updates=()
 for source in "$root"/codex/roles/*.toml; do
   name=${source##*/}
   target="$dest/$name"
-  if [[ -e $target ]] && ! cmp -s "$source" "$target"; then
-    printf 'conflict: %s exists and differs; merge it manually\n' "$target" >&2
+  [[ -f $source && ! -L $source ]] || { echo "invalid template: $source" >&2; exit 1; }
+  if [[ -L $target || ( -e $target && ! -f $target ) ]]; then
+    printf 'conflict: expected a regular file at %s\n' "$target" >&2
     status=1
-  elif [[ $mode == --check && ! -e $target ]]; then
-    printf 'missing: %s\n' "$target"
+  elif [[ ! -e $target ]]; then
+    missing+=("$name")
+    if [[ $mode == --check ]]; then
+      printf 'missing: %s\n' "$target"
+      status=1
+    fi
+  elif cmp -s "$source" "$target"; then
+    printf 'unchanged: %s\n' "$target"
+  elif stock_role "$target"; then
+    if [[ $mode == --migrate ]]; then
+      updates+=("$name")
+    else
+      printf 'old stock role: %s (use --migrate)\n' "$target" >&2
+      status=1
+    fi
+  else
+    printf 'conflict: %s exists and differs; merge it manually\n' "$target" >&2
     status=1
   fi
 done
 ((status == 0)) || exit "$status"
-
-for source in "$root"/codex/roles/*.toml; do
-  name=${source##*/}
-  target="$dest/$name"
-  if [[ -e $target ]]; then
-    if cmp -s "$source" "$target"; then
-      printf 'unchanged: %s\n' "$target"
-    fi
-  elif [[ $mode == --check ]]; then
-    :
-  else
-    mkdir -p "$dest"
-    install -m 0644 "$source" "$target"
-    printf 'installed: %s\n' "$target"
-  fi
-done
-if [[ $mode == --check && $status -eq 0 ]]; then
-  printf 'check complete; no personal configuration was changed\n'
+if [[ $mode == --check ]]; then
+  echo 'check complete; no personal configuration was changed'
+  exit 0
 fi
-exit "$status"
+
+if ((${#updates[@]})); then
+  backup=$(mktemp -d -- "$codex_home/roles-backup.XXXXXXXX")
+  printf 'backup: %s\n' "$backup"
+  for name in "${updates[@]}"; do
+    cp -p -- "$dest/$name" "$backup/$name"
+  done
+fi
+
+if ((${#updates[@]} + ${#missing[@]})); then
+  mkdir -p -- "$dest"
+  stage=$(mktemp -d -- "$dest/.install.XXXXXXXX")
+  trap 'rm -f -- "$stage/new"; rmdir -- "$stage"' EXIT
+fi
+for name in "${updates[@]}"; do
+  target="$dest/$name"
+  saved="$backup/$name"
+  install -m 0600 -- "$root/codex/roles/$name" "$stage/new"
+  chmod --reference="$saved" -- "$stage/new"
+  # Verify after staging. Keep the actual displaced inode in the backup so
+  # that even an editor holding the old file open cannot lose its writes.
+  if [[ -L $target || ! -f $target ]] || ! stock_role "$target" || ! cmp -s "$saved" "$target"; then
+    echo "changed during migration: $target" >&2
+    exit 1
+  fi
+  mv -T -- "$target" "$saved"
+  # Publish by hard link only when the destination is still vacant. A racing
+  # writer keeps its new path. Restore any displaced custom file if possible.
+  if [[ -L $saved || ! -f $saved ]] || ! stock_role "$saved" ||
+     ! ln -T -- "$stage/new" "$target"; then
+    echo "changed during migration: $target" >&2
+    if [[ -e $target || -L $target ]] || ! ln -T -- "$saved" "$target"; then
+      echo "recover displaced file from $saved" >&2
+    fi
+    exit 1
+  fi
+  rm -- "$stage/new"
+  printf 'migrated: %s\n' "$target"
+done
+for name in "${missing[@]}"; do
+  target="$dest/$name"
+  install -m 0644 -- "$root/codex/roles/$name" "$stage/new"
+  ln -T -- "$stage/new" "$target"
+  rm -- "$stage/new"
+  printf 'installed: %s\n' "$target"
+done

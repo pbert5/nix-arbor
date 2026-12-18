@@ -68,13 +68,12 @@ than silently re-planned.
 The first-order owner owns its issue, worktree, branch, implementation,
 debugging, local verification, independent review/repair, durable checkpoints,
 and terminal packet. It may use bounded depth-2 specialists when the task
-contract and live runtime allow it. In normal burn, use `gpt-6.1-terra` for
-owners and nested implementation specialists: `low` effort for straightforward
-bounded work, or `medium` for more involved implementation and debugging. Within execution work, reserve Luna for primitive execution actions. Pass model and
-effort explicitly when personal role defaults differ; do not interrupt active
-user-owned runs or change other burn tiers. Configuration describes desired
-capabilities, not guarantees; probe the active runtime. Do not reserve nested
-capacity or root-owned stream-local reviewer/checker slots.
+contract and live runtime allow it. Use the task's model and effort assignments
+and the [repository defaults](../AGENTS.md#codex-role-selection) for gaps.
+Keep investigation questions independent and resolve interfaces before
+parallel writes. The owner keeps the local repair loop and requests a fresh
+reviewer for independent assessment. Probe actual capabilities. Do not reserve
+nested capacity or root-owned stream-local reviewer/checker slots.
 
 The primary executor is bookkeeping-only. It tracks the approved DAG,
 dependencies, owner lifecycle, worktree/branch provenance, and compact terminal
@@ -97,9 +96,12 @@ If a child repository has its own valid
 
 Stable, reusable Codex roles (including prompt loaders, executors, owners,
 implementers, verifiers, and reviewers) belong in personal Codex configuration.
-This repository registers two normal Nix specialist and integration-test roles
-and five self-contained opt-in Terra/high variants. These do not define a generic
-execution topology.
+The project registers three read-only roles for Nix semantics, integration
+checks and CI discrepancies. Use the same role files in both modes. For older
+launchers, use the ordinary Nix or integration role in place of its suffixed
+variant, and the available personal or built-in role for research, scoped
+implementation or review. Preserve the original instructions, model, effort
+and permissions on resume. Report any unavailable required role.
 
 Use delegation only when the task contract and live client support it. Treat
 the current runtime concurrency and depth as capabilities to observe, not
@@ -128,80 +130,21 @@ relationship audit.
 
 ### High-burn session option
 
-High-burn is an explicit, session-scoped opt-in, never a quota-driven or automatic
-default. Use `gpt-6.2-sol` / `high` for owners, workers, prompt loaders,
-reviewers, verifiers, scouts, and other high-burn subagent roles. Use
-`gpt-6.1-terra` / `high` for focused nested helpers. Nested reviewers and
-workers use Sol/high. High-burn requires the ordinary product tests and
-independent review specified by the task contract. Benchmarks and pilots are optional.
+High burn applies only to an explicitly selected run. For each job, use the
+[high burn column](../AGENTS.md#codex-role-selection), including nested work.
+For instance, assign a routine implementation to Sol high and its independent
+review to Astra medium. Keep loaders on Luna high. Avoid a single model override
+for every child. Model selection never grants write access or waives review.
 
-Select from the five self-contained `*-sol-high` compatibility variants:
-`architect-researcher`, `implementer`, `reviewer`, `nix-specialist` and
-`integration-test`. Their TOML layers set Sol/high for the role and Terra/high
-as the fallback for focused helpers. Normal Nix specialist and integration-test
-roles remain registered; generic normal roles belong in personal configuration.
+Within the six spawned-thread project ceiling and any tighter runtime limits,
+start useful independent work as soon as its inputs are ready. Reclaim finished
+agents promptly and defer new owners if needed for review or repair. Use one
+observer for a shared wait. Preserve current permissions and the user's chosen
+interactive model, service speed and global settings.
 
-For generic and personal roles, explicitly pass `model="gpt-6.2-sol"` and high
-reasoning effort for each non-helper spawn. Pass `model="gpt-6.1-terra"` and
-high reasoning effort for focused nested helpers. Use the host's supported
-effort parameter and apply the same mapping on nested spawns. Check whether
-the runtime can override any model pinned by a personal role, and report any
-limitation applying the requested model or effort.
-
-A CLI session can supply fallback defaults without editing user configuration:
-
-```sh
-codex -c 'agents.default_subagent_model="gpt-6.2-sol"' \
-  -c 'agents.default_subagent_reasoning_effort="high"'
-```
-
-These are defaults, not enforcement; use explicit high-burn role/model selection
-as above. Keep the interactive leader's model separate. A prompt-only opt-in uses
-the same explicit spawn mapping without the CLI defaults. Ending the session
-ends this opt-in. Do not change global config, security settings, persistent thread
-limits or the normal-burn Terra low/medium policy. Project-local `[profiles]` are not used because the
-current Codex documentation says they are ignored at project scope.
-
-Reference: [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference).
-Model availability is runtime-dependent; configuration alone does not establish
-that the selected model is available.
-
-#### High-burn parallelism and nesting
-
-Retain the established multi-tier owner -> reviewer/worker -> focused helper
-topology; do not flatten it into one large agent or force everything through a
-single serial workstream. Dispatch as many independent READY workstreams as the
-actual harness supports, while each owner manages capacity for its own review and helper
-children. Nested agents consume capacity too: coordinate the whole active tree,
-close finished agents after collecting their handoffs, and immediately dispatch
-newly READY useful work. Do not invent work to occupy slots, violate dependencies
-or permit concurrent writers to overlap.
-
-The repository's ordinary ceiling remains six spawned-agent threads, excluding
-the primary thread. High-burn defaults to maximum useful parallelism: raise that ceiling for this session only,
-using a positive integer established from the selected harness's reported
-capacity and supported configuration. No universal maximum or unlimited sentinel
-is assumed. For a compatible CLI, set `HIGH_BURN_THREADS` to that verified integer
-before using this session-only override alongside the model defaults:
-
-```sh
-codex -c "agents.max_concurrent_threads_per_session=${HIGH_BURN_THREADS:?set to the verified supported spawned-thread cap}" \
-  -c 'agents.default_subagent_model="gpt-6.2-sol"' \
-  -c 'agents.default_subagent_reasoning_effort="high"'
-```
-
-A prompt-only request does not itself raise the harness ceiling. If the selected
-host cannot expose or change it, use its available slots and report that bound;
-do not claim maximum capacity was verified. On V1 only, preserve enough nesting
-depth for the established tiers with a supported session-only `agents.max_depth`
-override after checking the installed version. The current schema says that key
-is ignored by V2; do not use it to promise nesting there or switch backends.
-The historical project `max_depth = 2` remains configured, but does not prove
-enforcement in V2. Neither documented settings
-nor a higher requested number prove actual runtime capacity.
-
-Ordinary correctness checks and independent review remain required for
-substantive work.
+Check [Codex role precedence](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+if the requested model differs from what runs. An explicit role-file setting
+can override a spawn choice. Report mismatches and preserve mandatory gates.
 
 ### Component ownership and pins
 
