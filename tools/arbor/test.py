@@ -28,10 +28,8 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write((json.dumps({"ok": True, "result": {"operation": request["operation"]}}) + "\n").encode())
 
 
-assert "--snapshot FILE" in run("tui", "--help")
-assert "--demo" in run("tui", "--help")
-assert "--runtime-executable FILE" in run("admin", "--help")
-assert "use tools/arbor/admin" in run("tui", "--admin", ok=False)
+assert "machine inventory" in run("tui", "--help")
+assert "Registry adapter" in run("admin", "--help")
 
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
+mode=$1
+shift
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+  echo "Usage: tools/arbor/tuis/$mode [Manager TUI options]"
+  echo 'Uses the root flake locked packages. Explorer evaluates local machine inventory; Admin uses the local Registry adapter.'
+  exit 0
+fi
+flake_ref=${root//%/%25}
+flake_ref=${flake_ref//\?/%3F}
+flake_ref=${flake_ref//\#/%23}
+flake_ref=${flake_ref// /%20}
+if [[ -e $root/.git ]]; then flake_ref="git+file://$flake_ref"; else flake_ref=$root; fi
+export NIX_ARBOR_TOOLS_FLAKE=$flake_ref
+manager=$(nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
+  '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-manager.packages.${builtins.currentSystem}.default')
+case $mode in
+  explorer)
+    snapshot=$(mktemp)
+    trap 'rm -f -- "$snapshot"' EXIT
+    nix eval --raw --no-write-lock-file --impure --expr '
+      let
+        f = builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE");
+        l = f.inputs.arbor-manager.lib;
+        configurations = builtins.removeAttrs f.nixosConfigurations [ "eVolver-registry-canary" ];
+        nodes = builtins.mapAttrs (_: c: c.config.arbor.machine) configurations;
+      in l.snapshot.exportDeployment { plan = l.plan { inherit nodes; roots = builtins.attrNames nodes; }; }
+    ' > "$snapshot"
+    "$manager/bin/arbor-manager" tui --snapshot "$snapshot" "$@" ;;
+  admin)
+    registry=$(nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
+      '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-registry.packages.${builtins.currentSystem}.arbor-registry-runtime')
+    state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/arbor
+    mkdir -p -- "$state_dir"
+    "$manager/bin/arbor-manager" tui --admin --runtime-executable "$registry/bin/arbor-registry-manager-adapter" --overrides "$state_dir/session-overrides.json" "$@" ;;
+  explorer-demo) "$manager/bin/arbor-manager" tui --demo "$@" ;;
+  admin-demo) "$manager/bin/arbor-manager" tui --admin --demo "$@" ;;
+  *) echo "Unknown TUI: $mode" >&2; exit 2 ;;
+esac

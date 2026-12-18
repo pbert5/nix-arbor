@@ -27,16 +27,27 @@ handle it accordingly. These commands do not deploy or modify hosts.
 ## Terminal interfaces
 
 ```sh
-tools/arbor/tui --demo --tab network
-tools/arbor/admin --demo
-tools/arbor/tui --snapshot deployment.json --registry-projection projection.json
+tools/arbor/tuis/explorer
+tools/arbor/tuis/admin
+tools/arbor/tuis/explorer-demo
+tools/arbor/tuis/admin-demo
 ```
 
-The explorer is read-only. Both demos use fictional data. For live identity
-operations, the admin console requires an authenticated Registry adapter
-provided explicitly with `--runtime-executable`; launching the console does not
-enroll a host. The [Manager operator guide](https://github.com/pbert5/arbor-manager#administration-console)
-covers configuration and action previews.
+Explorer evaluates the checkout's real machine configurations at startup and
+creates a temporary Manager deployment snapshot. It is read-only; the plan is
+an inspection of all eligible machines, not a deployment. Restart it to
+reevaluate changes. Admin uses the locked Registry runtime adapter and its
+default `/etc/arbor-registry/config.json`. The operator needs permission to
+access the Registry socket and token. On this host those are restricted to the
+`arbor-registry` service account, so the ordinary `ash` account can open Admin
+but Registry actions fail without separately configured access. Admin actions can modify Registry state;
+opening the console itself does not. Demo variants use fictional data. The
+state edits default to `${XDG_STATE_HOME:-$HOME/.local/state}/arbor/session-overrides.json`;
+this is a separate session override and does not change the evaluated machine
+inventory unless incorporated into its sources. The old `tools/arbor/tui` and
+`tools/arbor/admin` paths remain aliases. Pass Manager
+TUI options after the launcher name. See the [Manager operator guide](https://github.com/pbert5/arbor-manager#administration-console)
+for controls and action previews.
 
 ## Local Registry
 
