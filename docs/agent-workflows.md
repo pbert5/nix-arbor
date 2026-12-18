@@ -250,10 +250,13 @@ effort, comparing intended issue/PR relationships with native GitHub state.
 
 ## Completion and merge
 
-For a normal task, a validated agent branch may merge into its identified
-development/integration base only when the issue contract grants that
-authority and required checks/reviews pass. Explicit user or issue
-authorization may select an existing checkout and task
+The user or the issue contract can authorize a local merge. When the user
+says “land in main”, merge the validated task into local `main` once required
+checks and reviews pass. Do not ask for confirmation or require the issue
+to repeat that authorization. Apply the same rule to other named local
+branches. Pushing requires a separate explicit request.
+
+Explicit user or issue authorization may select an existing checkout and task
 branch for one mutation owner. Inspect the actual branch and state first; do not
 assume `main` or a clean checkout. Check that no other writer owns the touched
 files and preserve unrelated worktrees, branches, commits, and user changes:

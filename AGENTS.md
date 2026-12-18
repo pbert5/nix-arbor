@@ -105,10 +105,14 @@ dependency relationships.
 Use `/goal` for a persistent verified end state when the task warrants it.
 Complete it only after acceptance evidence and required review/integration
 conditions are satisfied; otherwise record the exact blocker and next action.
-Merge, release, deployment, destructive migration, credential/account changes,
-and physical actuation remain human stops unless the issue contract explicitly
-grants the narrower authority. An open PR or pending human review is not itself
-a failure.
+An explicit user instruction such as “land in main” or “merge into main”
+authorizes the local merge into `main` for that task. Once required checks
+and reviews pass, merge and verify without asking again. The same applies
+to any other named local target. An issue contract can also grant merge
+authority. A local merge instruction does not authorize a push, release,
+deployment, destructive migration, credential/account change, or physical
+actuation. Each requires separate authorization. An open PR or pending
+human review is not itself a failure.
 
 ## Change and handoff expectations
 
