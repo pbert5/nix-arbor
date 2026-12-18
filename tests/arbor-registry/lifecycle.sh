@@ -30,7 +30,10 @@ case "$1:$3" in
   show:--property=ActiveState)
     if [[ -e $fixture/restarted && ${failed_after:-} == "$2" ]]; then echo failed; else echo "${active:-active}"; fi ;;
   show:--property=UnitFileState) echo enabled ;;
-  show:--property=User) echo arbor-registry ;;
+  show:--property=MainPID) if [[ $2 == arbor-registry.service ]]; then echo 11; else echo 12; fi ;;
+  show:--property=Group) echo arbor-registry ;;
+  show:--property=User)
+    if [[ $2 == arbor-registry.service ]]; then echo arbor-registry; else echo "${transport_user:-arbor-registry}"; fi ;;
   show:--property=StateDirectory) echo "${state_dir:-${2%.service}-canary-v1}" ;;
   show:--property=LoadState) echo masked ;;
   show:--property=ExecStart)
@@ -72,6 +75,21 @@ cat > bin/sudo <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 if [[ ${simulated_remote:-} == 1 ]]; then [[ $1 == -n ]]; shift; fi
+if [[ "$1 $2" == "-- stat" ]]; then
+  owner=arbor-registry
+  [[ ${!#} != *arbor-registry-transport* ]] || owner=${transport_user:-arbor-registry}
+  case ${!#} in
+    /proc/11) echo arbor-registry ;;
+    /proc/12) echo "${pid_owner:-${transport_user:-arbor-registry}}" ;;
+    /var/lib/*) echo "$owner:arbor-registry:700:directory" ;;
+    */socket-token) echo "$owner:arbor-registry:${fixture_token_mode:-600}:regular file" ;;
+    *.sock) echo "$owner:arbor-registry:${socket_mode:-660}:socket" ;;
+    /run/*) echo "$owner:arbor-registry:${fixture_runtime_mode:-755}:directory" ;;
+    *) exit 88 ;;
+  esac
+  exit 0
+fi
+[[ "$*" != '-- test -s /run/arbor-registry/socket-token' ]] || exit 0
 if [[ "$*" == '-- systemctl restart arbor-registry-transport.service arbor-registry.service' ]]; then
   echo restart >> "$fixture/log"
   touch "$fixture/restarted"
@@ -132,7 +150,20 @@ jq '.keyDir="/var/lib/arbor-registry/keys"' config.clean >config.json
 expect_failure "$cli/init-self" r640-0
 jq '.stream="fixture"' config.clean >config.json
 expect_failure "$cli/init-self" r640-0
+jq '.serviceProfile="isolated-v1" | .transportListen=[] | .transportBootstrapPeers=[]' config.clean >config.json
+expect_failure "$cli/status"
+(
+  export fixture_runtime_mode=750 transport_user=arbor-registry-transport fixture_token_mode=640
+  "$cli/status" >/dev/null
+  fixture_token_mode=600 expect_failure "$cli/status"
+  socket_mode=666 expect_failure "$cli/status"
+  pid_owner=arbor-registry expect_failure "$cli/status"
+  jq '.transportBootstrapPeers=["wrong"]' config.json >config.bad
+  mv config.bad config.json
+  expect_failure "$cli/status"
+)
 mv config.clean config.json
+transport_user=arbor-registry-transport expect_failure "$cli/status"
 "$cli/status" >/dev/null
 : > routes
 actual_host=eVolver "$cli/inspect" | jq -e '.initialized == false' >/dev/null
