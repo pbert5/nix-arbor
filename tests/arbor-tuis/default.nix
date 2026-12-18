@@ -46,6 +46,7 @@ pkgs.testers.runNixOSTest {
           enable = true;
           runtimePackage = simulatedAdapter;
         };
+        systemd.tmpfiles.rules = [ "d /run/arbor-tui-fixture 0750 arbor-registry arbor-registry -" ];
         users.groups.arbor-registry = { };
         users.users = {
           arbor-registry = {
@@ -79,10 +80,12 @@ pkgs.testers.runNixOSTest {
     machine.succeed(f"{runner} operator -- {terminal} incompatible ${launchers}")
     machine.succeed("rm /tmp/arbor-tui-incompatible")
     machine.succeed(f"{runner} operator -- {terminal} operator ${launchers}")
+    machine.succeed("grep -qx 'credentials/rotate synthetic-key' /run/arbor-tui-fixture/mutations")
+    machine.fail("grep -q 'stale' /run/arbor-tui-fixture/mutations")
+    machine.succeed("test "$(grep -c '^credentials/generate ' /run/arbor-tui-fixture/mutations)" = 1")
     machine.succeed(f"printf '1\\nq\\n' | {runner} operator -- arbor-admin | grep 'Authentication denied or expired'")
     rules = machine.succeed("grep arbor-tui-authorized-adapter /etc/sudoers")
     helper = rules.split()[-2]
-    machine.fail(f"{runner} operator -- /run/wrappers/bin/sudo -n -u arbor-registry -- {helper} --config /tmp/fake")
-    machine.fail(f"{runner} operator -- /run/wrappers/bin/sudo -n -u arbor-registry SENTINEL_ENV=injected -- {helper}")
+    machine.succeed(f"{runner} operator -- {terminal} policy {helper}")
   '';
 }

@@ -2,6 +2,8 @@
 import contextlib
 import errno
 import fcntl
+import hashlib
+import json
 import os
 from pathlib import Path
 import pty
@@ -29,7 +31,7 @@ def terminal(directory, command, *args):
     if pid == 0:
         try:
             os.chdir(directory)
-            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 118, 0, 0))
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 80, 0, 0))
             env = {
                 "TERM": "xterm-256color", "LANG": "C.UTF-8", "PATH": "/nothing",
                 "HOME": directory, "XDG_STATE_HOME": f"{directory}/state",
@@ -44,7 +46,7 @@ def terminal(directory, command, *args):
     output = bytearray()
     cursor = 0
     explorer = "explorer" in Path(command).name
-    screen = pyte.Screen(118, 30)
+    screen = pyte.Screen(80, 30)
     stream = pyte.ByteStream(screen)
 
     def exchange(expected, keys=None, *, private=False):
@@ -106,16 +108,54 @@ def terminal(directory, command, *args):
         os.close(master)
 
 
+def check_policy(helper):
+    sudo = "/run/wrappers/bin/sudo"
+    identity_request = json.dumps({
+        "protocol": "arbor-manager/runtime-adapter", "version": 1,
+        "operation": "identity/inspect", "data": {},
+    }).encode() + b"\n"
+    base = [sudo, "-u", "arbor-registry"]
+    result = subprocess.run([*base, "--", helper], input=identity_request, capture_output=True, check=True)
+    assert json.loads(result.stdout)["operation"] == "identity/inspect"
+    print("Authorized fixed command succeeded.", flush=True)
+    for args, denial in (
+        (["--", helper, "--config", "/tmp/fake"], b"not allowed"),
+        (["SENTINEL_ENV=injected", "--", helper], b"environment variables"),
+    ):
+        result = subprocess.run([*base, "-n", *args], input=identity_request, capture_output=True, check=False)
+        assert result.returncode and denial in result.stderr
+    result = subprocess.run([*base, "-n", "--", helper], input=identity_request, capture_output=True, check=True)
+    assert json.loads(result.stdout)["operation"] == "identity/inspect"
+    print("Authenticated argument and environment overrides refused.", flush=True)
+
+
 def main(mode, launchers):
+    if mode == "policy-child":
+        check_policy(launchers)
+        return
     with tempfile.TemporaryDirectory() as directory:
-        if mode == "viewer":
+        if mode == "policy":
+            with terminal(directory, sys.executable, __file__, "policy-child", launchers) as exchange:
+                exchange("password")
+                exchange("Authorized fixed command succeeded.", b"arbor-test-password\n", private=True)
+                exchange("Authenticated argument and environment overrides refused.")
+        elif mode == "viewer":
             with terminal(directory, f"{BIN}/arbor-explorer", "--tab", "nodes") as exchange:
                 exchange("Inventory build: fixture-revision")
-                exchange("isolated")
+                for node in ("fourth-node", "isolated", "issuer", "recipient"):
+                    exchange(node)
+                exchange("configured / unknown")
+                exchange("configured / unreachable")
+                exchange("configured / observed")
+                exchange("configured / stale")
+                exchange("a" * 64, b"jj\n")
                 exchange("REGISTRY PROJECTION", b"3")
                 exchange("relationship-1")
+                exchange("c" * 64, b"\n")
                 exchange("DELIVERY PROJECTION", b"6")
-                exchange("activated")
+                for evidence in ("activated / stale", "imported / observed", "failed / observed",
+                                 "withdrawn / observed", "unknown / observed"):
+                    exchange(evidence)
                 exchange("Pending rotation", b"\n")
                 exchange(None, b"q")
             with terminal(directory, f"{BIN}/arbor-admin") as exchange:
@@ -136,14 +176,27 @@ def main(mode, launchers):
         elif mode == "operator":
             with terminal(directory, f"{launchers}/admin-registry") as exchange:
                 exchange("Choose 1-9")
-                exchange("password", b"1\n")
-                exchange("No local genesis", b"arbor-test-password\n", private=True)
+                exchange("Use an arbor-operators account", b"1\n")
+                exchange("password")
+                exchange("Simulated protected identity adapter reached", b"arbor-test-password\n", private=True)
+                exchange("No local genesis")
+                exchange("Initialized identity: issuer", b"2\nissuer\nsynthetic\nAPPLY\n")
+                public_request = Path(directory) / "request.json"
+                public_approval = Path(directory) / "approval.json"
+                exchange("Transfer the public request", f"3\njoining\nx86_64-linux\nissuer\n{public_request}\nAPPLY\n".encode())
+                artifact = json.loads(public_request.read_text())
+                fingerprint = hashlib.sha256(json.dumps(artifact, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+                exchange("Transfer the public approval",
+                         f"4\n{public_request}\nissuer\n{fingerprint}\n{public_approval}\nAPPLY\n".encode())
+                exchange("Registry accepted enrollment for joining", f"5\n{public_approval}\nAPPLY\n".encode())
+                Path("/tmp/arbor-tui-empty-capabilities").touch()
+                exchange("Installed runtime does not support", b"9\nlist\n")
                 exchange("Cancelled.", b"8\nstatus\n:cancel\n")
                 for action in ("status", "offer", "accept", "confirm"):
                     keys = f"8\n{action}\nissuer\nrecipient\n"
                     if action in ("offer", "accept"):
                         keys += "APPLY\n"
-                    expected = "Pairing is active" if action in ("accept", "confirm") else "Pairing remains pending"
+                    expected = "Pairing is active" if action != "status" else "Pairing remains pending"
                     exchange(expected, keys.encode())
                 exchange("pending rotation yes", b"9\nlist\n")
                 exchange("Receipt stage: activated", b"9\ninspect\nsynthetic-key\n")
