@@ -114,6 +114,7 @@ def check_policy(helper):
         "protocol": "arbor-manager/runtime-adapter", "version": 1,
         "operation": "identity/inspect", "data": {},
     }).encode() + b"\n"
+    subprocess.run([sudo, "-k"], check=True)
     base = [sudo, "-u", "arbor-registry"]
     result = subprocess.run([*base, "--", helper], input=identity_request, capture_output=True, check=True)
     assert json.loads(result.stdout)["operation"] == "identity/inspect"

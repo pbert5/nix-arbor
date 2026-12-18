@@ -87,7 +87,7 @@ pkgs.testers.runNixOSTest {
     machine.fail("grep -q 'stale' /run/arbor-tui-fixture/mutations")
     machine.succeed("test $(grep -c '^credentials/list$' /run/arbor-tui-fixture/calls) = 1")
     machine.succeed("test $(grep -c '^credentials/generate ' /run/arbor-tui-fixture/mutations) = 1")
-    machine.succeed(f"printf '1\\nq\\n' | {runner} operator -- arbor-admin | grep 'Authentication denied or expired'")
+    machine.succeed(f"printf '1\\nq\\n' | timeout 15 ${pkgs.util-linux}/bin/setsid --wait {runner} operator -- arbor-admin | grep 'Authentication denied or expired'")
     rules = machine.succeed("grep arbor-tui-authorized-adapter /etc/sudoers")
     helper = rules.split()[-2]
     machine.succeed(f"{runner} operator -- {terminal} policy {helper}")
