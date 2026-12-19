@@ -1,6 +1,8 @@
 """Disposable in-guest authenticator. Values never leave guest custody."""
 
 import hmac
+import json
+import sqlite3
 import os
 import socket
 import socketserver
@@ -15,7 +17,8 @@ path = Path("/run/auth-sources")
 def authenticate(value):
     with socket.create_connection((sys.argv[2], 4601), timeout=4) as sock:
         challenge = sock.recv(32, socket.MSG_WAITALL)
-        sock.sendall(hmac.digest(value, challenge, "sha256"))
+        selector = sys.argv[3].encode() if sys.argv[1] == "issue" else b"-" * 64
+        sock.sendall(selector + hmac.digest(value, challenge, "sha256"))
         return sock.recv(1) == b"1"
 
 
@@ -24,8 +27,15 @@ class Service(socketserver.BaseRequestHandler):
         self.request.settimeout(3)
         nonce = os.urandom(32)
         self.request.sendall(nonce)
+        selector = self.request.recv(64, socket.MSG_WAITALL)
         response = self.request.recv(32, socket.MSG_WAITALL)
-        ok = any(hmac.compare_digest(response, hmac.digest(p.read_bytes(), nonce, "sha256")) for p in path.iterdir())
+        if selector == b"-" * 64:
+            db = sqlite3.connect("file:/var/lib/arbor-registry/registry.sqlite3?mode=ro", uri=True)
+            state = json.loads(db.execute("SELECT body FROM delivery_state").fetchone()[0])
+            selector = state["sources"]["synthetic"]["id"].encode()
+        if not re.fullmatch(rb"[0-9a-f]{64}", selector):
+            return
+        ok = hmac.compare_digest(response, hmac.digest((path / selector.decode()).read_bytes(), nonce, "sha256"))
         self.request.sendall(b"1" if ok else b"0")
 
 

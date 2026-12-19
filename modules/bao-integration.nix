@@ -6,7 +6,7 @@ let
   ready =
     registry.nixosModules ? bao-local
     && builtins.pathExists (registry.outPath + "/modules/delivery.nix")
-    && builtins.pathExists (manager.outPath + "/tests/fixtures/installed-runtime-v1.json");
+    && builtins.pathExists (manager.outPath + "/bin/arbor_manager_runtime.py");
   profile =
     { pkgs, ... }:
     let
@@ -27,6 +27,11 @@ let
       cluster.baoDelivery.enable = true;
       arbor.installedTools = {
         enable = true;
+        inventory = lib.mkDefault (
+          lib.mapAttrs (name: _: {
+            inherit (import (../config/machines + "/${name}")) system;
+          }) (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../config/machines))
+        );
         revision = lib.mkDefault (inputs.self.rev or inputs.self.dirtyRev or "local");
       };
     };

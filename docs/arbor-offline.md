@@ -23,7 +23,7 @@ nix flake check "${opts[@]}" --max-jobs 1
 nix build "${opts[@]}" --no-link --print-out-paths .#nixosConfigurations.{r640-0,eVolver}.config.system.build.toplevel
 ```
 
-Use `--rebuild` for fresh execution when the VM result is already cached. Run Registry's runtime, existing-root-pair and registry-runtime-vm checks separately for fresh enrollment, authenticated probe traffic, and account migration and reversal. Run both component flake checks. Record cache reuse, test failures and incompatible systems separately. The test VLAN has no uplink. Gamma is an unauthorized delivery peer. In this trusted disposable fixture its root also holds recovery custody and runs the short-lived mailbox. The operator-code relay models a private channel between cooperating test operators. Never use this relay, the test clock witness or the test recovery exchange on live machines.
+Use `--rebuild` for fresh execution when the VM result is already cached. Run Registry's runtime, existing-root-pair and registry-runtime-vm checks separately for fresh enrollment, authenticated probe traffic, and account migration and reversal. Run both component flake checks. Record cache reuse, test failures and incompatible systems separately. The test VLAN has no uplink. Gamma is an unauthorized delivery peer and hosts the temporary mailbox. Stop it before recovery. An additional networkless guest, Omega, holds the recovery keys and independent watermark. Only public recipients and encrypted bundles traverse the trusted test exchange. The operator-code relay models a private channel between cooperating test operators. Never use this relay, the test clock witness or the test recovery exchange on live machines.
 
 ## Installation and custody
 

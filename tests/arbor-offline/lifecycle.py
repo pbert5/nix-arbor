@@ -61,12 +61,10 @@ for node, other in ((alpha, beta), (beta, alpha)):
     address = node.succeed("getent ahostsv4 " + other.name + " | head -1 | cut -d' ' -f1").strip()
     local = other.succeed("getent ahostsv4 " + node.name + " | head -1 | cut -d' ' -f1").strip()
     peer = identities[other.name]["peerId"]
-    path = "/etc/systemd/system/arbor-registry-transport.service.d"
-    node.succeed(f"""mkdir -p {path}; cat >{path}/route.conf <<EOF
-[Service]
-Environment=ARBOR_REGISTRY_PAIRED_ROUTE=1
-Environment=ARBOR_REGISTRY_LISTEN=/ip4/{local}/tcp/4600
-Environment=ARBOR_REGISTRY_BOOTSTRAP_PEERS=/ip4/{address}/tcp/4600/p2p/{peer}
+    node.succeed(f"""umask 077; cat >/var/lib/test-route <<EOF
+ARBOR_REGISTRY_PAIRED_ROUTE=1
+ARBOR_REGISTRY_LISTEN=/ip4/{local}/tcp/4600
+ARBOR_REGISTRY_BOOTSTRAP_PEERS=/ip4/{address}/tcp/4600/p2p/{peer}
 EOF
 systemctl daemon-reload; systemctl restart arbor-registry-transport arbor-registry""")
 
@@ -96,35 +94,51 @@ def grant_id(node):
 
 
 with subtest("Protected import, independent generation and installed grant"):
+    previous = call(alpha, "credentials/inspect", credentialId="synthetic", action="credentials/generate")
     terminal(alpha, "import")
+    stale = command("credentials/generate", credentialId="synthetic", expectedRevision=previous["revision"],
+                    requestId=uuid.uuid4().hex)
+    alpha.succeed(stale + """ | jq -e '.status=="rejected" and .reason=="stale-preview"'""")
     terminal(alpha, "generate")
     expiry = future(alpha, 600)
     invalid = command("credentials/inspect", action="credentials/grant", credentialId="synthetic",
                       recipientId="gamma", slot="demo", expiry=expiry)
     alpha.succeed(invalid + " | jq -e '.status==\"rejected\"'")
+    beta.succeed("systemctl stop arbor-registry")
     terminal(alpha, "grant", expiry)
     gid = grant_id(alpha)
+    stage(alpha, gid, "unknown")
+    beta.succeed("systemctl start arbor-registry")
     beta.wait_until_succeeds("systemctl is-active demo", timeout=80)
     stage(alpha, gid, "activated")
     terminal(alpha, "explorer-activated", gid)
     gamma.fail("systemctl is-active demo")
-    beta.fail("systemd-run --wait --collect --unit=wrong -p LoadCredential=arbor:/run/systemd-vaultd/sock /bin/sh -c 'test -s $CREDENTIALS_DIRECTORY/arbor'")
+    beta.succeed("systemd-run --no-block --unit=wrong -p Type=exec -p TimeoutStartSec=6s -p TimeoutStopSec=2s -p LoadCredential=arbor:/run/systemd-vaultd/sock /bin/sh -c 'test ! -s $CREDENTIALS_DIRECTORY/arbor || touch /run/wrong-received'")
+    beta.wait_until_succeeds("journalctl -b | grep -q 'Block start until wrong.service.json appears'", timeout=10)
+    beta.succeed("sleep 2; test ! -e /run/wrong-received; systemctl stop --no-block wrong")
+    beta.fail("systemd-run --wait --collect -p DynamicUser=yes /run/current-system/sw/bin/test -r /run/arbor-bao-local/value-demo")
     beta.succeed("test -e /run/arbor-bao-local/live-demo && systemctl is-active demo")
+    beta.succeed("python /etc/audit.py scan")
     beta.succeed("python /etc/audit.py recipient")
+    gamma.succeed("umask 077; age-keygen -o /var/lib/arbor-delivery-private/delivery.age 2>/dev/null")
     gamma.succeed("python /etc/audit.py outsider")
-    alpha.succeed("python /etc/audit.py scan")
+    gamma.succeed("python /etc/audit.py scan")
+    alpha.succeed("python /etc/audit.py closure")
     gamma.succeed("test ! -e /run/arbor-bao-local/live-demo")
 
 
 with subtest("Restart failure, old issuer credential rejected and recovery"):
     beta.succeed("touch /run/fail")
-    apply("rotate")
+    terminal(alpha, "rotate")
     alpha.wait_until_succeeds("test -f /run/rejected-old")
     stage(alpha, gid, "failed")
     beta.succeed("rm /run/fail")
-    apply("retry", grantId=gid)
+    terminal(alpha, "retry", gid)
     beta.wait_until_succeeds("systemctl is-active demo", timeout=60)
     stage(alpha, gid, "activated")
+    assert call(alpha, "credentials/inspect", credentialId="synthetic")["sourceVersion"] == 2
+    for node in hosts:
+        node.succeed("python /etc/audit.py scan")
     apply("revoke", grantId=gid)
     stage(alpha, gid, "withdrawn")
     beta.fail("systemctl is-active demo")
@@ -132,41 +146,69 @@ with subtest("Restart failure, old issuer credential rejected and recovery"):
 
 with subtest("Distinct grant in reverse direction"):
     apply("generate", issuer=beta)
-    apply("grant", issuer=beta, recipientId="alpha", slot="demo", expiry=future(beta, 300))
+    apply("grant", issuer=beta, recipientId="alpha", slot="demo", expiry=future(beta, 1200))
     reverse = grant_id(beta)
     assert reverse != gid
     alpha.wait_until_succeeds("systemctl is-active demo", timeout=80)
     stage(beta, reverse, "activated")
+    for node in hosts:
+        node.succeed("python /etc/audit.py scan")
     apply("revoke", issuer=beta, grantId=reverse)
     stage(beta, reverse, "withdrawn")
     alpha.fail("systemctl is-active demo")
 
 
+gamma.shutdown()
+omega.wait_for_unit("multi-user.target")
+omega.succeed("test $(ls /sys/class/net | wc -l) = 1; test -d /sys/class/net/lo")
 recovery_checkpoint()
 for node in hosts:
     node.wait_until_succeeds(projection + " | grep connected", timeout=90)
 with subtest("Partition, stale observation, bounded expiry and signed withdrawal"):
-    apply("grant", recipientId="beta", slot="demo", expiry=future(alpha, 90))
+    expires = future(alpha, 110)
+    apply("grant", recipientId="beta", slot="demo", expiry=expires)
     gid = grant_id(alpha)
     beta.wait_until_succeeds("systemctl is-active demo", timeout=35)
     stage(alpha, gid, "activated", timeout=20)
     beta.succeed("ip link set eth1 down")
-    apply("revoke", grantId=gid)
+    beta.succeed("systemctl is-active demo && test -e /run/arbor-bao-local/live-demo")
+    for node in hosts:
+        node.succeed("python /etc/audit.py scan")
+    alpha.wait_until_succeeds(projection + f""" | jq -e '.deliveries[] | select(.grantId=="{gid}") | .observation=="stale" and .receiptStage=="activated" and (has("withdrawalStatus")|not)' >/dev/null""", timeout=35)
+    terminal(alpha, "revoke", gid)
+    terminal(alpha, "inspect-unconfirmed")
     terminal(alpha, "explorer-unconfirmed", gid)
+    beta.succeed(f"""test $(date +%s) -lt $(($(date -d {expires} +%s)-30)) && systemctl is-active demo""")
     beta.wait_until_succeeds("! systemctl is-active demo && test ! -e /run/arbor-bao-local/live-demo", timeout=85)
+    beta.succeed(f"test $(date +%s) -ge $(($(date -d {expires} +%s)-31))")
     beta.succeed("ip link set eth1 up")
     stage(alpha, gid, "withdrawn")
     terminal(alpha, "explorer-withdrawn", gid)
+    before_rotate = call(alpha, "credentials/inspect", credentialId="synthetic")["sourceVersion"]
     apply("rotate")
+    alpha.succeed("sleep 6")
+    for node in hosts:
+        row, = [row for row in call(node, "delivery/projection")["deliveries"] if row["grantId"] == gid]
+        assert row["sourceVersion"] == before_rotate and row["receiptStage"] == "withdrawn"
+        assert "withdrawalStatus" not in row
     beta.fail("systemctl is-active demo")
     alpha.succeed(command("credentials/inspect", credentialId="synthetic", action="credentials/retry", grantId=gid) + " | jq -e '.status==\"rejected\"'")
 
 
 recovery_beta()
 recovery_restore()
+alpha.succeed("replay-after-restore")
 for node in hosts:
     node.wait_until_succeeds(projection + " | grep connected", timeout=100)
     assert rpc(node, "identity") == identities[node.name]
     node.fail("systemctl is-active demo")
 stage(alpha, gid, "withdrawn")
 terminal(alpha, "explorer-withdrawn", gid)
+
+# The disposable issuer lives in /run. Repopulate it after recovery.
+before = call(alpha, "credentials/inspect", credentialId="synthetic")["sourceVersion"]
+terminal(alpha, "rotate")
+alpha.wait_until_succeeds("test -f /run/rejected-old")
+assert call(alpha, "credentials/inspect", credentialId="synthetic")["sourceVersion"] == before + 1
+beta.fail("systemctl is-active demo")
+alpha.succeed("python /etc/audit.py scan")

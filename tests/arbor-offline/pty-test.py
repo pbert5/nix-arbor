@@ -49,7 +49,7 @@ class Terminal:
         self.output = bytearray()
         self.cursor = 0
         self.private_values = [PASSWORD]
-        self.screen = pyte.Screen(100, 30) if explorer else None
+        self.screen = pyte.Screen(96, 30) if explorer else None
         self.stream = pyte.ByteStream(self.screen) if explorer else None
 
     def read(self, interval):
@@ -76,6 +76,8 @@ class Terminal:
                 self.cursor += found.end()
                 return found
             require(self.read(0.1), step)
+        if step == "pair offer code" and b"Pairing code:" not in self.output:
+            raise StepError("offer prompt absent")
         raise StepError(step)
 
     def text(self, text, step):
@@ -88,7 +90,7 @@ class Terminal:
             if all(fragment in screen for fragment in fragments):
                 return
             require(self.read(0.1), "Explorer screen")
-        raise StepError("Explorer screen")
+        raise StepError("Explorer screen " + str(len(fragments)) + " missing " + str([i for i, f in enumerate(fragments) if f not in screen]))
 
     def send(self, data, *, private=False):
         if private:
@@ -110,7 +112,7 @@ def terminal(directory, program, *args):
     if pid == 0:
         try:
             os.chdir(directory)
-            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 96, 0, 0))
             command = f"{BIN}/{program}"
             os.execve(command, [command, *args], {
                 "TERM": "xterm-256color", "LANG": "C.UTF-8", "PATH": "/unavailable",
@@ -196,7 +198,7 @@ def pair(tty, action, fingerprints, code=None):
         tty.text(b"Type APPLY", "pairing preview")
         tty.send(b"APPLY\n")
     if action == "offer":
-        phrase = tty.expect(rb"Pairing code: (" + CODE + rb")\r?\n", "pair offer code", timeout=50).group(1)
+        phrase = tty.expect(rb"Pairing code: (" + CODE + rb")\r*\n", "pair offer code", timeout=50).group(1)
         send_code(phrase)
         # This one helper deliberately presents the single-use code. Retain no copy in the transcript.
         tty.output[:] = tty.output.replace(phrase, b"[redacted]")
@@ -238,6 +240,11 @@ def mutate(tty, action, name, fields, expiry=None):
             tty.text(b"Scope: service-slot", "grant preview scope")
         tty.expect(rb"Revision " + HEX, "credential preview revision")
         tty.text(b"Type APPLY", "credential preview confirmation")
+        if action == "grant" and attempt == 0:
+            tty.send(b"cancel\n")
+            tty.text(b"Cancelled.", "grant cancellation")
+            tty.text(MENU, "return after cancellation")
+            continue
         tty.send(b"APPLY\n")
         if action == "import":
             tty.text(b"Import credential: ", "credential import private prompt")
@@ -290,12 +297,17 @@ def explorer(directory, grant, expected):
         raise StepError("grant projection did not reach expected stage")
     order = sorted(f"{item['issuerId']} / {item['grantId']}" for item in rows)
     index = order.index(f"alpha / {grant}")
+    with terminal(directory, "arbor-explorer", "--tab", "nodes") as tty:
+        tty.screen_has("alpha", "beta", "gamma", "configured", "observed", "x86_64-linux",
+                       "Inventory build: " + Path("/etc/arbor/tui/revision").read_text().strip())
+        tty.send(b"q")
     with terminal(directory, "arbor-explorer", "--tab", "delivery") as tty:
         tty.screen_has("DELIVERY PROJECTION")
         tty.send(b"j" * index + b"\n")
         label = "Last receipt" if expected == "unconfirmed" else "Receipt stage"
         stage = "activated" if expected == "unconfirmed" else expected
         tty.screen_has("DELIVERY METADATA", "Grant ID", grant, "Issuer", "alpha", label, stage)
+        tty.screen_has("Scope", "service-slot", "Slot", "demo", "Source version", str(row["sourceVersion"]))
         if expected == "unconfirmed":
             tty.screen_has("Withdrawal", "unconfirmed", "stale")
         tty.send(b"q")

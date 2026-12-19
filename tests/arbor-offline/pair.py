@@ -8,7 +8,7 @@ def run_installed_pty(machine, python, phase, *args, user="operator"):
     command = shlex.join(["runuser", "-u", user, "--", python, "/etc/pty-test.py", phase, *args])
     status, output = machine.execute(command)
     if status:
-        failure = re.fullmatch(r"Installed PTY failed (?:at [a-zA-Z -]+|handling local test I/O)\s*", output)
+        failure = re.fullmatch(r"Installed PTY failed (?:at [a-zA-Z0-9, \[\]-]+|handling local test I/O)\s*", output)
         raise AssertionError(output.strip() if failure else f"installed PTY phase failed: {phase}")
     value = output.strip()
     if phase in {"identity", "pair-offer", "pair-accept", "pair-confirm", "grant"}:

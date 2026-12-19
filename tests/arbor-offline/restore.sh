@@ -1,5 +1,6 @@
 # Disposable isolated NixOS test guests only.
 set -euo pipefail
+trap 'printf "Recovery action %s stopped at line %s\n" "$1" "$LINENO" > /run/restore-error' ERR
 umask 077
 ulimit -c 0
 install -d -m700 /run/recovery
@@ -75,12 +76,7 @@ capture)
     systemctl stop 'arbor-bao-delivery@*.service' arbor-bao-refresh.service demo.service
     if [[ $2 == latest ]]; then
         systemctl stop auth.service
-        for unit in "${fence[@]}"; do
-            dir="/etc/systemd/system/$unit.d"
-            mkdir -p "$dir"
-            printf '[Unit]\nConditionPathExists=/run/recovery-cleared\n' > "$dir/recovery.conf"
-        done
-        systemctl daemon-reload
+        touch /var/lib/recovery-pending
     fi
     systemctl stop arbor-bao.service
     [[ $(systemctl show arbor-bao.service -p Result --value) == success ]]
@@ -88,6 +84,7 @@ capture)
         arbor-bao-refresh.service 'arbor-bao-delivery@*.service'; then exit 1; fi
     manifest capture > evidence
     tar --numeric-owner -cf bundle evidence -C /var/lib "${trees[@]}"
+    python /etc/audit.py scan bundle
     seal cold "$2" <bundle
     if [[ $2 == latest ]]; then
         sha256sum <bundle | seal alpha-custodian watermark
@@ -133,10 +130,7 @@ verify)
     manifest verify >/dev/null
     ;;
 resume)
-    for unit in "${fence[@]}"; do
-        rm -f "/etc/systemd/system/$unit.d/recovery.conf"
-    done
-    systemctl daemon-reload
+    rm -f /var/lib/recovery-pending
     systemctl start auth.service "${units[@]}"
     ;;
 *) exit 1 ;;
