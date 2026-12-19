@@ -154,14 +154,19 @@ def main(mode, launchers):
                 exchange("relationship-1")
                 exchange("c" * 64, b"\n")
                 exchange("DELIVERY PROJECTION", b"6")
-                for evidence in ("g-1 / issuer", "g-1 / recipient", "withdrawal unconfirmed / stale",
+                for evidence in ("issuer / aaaaaaaaa…", "unknown / aaaaaaaaa…", "withdrawal unconfirmed / stale",
                                  "activated / stale", "imported / observed", "failed / observed",
                                  "withdrawn / observed", "unknown / observed"):
                     exchange(evidence)
                 exchange("Last receipt", b"\n")
                 exchange("activated")
                 exchange("Withdrawal")
+                exchange("Grant ID")
+                exchange("a" * 64)
                 exchange("Pending rotation")
+                exchange("DELIVERY PROJECTION", b"\x1b")
+                exchange("Receipt stage", b"jjjjj\n")
+                exchange("a" * 64)
                 confirmed = Path("/tmp/arbor-tui-confirm-withdrawal")
                 confirmed.touch()
                 try:

@@ -37,8 +37,9 @@ elif operation == "delivery/projection":
         sys.exit(1)
     pending = response["deliveries"][0]
     pending["secretValue"] = "simulated result marker"
+    pending["grantId"] = "a" * 64
     history = {key: value for key, value in pending.items() if key != "withdrawalStatus"}
-    response["deliveries"].append(dict(history, issuerId="recipient", recipientId="issuer"))
+    response["deliveries"].append(dict(history, issuerId="unknown", recipientId="issuer"))
     for index, stage in enumerate(("imported", "failed", "withdrawn", "unknown"), 2):
         response["deliveries"].append(dict(history, grantId=f"g-{index}",
                                           receiptStage=stage, observation="observed"))
