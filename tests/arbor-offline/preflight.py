@@ -1,3 +1,6 @@
+omega.wait_for_unit("multi-user.target")
+omega.succeed("test $(ls /sys/class/net | wc -l) = 1 && test -d /sys/class/net/lo")
+omega.fail("command -v nix")
 guests = [(alpha, "192.168.1.1"), (beta, "192.168.1.2"), (gamma, "192.168.1.3")]
 
 with subtest("VDE only, no external IPv4 or IPv6 route"):

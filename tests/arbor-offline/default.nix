@@ -109,21 +109,31 @@ pkgs.testers.runNixOSTest {
     omega = { lib, ... }: {
       system.stateVersion = "25.05";
       virtualisation.vlans = lib.mkForce [ ];
+      virtualisation.qemu.options = [ "-nic none" ];
       environment.systemPackages = [
         pkgs.age
         pkgs.jq
       ];
       environment.etc."restore.sh".source = ./restore.sh;
     };
-    alpha = let
-      guarded = { unitConfig.ConditionPathExists = "!/var/lib/recovery-pending"; };
-    in {
-      imports = [ (node "beta") ];
-      systemd.services = pkgs.lib.genAttrs [ "arbor-registry" "arbor-registry-transport" "arbor-bao-refresh" "auth" ] (_: guarded);
-      systemd.sockets.arbor-bao-delivery = guarded;
-      systemd.timers.arbor-bao-refresh = guarded;
-      systemd.timers.arbor-runtime-status = guarded;
-    };
+    alpha =
+      let
+        guarded = {
+          unitConfig.ConditionPathExists = "!/var/lib/recovery-pending";
+        };
+      in
+      {
+        imports = [ (node "beta") ];
+        systemd.services = pkgs.lib.genAttrs [
+          "arbor-registry"
+          "arbor-registry-transport"
+          "arbor-bao-refresh"
+          "auth"
+        ] (_: guarded);
+        systemd.sockets.arbor-bao-delivery = guarded;
+        systemd.timers.arbor-bao-refresh = guarded;
+        systemd.timers.arbor-runtime-status = guarded;
+      };
     beta = {
       imports = [ (node "alpha") ];
       networking.firewall.allowedTCPPorts = [ 4011 ];

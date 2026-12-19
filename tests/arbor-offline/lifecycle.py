@@ -108,6 +108,7 @@ with subtest("Protected import, independent generation and installed grant"):
     terminal(alpha, "grant", expiry)
     gid = grant_id(alpha)
     stage(alpha, gid, "unknown")
+    terminal(alpha, "explorer-unknown", gid)
     beta.succeed("systemctl start arbor-registry")
     beta.wait_until_succeeds("systemctl is-active demo", timeout=80)
     stage(alpha, gid, "activated")
@@ -159,8 +160,6 @@ with subtest("Distinct grant in reverse direction"):
 
 
 gamma.shutdown()
-omega.wait_for_unit("multi-user.target")
-omega.succeed("test $(ls /sys/class/net | wc -l) = 1; test -d /sys/class/net/lo")
 recovery_checkpoint()
 for node in hosts:
     node.wait_until_succeeds(projection + " | grep connected", timeout=90)
@@ -197,7 +196,7 @@ with subtest("Partition, stale observation, bounded expiry and signed withdrawal
 
 recovery_beta()
 recovery_restore()
-alpha.succeed("replay-after-restore")
+alpha.succeed("runuser -u arbor-registry -- /run/current-system/sw/bin/replay-after-restore")
 for node in hosts:
     node.wait_until_succeeds(projection + " | grep connected", timeout=100)
     assert rpc(node, "identity") == identities[node.name]
