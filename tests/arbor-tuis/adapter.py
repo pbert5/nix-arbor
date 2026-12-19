@@ -43,6 +43,10 @@ elif operation == "delivery/projection":
     for index, stage in enumerate(("imported", "failed", "withdrawn", "unknown"), 2):
         response["deliveries"].append(dict(history, grantId=f"g-{index}",
                                           receiptStage=stage, observation="observed"))
+    response["deliveries"].append(dict(history, grantId="invalid-id", issuerId="/invalid"))
+    missing = dict(history, grantId="missing-id")
+    missing.pop("issuerId")
+    response["deliveries"].append(missing)
     if Path("/tmp/arbor-tui-confirm-withdrawal").exists():
         pending.pop("withdrawalStatus")
         pending["receiptStage"] = "withdrawn"

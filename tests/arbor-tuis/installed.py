@@ -153,6 +153,7 @@ def main(mode, launchers):
                 exchange("REGISTRY PROJECTION", b"3")
                 exchange("relationship-1")
                 exchange("c" * 64, b"\n")
+                exchange("6 grant deliveries", b"1")
                 exchange("DELIVERY PROJECTION", b"6")
                 for evidence in ("issuer / aaaaaaaaa…", "unknown / aaaaaaaaa…", "withdrawal unconfirmed / stale",
                                  "activated / stale", "imported / observed", "failed / observed",
