@@ -35,10 +35,16 @@ if operation == "runtime/capabilities":
 elif operation == "delivery/projection":
     if os.path.exists("/tmp/arbor-tui-unavailable"):
         sys.exit(1)
-    response["deliveries"][0].update(secretValue="simulated result marker", observation="stale")
+    pending = response["deliveries"][0]
+    pending["secretValue"] = "simulated result marker"
+    history = {key: value for key, value in pending.items() if key != "withdrawalStatus"}
+    response["deliveries"].append(dict(history, issuerId="recipient", recipientId="issuer"))
     for index, stage in enumerate(("imported", "failed", "withdrawn", "unknown"), 2):
-        response["deliveries"].append(dict(response["deliveries"][0], grantId=f"g-{index}",
+        response["deliveries"].append(dict(history, grantId=f"g-{index}",
                                           receiptStage=stage, observation="observed"))
+    if Path("/tmp/arbor-tui-confirm-withdrawal").exists():
+        pending.pop("withdrawalStatus")
+        pending["receiptStage"] = "withdrawn"
 elif operation == "identity/inspect":
     identity = state / "identity"
     response["initialized"] = identity.exists()

@@ -154,10 +154,20 @@ def main(mode, launchers):
                 exchange("relationship-1")
                 exchange("c" * 64, b"\n")
                 exchange("DELIVERY PROJECTION", b"6")
-                for evidence in ("activated / stale", "imported / observed", "failed / observed",
+                for evidence in ("g-1 / issuer", "g-1 / recipient", "withdrawal unconfirmed / stale",
+                                 "activated / stale", "imported / observed", "failed / observed",
                                  "withdrawn / observed", "unknown / observed"):
                     exchange(evidence)
-                exchange("Pending rotation", b"\n")
+                exchange("Last receipt", b"\n")
+                exchange("activated")
+                exchange("Withdrawal")
+                exchange("Pending rotation")
+                confirmed = Path("/tmp/arbor-tui-confirm-withdrawal")
+                confirmed.touch()
+                try:
+                    exchange("withdrawn / stale", b"r")
+                finally:
+                    confirmed.unlink()
                 exchange(None, b"q")
             with terminal(directory, f"{BIN}/arbor-admin") as exchange:
                 exchange("Choose 1-9")
@@ -200,7 +210,8 @@ def main(mode, launchers):
                     expected = "Pairing is active" if action != "status" else "Pairing remains pending"
                     exchange(expected, keys.encode())
                 exchange("pending rotation yes", b"9\nlist\n")
-                exchange("Receipt stage: activated", b"9\ninspect\nsynthetic-key\n")
+                exchange("Withdrawal: unconfirmed", b"9\ninspect\nsynthetic-key\n")
+                exchange("Last receipt: activated")
                 exchange("Cancelled.", b"9\ngenerate\nsynthetic-key\nno\n")
                 for action, fields in (
                     ("generate", ""), ("grant", "recipient\ndemo\n2099-01-01T00:00:00Z\n"),

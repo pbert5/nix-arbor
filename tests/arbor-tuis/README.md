@@ -50,6 +50,13 @@ NIX_ARBOR_TEST_ROOT="$root" NIX_ARBOR_TEST_MANAGER="$manager" nix build \
    Visit the unrelated node and unrelated service and confirm neither can
    access the value. Repeat with Rotate and Revoke. Trace the new version
    and withdrawal separately, including pending issuer invalidation.
+   Disconnect the recipient before the issuer records denial. Compare an
+   ordinary stale activation with an unconfirmed withdrawal in Explorer.
+   Check that the old activation remains available as the last receipt and
+   cannot authorize a delivery. Exercise key retirement and restart while
+   disconnected. Reconnect, verify the matching signed withdrawal and
+   confirm the grant summary changes to withdrawn. A receipt for a different
+   release or stale revision must leave withdrawal unconfirmed.
 6. Attempt a protected action as a denied user and with an expired
    operator authentication outside an interactive terminal. Test a
    daemon/adapter version mismatch. Verify installed commands reject
