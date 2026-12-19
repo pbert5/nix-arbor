@@ -212,6 +212,10 @@ def pair(tty, action, fingerprints, code=None):
         for role, node, fingerprint in zip(("Parent", "Child"), ("alpha", "beta"), fingerprints):
             tty.text(f"{role} {node} public-key fingerprint: {fingerprint}".encode(), "peer fingerprint")
         tty.text(b"Approve parent alpha and child beta? Type yes: ", "pairing peer approval")
+        # Independent guest RTCs may straddle the upper bound of the
+        # child request lifetime. Allow the issuer clock to catch up.
+        if action == "offer":
+            time.sleep(3)
         tty.send(b"yes\n")
     return tty.expect(rb"Pairing is active\. Relationship digest: (" + HEX + rb")", "active relationship digest", timeout=65).group(1).decode()
 
