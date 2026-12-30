@@ -85,6 +85,13 @@ let
       securityEnabled
       ;
     inherit (cfg) grafana;
+    auditScanners =
+      lib.filter
+        (name: lib.any (checks: lib.elem name checks) (builtins.attrValues cfg.expectedSecurityChecks))
+        [
+          "lynis"
+          "vulnix"
+        ];
   };
 in
 {

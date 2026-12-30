@@ -3,6 +3,7 @@
   pkgs,
   datasourceUid,
   securityEnabled,
+  auditScanners,
   grafana,
 }:
 let
@@ -72,6 +73,38 @@ let
         ) panels;
       }
     );
+  instantStat =
+    entry:
+    entry
+    // {
+      type = "stat";
+      targets = map (
+        target:
+        target
+        // {
+          instant = true;
+          range = false;
+        }
+      ) entry.targets;
+    };
+  auditPanels = lib.imap0 (
+    i: scanner:
+    instantStat (
+      panel (if scanner == "lynis" then "Lynis warnings" else "Vulnix derivations with advisories")
+        "short"
+        ''arbor_audit_findings{job="node",check="${scanner}"} and on(instance,check) (arbor_security_check_state == 1)''
+        "{{instance}}"
+    )
+    // {
+      gridPos = {
+        x = i * 12;
+        y = 22;
+        w = 12;
+        h = 8;
+      };
+    }
+  ) auditScanners;
+  securityDashboard = panels: dashboard catalog.security (panels ++ auditPanels);
   securityStatus =
     panel "Security controls" "short" "arbor_security_check_state"
       "{{instance}} · {{check}}";
@@ -107,25 +140,16 @@ pkgs.linkFarm "arbor-observability-dashboards" (
     ];
   }
   // lib.optionalAttrs securityEnabled {
-    "security.json" = dashboard catalog.security [
+    "security.json" = securityDashboard [
       (
-        securityStatus
+        (instantStat securityStatus)
         // {
-          type = "stat";
           gridPos = {
             x = 0;
             y = 0;
             w = 24;
             h = 14;
           };
-          targets = map (
-            target:
-            target
-            // {
-              instant = true;
-              range = false;
-            }
-          ) securityStatus.targets;
           options = {
             colorMode = "value";
             graphMode = "none";

@@ -163,9 +163,9 @@ temporary service identity and a persistent cache at `/var/cache/arbor-vulnix`.
 It needs outbound access to NVD. The last valid reports survive scan errors.
 Treat matches as leads for review. Neither scanner remediates or blocks traffic.
 
-On R640 and T320 the **Security audit findings** dashboard shows Lynis warning
+On R640 and T320 the **Security controls** dashboard shows Lynis warning
 counts and the number of derivations with Vulnix advisories. It omits unhealthy
-scans. **Security controls** shows scan health, including pending first runs
+scans. The status panel shows scan health, including pending first runs
 and failures. An empty panel does not imply zero findings. Check the timer,
 service and report locally. Scans time out after two hours. eVolver and the
 desktop keep results local.

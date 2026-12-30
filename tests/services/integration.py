@@ -77,6 +77,14 @@ def check_dashboards():
         links = {link["url"]: link["keepTime"] for link in dashboard["links"]}
         assert links == ({url: True for title, url in dashboard_urls.items() if title != dashboard["title"]}
                          | {page["url"]: False for page in snapshot["homepages"].values()})
+        if filename == "security.json":
+            for scanner in ("lynis", "vulnix"):
+                panel, = [p for p in dashboard["panels"]
+                          if f'check="{scanner}"' in p["targets"][0]["expr"]]
+                target, = panel["targets"]
+                assert panel["type"] == "stat" and target["instant"] and not target["range"]
+                assert "arbor_audit_findings" in target["expr"]
+                assert "arbor_security_check_state == 1" in target["expr"]
         if filename == "services.json":
             assert dashboard["panels"][0]["links"] == [
                 {"title": service["homepage"]["name"], "url": service["url"]}
