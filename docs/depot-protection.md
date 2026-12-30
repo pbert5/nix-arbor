@@ -2,8 +2,8 @@
 
 On r640-0 the existing Depot relay still owns the only LAN publication and
 the saved Settings switch. With the overlay enabled, the relay sends a TCP4
-PROXY header to nginx on 127.0.0.1:18081 inside its own network namespace.
-Only the relay and its inspection container share that loopback interface.
+PROXY header to nginx over a private Unix socket.
+Only the relay and its inspection container mount the socket volume.
 nginx forwards to the LAN-only web listener on port 81. It denies the switch
 API and replaces client-supplied forwarding headers. No new host ports,
 Tailscale changes, TLS termination or public access are involved.
@@ -40,7 +40,7 @@ tests/web-protection/smoke.sh /mypool/code/warhammer/integration/depot-lan/serve
    nginx collection availability and the generated overlay at
    `/etc/arbor/services/depot-protection.yaml`. Load the image as above.
 2. In the Warhammer checkout confirm the relay supports
-   `DEPOT_LAN_PROXY_PROTOCOL=1`. Record the old image IDs, overlay, current
+   `DEPOT_LAN_INSPECTION_SOCKET`. Record the old image IDs, overlay, current
    switch setting and existing published addresses. Keep the exact control
    origins, state volumes and HTTPS configuration. Schedule a short LAN
    interruption.

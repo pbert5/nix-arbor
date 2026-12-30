@@ -18,8 +18,8 @@ let
                      '$status $body_bytes_sent "-" "$http_user_agent"';
       access_log /dev/stdout lan;
       server {
-        listen 127.0.0.1:18081 proxy_protocol;
-        set_real_ip_from 127.0.0.1;
+        listen unix:/run/depot-protection/nginx.sock proxy_protocol;
+        set_real_ip_from unix:;
         real_ip_header proxy_protocol;
         resolver 127.0.0.11 valid=5s ipv6=off;
         client_max_body_size 16m;
@@ -46,16 +46,21 @@ let
     };
   };
   overlay = (pkgs.formats.yaml { }).generate "depot-protection.yaml" {
+    volumes.depot-protection-run.driver_opts = {
+      type = "tmpfs";
+      device = "tmpfs";
+      o = "uid=65534,gid=65534,mode=0755,size=1m";
+    };
     services = {
-      depot-lan.environment = {
-        DEPOT_LAN_PROXY_PROTOCOL = "1";
-        DEPOT_LAN_UPSTREAM_HOST = "127.0.0.1";
-        DEPOT_LAN_UPSTREAM_PORT = "18081";
+      depot-lan = {
+        environment.DEPOT_LAN_INSPECTION_SOCKET = "/run/depot-protection/nginx.sock";
+        volumes = [ "depot-protection-run:/run/depot-protection:ro" ];
+        depends_on.depot-protection.condition = "service_started";
       };
       depot-protection = {
         image = "${image.imageName}:${image.imageTag}";
         pull_policy = "never";
-        network_mode = "service:depot-lan";
+        volumes = [ "depot-protection-run:/run/depot-protection" ];
         restart = "unless-stopped";
         read_only = true;
         tmpfs = [ "/tmp:size=128m,mode=1777" ];

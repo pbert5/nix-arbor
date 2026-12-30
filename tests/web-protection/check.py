@@ -23,8 +23,10 @@ origin = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Origin)
 threading.Thread(target=origin.serve_forever, daemon=True).start()
 
 
-def request(port, path, addr="192.168.1.12"):
-    with socket.create_connection(("127.0.0.1", port), timeout=3) as s:
+def request(socket_path, path, addr="192.168.1.12"):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(3)
+        s.connect(socket_path)
         s.sendall((f"PROXY TCP4 {addr} 172.18.0.2 54321 19096\r\n"
                    f"GET {path} HTTP/1.1\r\nHost: depot.test:19096\r\n"
                    "X-Forwarded-For: 203.0.113.1\r\nConnection: close\r\n\r\n").encode())
@@ -34,13 +36,11 @@ def request(port, path, addr="192.168.1.12"):
 
 
 for enforce, source in enumerate(sys.argv[1:]):
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    socket_path = str(pathlib.Path.cwd() / "nginx.sock")
     conf = pathlib.Path(source).read_text()
-    assert "listen 127.0.0.1:18081 proxy_protocol;" in conf
+    assert "listen unix:/run/depot-protection/nginx.sock proxy_protocol;" in conf
     assert "set $depot_lan web:81;" in conf
-    conf = (conf.replace(":18081 ", f":{port} ")
+    conf = (conf.replace("/run/depot-protection/nginx.sock", socket_path)
             .replace("web:81", f"127.0.0.1:{origin.server_port}")
             .replace("/tmp/nginx.pid", str(pathlib.Path.cwd() / "nginx.pid"))
             .replace("/dev/stdout", str(pathlib.Path.cwd() / "access.log"))
@@ -54,17 +54,17 @@ for enforce, source in enumerate(sys.argv[1:]):
                 if proc.poll() is not None:
                     raise RuntimeError(pathlib.Path("errors").read_text())
                 try:
-                    assert request(port, "/?token=omit-me") == (200, b"192.168.1.12")
+                    assert request(socket_path, "/?token=omit-me") == (200, b"192.168.1.12")
                     break
-                except ConnectionRefusedError:
+                except (ConnectionRefusedError, FileNotFoundError):
                     time.sleep(.05)
             else:
                 raise RuntimeError("nginx did not start")
-            assert request(port, "/api/depot-lan-access")[0] == 404
-            assert request(port, "/?q=%3Cscript%3Ealert(1)%3C/script%3E",
+            assert request(socket_path, "/api/depot-lan-access")[0] == 404
+            assert request(socket_path, "/?q=%3Cscript%3Ealert(1)%3C/script%3E",
                            "192.168.1.13")[0] == (403 if enforce else 200)
-            assert [request(port, "/")[0] for _ in range(3)] == [200, 200, 429 if enforce else 200]
-            assert request(port, "/", "192.168.1.14")[0] == 200
+            assert [request(socket_path, "/")[0] for _ in range(3)] == [200, 200, 429 if enforce else 200]
+            assert request(socket_path, "/", "192.168.1.14")[0] == 200
         finally:
             proc.terminate()
             proc.wait(timeout=5)

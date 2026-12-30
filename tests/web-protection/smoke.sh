@@ -5,7 +5,7 @@ overlay="${2:?absolute path to generated Compose overlay}"
 compose() {
   docker compose -p "arbor-smoke-$$" -f "$(dirname "$0")/compose.yaml" -f "$overlay" "$@"
 }
-trap 'compose down -v' EXIT
+trap 'compose down -t 2 -v' EXIT
 compose up -d --pull never
 toggle() {
   compose exec -T depot-lan node -e '
@@ -22,9 +22,8 @@ closed() {
     s.on("error",e=>process.exit(e.code === "ECONNREFUSED" ? 0 : 1))
   '
 }
-closed
-toggle on
-compose exec -T web node -e '
+check_open() {
+  compose exec -T web node -e '
   const assert = require("node:assert/strict")
   const ip = Object.values(require("os").networkInterfaces()).flat().find(a=>!a.internal && a.family==="IPv4").address
   async function check() {
@@ -35,5 +34,27 @@ compose exec -T web node -e '
   }
   check()
 '
+}
+closed
+toggle on
+check_open
+for service in depot-lan depot-protection; do
+  if [[ "$service" == depot-protection ]]; then
+    compose stop -t 2 depot-protection
+    # A missing inspector must never fall back to the original HTTP upstream.
+    compose exec -T web node -e '
+      fetch("http://depot-lan:19096/smoke", {signal:AbortSignal.timeout(3000)})
+        .then(() => process.exit(1), () => process.exit(0))
+    '
+    compose start depot-protection
+  else
+    compose restart -t 2 "$service"
+  fi
+  for try in {1..20}; do
+    if check_open 2>/dev/null; then break; fi
+    sleep .25
+  done
+  check_open
+done
 toggle off
 closed
