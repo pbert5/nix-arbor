@@ -27,7 +27,7 @@
         enable = true;
         name = "RomM";
         group = "Gaming";
-        icon = "romm";
+        icon = "mdi-gamepad-variant";
         description = "Game library";
       };
     };
@@ -43,7 +43,7 @@
         name = "Warhammer launcher";
         group = "Gaming";
         icon = "mdi-rocket-launch";
-        description = "Project launcher";
+        description = "Launch Warhammer tools";
       };
     };
     depot = {
@@ -61,7 +61,7 @@
         name = "Warhammer Depot";
         group = "Gaming";
         icon = "mdi-dice-d20";
-        description = "Warhammer collection and army management";
+        description = "Collections and armies";
       };
     };
     munda = {
@@ -79,7 +79,7 @@
         name = "Munda Manager";
         group = "Gaming";
         icon = "mdi-account-group";
-        description = "Necromunda gang management";
+        description = "Necromunda gangs";
       };
     };
   };
