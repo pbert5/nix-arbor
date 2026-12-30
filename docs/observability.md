@@ -55,6 +55,29 @@ require separate approval.
    password through Grafana. Keep the runtime password file provisioned for
    service restarts and database recovery.
 
+### Recover a first start that failed with 243/CREDENTIALS
+
+On R640, check `journalctl -u grafana -b` for a missing credential file.
+If this is a **fresh installation** with no prior Grafana database or keys
+to restore, the following command initializes the default credential directory
+and starts only Grafana. It requires the Grafana unit to be installed.
+
+```sh
+sudo ./tools/r640/setup-grafana
+```
+
+The helper generates two independent 32-byte random values on R640, installs
+them together without printing them, clears the service failure, starts
+Grafana and checks its local database health. Back up both files with the
+approved secret manager. Use the password file for the initial `admin` login.
+
+If the directory already exists, the database exists, or this is a restore,
+preserve the existing files and recover missing values from the secret manager.
+Never generate a replacement key for an existing database. If startup fails
+after provisioning, the files remain in place. Use the restart commands in
+step 2 and check the journal. A successful Grafana start does not rerun the
+remaining checks from a failed system switch.
+
 ### Homepage Grafana widget
 
 The [native Grafana widget](https://gethomepage.dev/widgets/services/grafana/)
