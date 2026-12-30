@@ -35,9 +35,19 @@ for file in "${files[@]}"; do
 done
 if [[ -d $directory ]]; then
   # The Homepage widget may already have its own token here.
+  rollback_links() {
+    for file in "${files[@]}"; do
+      if [[ ! -L $directory/$file && $stage/$file -ef $directory/$file ]]; then
+        rm -- "$directory/$file"
+      fi
+    done
+    rm -rf -- "$stage"
+  }
+  trap rollback_links EXIT
   for file in "${files[@]}"; do
     ln -T "$stage/$file" "$directory/$file"
   done
+  trap 'rm -rf -- "$stage"' EXIT
 else
   mv -Tn -- "$stage" "$directory"
   [[ ! -d $stage ]] || fail 'Credential directory appeared during setup.'

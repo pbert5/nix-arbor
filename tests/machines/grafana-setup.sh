@@ -40,5 +40,18 @@ reject
 cmp saved/grafana-admin-password "$dir/grafana-admin-password"
 rm "$dir/grafana-admin-password"
 touch "$dir/homepage-grafana-token"
+# A concurrent restore of the second file must survive a failed publication.
+ln() {
+  if [[ $3 == */grafana-secret-key ]]; then
+    printf 'restored' > "$3"
+    return 1
+  fi
+  command ln "$@"
+}
+export -f ln
+reject
+unset -f ln
+[[ ! -e $dir/grafana-admin-password && $(<"$dir/grafana-secret-key") == restored ]]
+rm "$dir/grafana-secret-key"
 bash setup
 [[ -f $dir/homepage-grafana-token && -s $dir/grafana-admin-password && -s $dir/grafana-secret-key ]]
