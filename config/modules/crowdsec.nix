@@ -17,6 +17,8 @@ in
         }
         ++ lib.optional nginx.enable {
           source = "file";
+          # Discover the access log even if nginx initially fails to start.
+          discovery_poll_enable = true;
           filenames = [ "/var/log/nginx/access.log" ];
           labels.type = "nginx";
         };

@@ -42,6 +42,7 @@ let
         }
         ++ lib.optional nginx.enable {
           source = "file";
+          discovery_poll_enable = true;
           filenames = [ "/var/log/nginx/access.log" ];
           labels.type = "nginx";
         }
