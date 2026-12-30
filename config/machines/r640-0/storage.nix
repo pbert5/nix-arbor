@@ -78,7 +78,7 @@ in
     startAt = "03:30";
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${config.virtualisation.docker.package}/bin/docker buildx prune --builder default --all --force --filter until=168h";
+      ExecStart = "${config.virtualisation.docker.package}/bin/docker --host unix:///run/docker.sock buildx prune --builder default --all --force --filter until=168h";
     };
   };
   systemd.timers.docker-build-cache-prune.timerConfig.Persistent = true;
