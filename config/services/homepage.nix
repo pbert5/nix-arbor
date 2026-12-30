@@ -2,8 +2,12 @@
   lib,
   snapshot,
   dashboardHosts,
+  dashboards,
+  widgetUrl,
 }:
 let
+  grafana = snapshot.services.grafana or null;
+  showGrafana = grafana != null && grafana.homepage.enable;
   visible = builtins.filter (s: s.homepage.enable) (builtins.attrValues snapshot.services);
   groups = lib.groupBy (s: s.homepage.group) visible;
   fallbacks = builtins.filter (s: s.direct && s.directUrl != s.url) visible;
@@ -12,6 +16,21 @@ let
       inherit (s.homepage) icon description;
       href = s.url;
       siteMonitor = s.healthUrl;
+    }
+    // lib.optionalAttrs (s.name == "grafana" && widgetUrl != null) {
+      widget = {
+        type = "grafana";
+        version = 2;
+        # Homepage 2.8 always fetches a second endpoint in v2. Reuse its existing
+        # stats request so no alerts endpoint or alert count is exposed.
+        alerts = "stats";
+        hideErrors = true;
+        url = widgetUrl;
+        fields = [
+          "dashboards"
+          "datasources"
+        ];
+      };
     };
   };
   directCard = s: {
@@ -19,6 +38,12 @@ let
       href = s.directUrl;
       description = "${s.host} · ${lib.removePrefix "http://" s.directUrl}";
       icon = "mdi-ip-network";
+    };
+  };
+  dashboardCard = icon: entry: {
+    ${entry.title} = {
+      inherit icon;
+      href = grafana.url + entry.path;
     };
   };
 in
@@ -50,6 +75,12 @@ in
         initiallyCollapsed = true;
         icon = "mdi-lan-connect-#6ee7b7";
       };
+    }
+    // lib.optionalAttrs showGrafana {
+      Observability = {
+        style = "row";
+        columns = 3;
+      };
     };
   };
   widgets = [
@@ -62,6 +93,13 @@ in
   ];
   services =
     lib.mapAttrsToList (group: entries: { ${group} = map card entries; }) groups
+    ++ lib.optional showGrafana {
+      Observability = with dashboards; [
+        (dashboardCard "mdi-chart-line" hosts)
+        (dashboardCard "mdi-heart-pulse" services)
+        (dashboardCard "mdi-shield-check-outline" security)
+      ];
+    }
     ++ [
       {
         Hosts = lib.mapAttrsToList (host: ip: {

@@ -36,6 +36,10 @@ an authenticated ingress. Set Grafana's `adminPasswordFile` and
 0600 and backed up securely. Use printable ASCII values such as hex. Grafana
 uses the password when creating its first admin account. Keep its encryption
 key stable across restarts and upgrades.
+The `lib.dashboards` catalog gives consumers the titles, UIDs and URL paths
+for provisioned dashboards. Set `central.grafana.dashboardLinks` for links on
+all dashboards and `central.grafana.serviceLinks` for links from the probe
+status panel. Both accept lists of records with `title` and `url`.
 Prometheus sends firing alerts to the local Alertmanager. To send external
 notifications, set the native Alertmanager routing and receiver configuration.
 
