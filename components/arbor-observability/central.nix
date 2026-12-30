@@ -280,10 +280,13 @@ in
         "secret-key:${cfg.grafana.secretKeyFile}"
       ];
       preStart = ''
+        export LC_ALL=C
         password="$(<"$CREDENTIALS_DIRECTORY/admin-password")"
         key="$(<"$CREDENTIALS_DIRECTORY/secret-key")"
-        if [[ ! "$password" =~ [^[:space:]] || "$password" =~ ^[[:space:]]*admin[[:space:]]*$ || ! "$key" =~ [^[:space:]] ]]; then
-          echo "Grafana requires a non-default administrator password and a nonempty encryption key." >&2
+        if [[ "$password" =~ [^[:print:][:space:]] || "$key" =~ [^[:print:][:space:]] ||
+              ! "$password" =~ [^[:space:]] || "$password" =~ ^[[:space:]]*admin[[:space:]]*$ ||
+              ! "$key" =~ [^[:space:]] ]]; then
+          echo "Grafana requires a non-default administrator password and a nonempty encryption key in ASCII." >&2
           exit 1
         fi
       '';

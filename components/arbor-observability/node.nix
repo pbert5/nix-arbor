@@ -68,6 +68,10 @@ in
           remote == null || (config.networking.firewall.enable && remote.address != remote.collectorAddress);
         message = "Remote Arbor node metrics require a firewall and distinct node and collector addresses.";
       }
+      {
+        assertion = remote == null || !config.networking.nftables.enable || !config.networking.nftables.flushRuleset;
+        message = "Remote Arbor node metrics require networking.nftables.flushRuleset to be false on nftables hosts.";
+      }
     ];
 
     services.prometheus.exporters.node = {

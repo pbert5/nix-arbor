@@ -48,6 +48,7 @@ in
         curl
         jq
         nftables
+        openssl
       ];
     };
 
@@ -61,12 +62,6 @@ in
           (overlay collector)
         ];
         virtualisation.memorySize = 2048;
-        networking.interfaces.tailscale0.ipv4.addresses = [
-          {
-            address = other;
-            prefixLength = 24;
-          }
-        ];
         arbor.observability = {
           node.enable = true;
           central = {
@@ -183,7 +178,8 @@ in
 
     with subtest("Node Exporter is reachable only from the collector"):
         metrics = "http://${peer}:9100/metrics"
-        central.wait_until_succeeds(f"curl -fsS {metrics} | grep -qm1 '^node_cpu_seconds_total'")
+        central.wait_until_succeeds(f"curl -fsS --connect-timeout 2 {metrics} | grep '^node_cpu_seconds_total' >/dev/null", timeout=30)
+        central.succeed("ip addr add ${other}/32 dev tailscale0")
         central.fail(f"curl -fsS --connect-timeout 2 --interface ${other} {metrics}")
         monitored.fail("curl -fsS --connect-timeout 2 http://127.0.0.1:9100/metrics")
         monitored.succeed(
@@ -239,11 +235,13 @@ in
         central.succeed(
             "install -d -m 0700 /var/lib/arbor-observability",
             "umask 077; printf admin > /var/lib/arbor-observability/grafana-admin-password",
-            "umask 077; tr -dc a-f0-9 </dev/urandom | head -c 64 > /var/lib/arbor-observability/grafana-secret-key",
+            "umask 077; openssl rand -hex 32 > /var/lib/arbor-observability/grafana-secret-key",
         )
         central.fail("systemctl start grafana.service")
+        central.succeed("printf '\\302\\240admin\\302\\240' > /var/lib/arbor-observability/grafana-admin-password")
+        central.fail("systemctl start grafana.service")
         central.succeed(
-            "umask 077; tr -dc a-f0-9 </dev/urandom | head -c 64 > /var/lib/arbor-observability/grafana-admin-password",
+            "umask 077; openssl rand -hex 32 > /var/lib/arbor-observability/grafana-admin-password",
             "umask 077; printf 'machine 127.0.0.1 login admin password %s\n' "
             '"$(cat /var/lib/arbor-observability/grafana-admin-password)" > /run/grafana.netrc',
             "systemctl start grafana.service",
