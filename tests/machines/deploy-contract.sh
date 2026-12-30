@@ -82,6 +82,7 @@ for failure in CHECK_RESULT BUILD_RESULT NIX_RESULT; do
   result=0
   env "$failure=23" tools/machines/deploy r640-0 evolver <<<yes || result=$?
   [[ $result == 23 ]]
+  if [[ $failure != NIX_RESULT ]] && grep -q "^run " "$calls"; then exit 1; fi
   if grep -Fxq "local --expected-head $revision" "$calls"; then exit 1; fi
 done
 : > "$calls"

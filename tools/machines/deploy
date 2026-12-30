@@ -6,7 +6,7 @@ usage() {
 Usage: tools/machines/deploy [--check] MACHINE [MACHINE ...]
 Machines: evolver, r640-0, t320-0 (space separated)
   --check   Evaluate the selected deployment profiles locally without SSH.
-  Default   Verify hosts, ask for confirmation and build on hosts in parallel.
+  Default   Verify hosts, confirm and build remote targets in parallel.
 
 Example: tools/machines/deploy evolver r640-0
 USAGE
@@ -97,11 +97,7 @@ fi
 read -r -p 'Activate r640-0 locally after any remote deployments succeed? [y/N] ' answer
 [[ ${answer,,} == y || ${answer,,} == yes ]] || exit 1
 if (( ${#targets[@]} )); then
-  nix build --no-link "$flake#nixosConfigurations.r640-0.config.system.build.toplevel" &
-  build_pid=$!
-  trap 'kill "$build_pid" 2>/dev/null || true; wait "$build_pid" || true' EXIT
+  nix build --no-link "$flake#nixosConfigurations.r640-0.config.system.build.toplevel"
   nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
-  trap - EXIT
-  wait "$build_pid"
 fi
 exec tools/machines/r640-0/switch --expected-head "$revision"
