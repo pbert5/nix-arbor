@@ -1,6 +1,7 @@
 { inputs, lib, ... }:
 {
   imports = [
+    ../../services/participant.nix
     ../../access/module.nix
     ../../env.nix
     ../../users/default.nix
@@ -36,6 +37,7 @@
   boot.loader.efi.canTouchEfiVariables = false;
   networking.networkmanager.enable = true;
   services.tailscale.enable = true;
+  services.tailscale.extraSetFlags = [ "--accept-dns=false" ];
   virtualisation.docker.enable = true;
   home-manager.backupFileExtension = "nix-arbor-backup";
   home-manager.users.ash.programs.btop.settings.disks_filter = lib.mkForce "/ /boot /big /fast";

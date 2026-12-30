@@ -1,0 +1,88 @@
+{
+  config,
+  lib,
+  pkgs,
+}:
+let
+  snapshot = config.flake.lib.serviceInventory;
+  fixture =
+    host: ip:
+    let
+      c = config.flake.nixosConfigurations.${host}.config;
+      firewall = c.networking.firewall;
+      tail = firewall.interfaces.tailscale0;
+      direct = lib.filterAttrs (_: s: s.host == host && s.direct) snapshot.services;
+      ports = [
+        53
+        80
+      ]
+      ++ lib.mapAttrsToList (_: s: s.port) direct;
+      homepage = c.services.homepage-dashboard;
+      etc = c.environment.etc;
+    in
+    assert lib.all (
+      p: builtins.elem p tail.allowedTCPPorts && !(builtins.elem p firewall.allowedTCPPorts)
+    ) ports;
+    assert builtins.elem 53 tail.allowedUDPPorts && !(builtins.elem 53 firewall.allowedUDPPorts);
+    assert !(builtins.elem 443 tail.allowedTCPPorts);
+    assert c.services.openssh.enable && builtins.elem 22 firewall.allowedTCPPorts;
+    assert
+      host != "r640-0"
+      || (
+        c.programs.mosh.enable
+        &&
+          tail.allowedUDPPortRanges == [
+            {
+              from = 60000;
+              to = 61000;
+            }
+          ]
+      );
+    assert lib.hasInfix (builtins.unsafeDiscardStringContext "nft -f ${
+      etc."arbor/services/ingress.nft".source
+    }") firewall.extraCommands;
+    assert lib.hasInfix "ARBOR_SERVICE_FQDN=\n" etc."arbor/services/launcher.env".text;
+    assert builtins.elem "--accept-dns=false" c.services.tailscale.extraSetFlags;
+    assert c.cluster.networking.networks.publicYggPeering.serviceExposure == "none";
+    assert c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+    assert !homepage.openFirewall && homepage.docker == { };
+    assert (builtins.fromJSON etc."arbor/services/inventory.json".text) == snapshot;
+    assert lib.hasInfix "ARBOR_SERVICE_PORT=19096" etc."arbor/services/depot.env".text;
+    {
+      inherit ip;
+      core = c.services.coredns.config;
+      nginx = etc."nginx/nginx.conf".source;
+      inherit (homepage) allowedHosts;
+      dashboard = lib.mapAttrs' (
+        name: entry: lib.nameValuePair (lib.removePrefix "homepage-dashboard/" name) entry.source
+      ) (lib.filterAttrs (name: _: lib.hasPrefix "homepage-dashboard/" name) etc);
+    };
+  t320 = config.flake.nixosConfigurations.t320-0.config;
+  romm = t320.virtualisation.oci-containers.containers.romm;
+  fixtures = pkgs.writeText "arbor-fixtures.json" (
+    builtins.toJSON {
+      inherit snapshot;
+      hosts = lib.mapAttrs fixture snapshot.hosts;
+    }
+  );
+in
+assert import ./inventory.nix { inherit lib; };
+assert romm.ports == [ "127.0.0.1:8095:8080" ];
+assert t320.systemd.sockets.romm-direct.listenStreams == [ "100.97.17.20:8095" ];
+assert t320.systemd.sockets.romm-direct.socketConfig.FreeBind;
+assert lib.hasSuffix " 127.0.0.1:8095" t320.systemd.services.romm-direct.serviceConfig.ExecStart;
+assert romm.environment.ROMM_BASE_URL == snapshot.services.romm.url;
+pkgs.runCommand "arbor-services"
+  {
+    nativeBuildInputs = with pkgs; [
+      python3
+      coredns
+      bind.dnsutils
+      nginx
+      homepage-dashboard
+    ];
+  }
+  ''
+    python3 ${./integration.py} ${fixtures}
+    touch "$out"
+  ''

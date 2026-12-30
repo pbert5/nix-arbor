@@ -3,6 +3,10 @@ set -euo pipefail
 
 command=${0##*/}
 command_path=$command
+if [[ $command == arbor && ${1-} == services ]]; then
+  shift
+  exec "$(dirname -- "${BASH_SOURCE[0]}")/services" "$@"
+fi
 if [[ $command == arbor && ${1-} == network ]]; then
   command=network
   shift
@@ -17,6 +21,7 @@ Usage: tools/arbor/$command_path [options]
   inspect  --snapshot FILE --name NODE [--format json|text]
   snapshot --snapshot FILE [--format json|text]  Inspect a validated snapshot
   plan     --snapshot FILE [--format json|text]  Show its deployment plan
+  services {list|ports|check|resolve NAME|status|dns-test}
   network/{status,providers,endpoints,snapshot,export} --socket FILE [--format json|text]
 
 All snapshot commands read an existing Manager deployment snapshot. Network

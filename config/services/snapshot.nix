@@ -1,0 +1,149 @@
+# Compile a static inventory into a network-specific, credential-free snapshot.
+{
+  lib,
+  inventory,
+  network ? "tailscale",
+}:
+let
+  inherit (lib)
+    types
+    mkOption
+    mapAttrs
+    mapAttrsToList
+    filterAttrs
+    ;
+  label = types.strMatching "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
+  port = types.addCheck types.port (p: p > 0);
+  option = type: default: mkOption { inherit type default; };
+  service = { name, ... }: {
+    options = {
+      enable = lib.mkEnableOption "service";
+      project = option label name;
+      host = mkOption { type = types.enum (builtins.attrNames inventory.hosts); };
+      port = mkOption { type = port; };
+      protocol = option (types.enum [
+        "http"
+        "https"
+      ]) "http";
+      networks = option (types.listOf (
+        types.enum [
+          "tailscale"
+          "lan"
+          "privateYgg"
+        ]
+      )) [ ];
+      direct = lib.mkEnableOption "direct access";
+      upstream = option (types.strMatching "[a-zA-Z0-9.-]+") "127.0.0.1";
+      healthPath = option (types.strMatching "/[^[:space:]]*") "/";
+      dns.enable = lib.mkEnableOption "DNS";
+      dns.label = option label name;
+      proxy = {
+        enable = lib.mkEnableOption "reverse proxy";
+        websockets = lib.mkEnableOption "WebSockets";
+        uploadMiB = option types.ints.positive 512;
+        timeoutSeconds = option types.ints.positive 3600;
+      };
+      homepage = {
+        enable = lib.mkEnableOption "dashboard listing";
+        name = option types.nonEmptyStr name;
+        group = option types.nonEmptyStr "Services";
+        icon = option types.nonEmptyStr "mdi-application";
+        description = option types.str "";
+      };
+    };
+  };
+  schema = {
+    options = {
+      services = mkOption { type = types.attrsOf (types.submodule service); };
+      infrastructure = mkOption { type = types.attrsOf port; };
+      ttl = mkOption { type = types.ints.positive; };
+      zone = mkOption { type = types.strMatching "[a-z0-9.-]+"; };
+      hosts = mkOption { type = types.attrsOf (types.attrsOf types.nonEmptyStr); };
+    };
+  };
+  cfg =
+    (lib.evalModules {
+      modules = [
+        schema
+        { config = inventory; }
+      ];
+    }).config;
+  inherit (cfg)
+    zone
+    services
+    infrastructure
+    ttl
+    ;
+  octet = "([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])";
+  hosts = mapAttrs (_: addresses: addresses.${network}) cfg.hosts;
+  names = builtins.attrNames;
+  values = builtins.attrValues;
+  labels = [ "home" ] ++ names hosts ++ mapAttrsToList (_: s: s.dns.label) services;
+  ports = infrastructure // mapAttrs (_: s: s.port) services;
+  eligible = filterAttrs (_: s: s.enable && builtins.elem network s.networks) services;
+  published = mapAttrs (
+    name: s:
+    let
+      fqdn = "${s.dns.label}.${zone}";
+      endpoint = address: "${s.protocol}://${address}:${toString s.port}";
+      directUrl = endpoint hosts.${s.host};
+      url =
+        if s.dns.enable && s.proxy.enable then
+          "http://${fqdn}"
+        else if s.dns.enable then
+          endpoint fqdn
+        else
+          directUrl;
+    in
+    s
+    // {
+      inherit name url;
+      fqdn = if s.dns.enable then fqdn else null;
+      proxyHost = if s.proxy.enable then fqdn else null;
+      directUrl = if s.direct then directUrl else null;
+      healthUrl = (if s.direct then directUrl else "http://${fqdn}") + s.healthPath;
+      upstreamUrl = endpoint s.upstream;
+    }
+  ) eligible;
+  records = {
+    ${zone} = values hosts;
+    "home.${zone}" = values hosts;
+  }
+  // lib.mapAttrs' (host: ip: lib.nameValuePair "${host}.${zone}" [ ip ]) hosts
+  // lib.mapAttrs' (_: s: lib.nameValuePair s.fqdn [ hosts.${s.host} ]) (
+    filterAttrs (_: s: s.dns.enable) published
+  );
+  valid = condition: message: if condition then true else throw "Arbor services: ${message}";
+in
+assert valid (lib.all label.check (
+  labels ++ names services ++ lib.splitString "." zone
+)) "invalid DNS label";
+assert valid (lib.allUnique labels) "duplicate DNS name";
+assert valid (
+  lib.allUnique (names infrastructure ++ names services) && lib.allUnique (values ports)
+) "duplicate port reservation";
+assert valid (lib.allUnique (values hosts)) "duplicate host address";
+assert valid (
+  network != "tailscale"
+  || lib.all (
+    ip: builtins.match "100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.${octet}\\.${octet}" ip != null
+  ) (values hosts)
+) "expected Tailscale IPv4 addresses";
+assert valid (lib.all (s: !(s.homepage.enable && !s.direct && !(s.proxy.enable && s.dns.enable))) (
+  values services
+)) "dashboard entry lacks a usable link";
+assert valid (lib.all (
+  s: s.project != "warhammer" || (s.networks == [ "tailscale" ] && s.upstream == "127.0.0.1")
+) (values services)) "Warhammer requires Tailscale and loopback upstreams";
+builtins.deepSeq cfg {
+  inherit
+    zone
+    ttl
+    hosts
+    network
+    ports
+    infrastructure
+    records
+    ;
+  services = published;
+}

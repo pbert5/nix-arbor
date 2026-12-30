@@ -1,16 +1,38 @@
 # Adapted from flake-devbox c9aec10's RomM module. Retain Podman container
 # names, network, paths and credentials; host Docker is for CLI/devcontainers.
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  # Standalone defaults survive removal of the discovery module.
+  romm = config.arbor.services.snapshot.services.romm or { };
+  port = romm.port or 8095;
   state = "/var/lib/romm";
   runtime = "${state}/secrets/runtime.env";
   providers = "${state}/secrets/providers.env";
 in
 {
-  # Retain private operator access without restoring the old proxy stack.
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 8095 ];
   virtualisation.podman.enable = true;
   virtualisation.oci-containers.backend = "podman";
+  # Accept direct traffic independently of HTTP ingress. FreeBind permits
+  # either startup order without making RomM wait for tailnet enrollment.
+  systemd.sockets.romm-direct = lib.mkIf (romm.direct or false) {
+    wantedBy = [ "sockets.target" ];
+    listenStreams = [ "${config.arbor.services.snapshot.hosts.${romm.host}}:${toString port}" ];
+    socketConfig.FreeBind = true;
+  };
+  systemd.services.romm-direct = lib.mkIf (romm.direct or false) {
+    requires = [ "romm-direct.socket" ];
+    after = [ "romm-direct.socket" ];
+    serviceConfig = {
+      DynamicUser = true;
+      NoNewPrivileges = true;
+      ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd 127.0.0.1:${toString port}";
+    };
+  };
   systemd.services.romm-state = {
     description = "Require existing RomM state (never initialize or generate secrets)";
     serviceConfig = {
@@ -81,7 +103,7 @@ in
         DB_NAME = "romm";
         DB_USER = "romm-user";
         ROMM_PORT = "8080";
-        ROMM_BASE_URL = "http://t320-0:8095";
+        ROMM_BASE_URL = romm.url or "http://t320-0:${toString port}";
         SCAN_WORKERS = "10";
         TZ = config.time.timeZone;
       };
@@ -89,7 +111,8 @@ in
         runtime
         providers
       ];
-      ports = [ "0.0.0.0:8095:8080" ];
+      # A wildcard Podman publish can bypass the host INPUT firewall via DNAT.
+      ports = [ "127.0.0.1:${toString port}:8080" ];
       volumes = [
         "${state}/resources:/romm/resources"
         "/fast/GameLibrary:/romm/library"
