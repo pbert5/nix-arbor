@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -20,10 +21,22 @@ let
   dashboardHosts = [
     zone
     "home.${zone}"
-    "${host}.${zone}"
+    snapshot.homepages.${host}.fqdn
     hosts.${host}
   ];
   ingress = cfg.proxy.enable || cfg.homepage.enable;
+  grafana = services.grafana or null;
+  widgetPath = "/arbor-grafana-widget";
+  serveGrafanaWidget =
+    cfg.homepage.enable && cfg.proxy.enable && grafana != null && host == grafana.host;
+  widgetLocalUrl = "http://127.0.0.1:${toString infrastructure.homepageGrafanaWidget}";
+  widgetUrl =
+    if serveGrafanaWidget then
+      widgetLocalUrl
+    else if grafana != null && host != grafana.host then
+      "http://${hosts.${grafana.host}}${widgetPath}"
+    else
+      null;
   direct = lib.filterAttrs (_: s: s.host == host && s.direct) services;
   tcp =
     lib.optional cfg.dns.enable infrastructure.dns
@@ -122,11 +135,18 @@ in
           ;
         proxy = cfg.proxy.enable;
         homepage = cfg.homepage.enable;
+        grafanaWidget = if serveGrafanaWidget then { inherit widgetPath widgetLocalUrl; } else null;
       }
     );
     services.homepage-dashboard = lib.mkIf cfg.homepage.enable (
       import ./homepage.nix {
-        inherit lib snapshot dashboardHosts;
+        inherit
+          lib
+          snapshot
+          dashboardHosts
+          widgetUrl
+          ;
+        dashboards = inputs.arbor-observability.lib.dashboards;
       }
     );
     systemd.services = {
@@ -136,6 +156,14 @@ in
         environment.HOSTNAME = "127.0.0.1";
         restartTriggers = [ config.environment.etc."homepage-dashboard/services.yaml".source ];
       };
+      arbor-homepage-grafana-widget = lib.mkIf serveGrafanaWidget (
+        import ./homepage-grafana-widget.nix {
+          inherit lib pkgs;
+          grafanaPort = grafana.port;
+          listenPort = infrastructure.homepageGrafanaWidget;
+          dashboards = inputs.arbor-observability.lib.dashboards;
+        }
+      );
     };
   };
 }

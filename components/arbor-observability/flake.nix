@@ -6,6 +6,8 @@
   outputs =
     { nixpkgs, ... }:
     {
+      lib.dashboards = import ./dashboard-catalog.nix;
+
       nixosModules = {
         default = {
           imports = [

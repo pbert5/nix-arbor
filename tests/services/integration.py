@@ -9,11 +9,16 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 fixtures = json.loads(Path(sys.argv[1]).read_text())
 hosts = fixtures["hosts"]
 snapshot = fixtures["snapshot"]
 processes = []
+grafana = snapshot["services"]["grafana"]
+uids = {"Host metrics": "arbor-hosts", "Service health": "arbor-http", "Security controls": "arbor-security"}
+dashboard_urls = {title: grafana["url"] + "/d/" + uid for title, uid in uids.items()}
+widget_path = "/arbor-grafana-widget/api/admin/stats"
 
 
 def start(*args, **kwargs):
@@ -62,6 +67,64 @@ def check_dns():
         # Only one authority is running at a time.
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def check_dashboards():
+    provider = Path(fixtures["grafanaDashboards"])
+    for filename in ("hosts.json", "services.json", "security.json"):
+        dashboard = json.loads((provider / filename).read_text())
+        assert dashboard["uid"] == uids[dashboard["title"]]
+        links = {link["url"]: link["keepTime"] for link in dashboard["links"]}
+        assert links == ({url: True for title, url in dashboard_urls.items() if title != dashboard["title"]}
+                         | {page["url"]: False for page in snapshot["homepages"].values()})
+        if filename == "services.json":
+            assert dashboard["panels"][0]["links"] == [
+                {"title": service["homepage"]["name"], "url": service["url"]}
+                for name, service in snapshot["services"].items()
+                if name != "grafana" and service["homepage"]["enable"]
+            ]
+
+
+class GrafanaViewerFixture(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = urlsplit(self.path)
+        if self.headers.get("Authorization") != "Bearer fixture-viewer":
+            self.send_error(401)
+            return
+        if path.path == "/api/search":
+            assert parse_qs(path.query) == {"type": ["dash-db"], "dashboardUIDs": sorted(uids.values())}
+            payload = [{"uid": uid} for uid in [*uids.values(), "unrelated"]]
+        elif path.path == "/api/datasources/uid/arbor-prometheus":
+            assert not path.query
+            payload = {"uid": "arbor-prometheus", "url": "http://secret-backend:9090"}
+        else:
+            self.send_error(403)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode())
+
+
+def start_widget():
+    fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GrafanaViewerFixture)
+    threading.Thread(target=fixture.serve_forever, daemon=True).start()
+    credentials = Path("widget-credentials").resolve()
+    credentials.mkdir()
+    port = 21700
+    adapter = start(sys.executable, sys.argv[2], str(port), str(fixture.server_port), *uids.values(),
+                    env=dict(os.environ, CREDENTIALS_DIRECTORY=str(credentials)))
+    ready(adapter, port)
+    assert get(port, "localhost", "/api/admin/stats")[0] == 503
+    token = credentials / "grafana-token"
+    token.write_text("revoked-token\n")
+    assert get(port, "localhost", "/api/admin/stats")[0] == 503
+    token.write_text("fixture-viewer\n")
+    assert get(port, "localhost", "/api/admin/stats?unexpected")[0] == 404
+    assert get(port, "localhost", "/api/datasources/uid/arbor-prometheus")[0] == 404
+    status, data = get(port, "localhost", "/api/admin/stats")
+    assert status == 200 and json.loads(data) == {"dashboards": 3, "datasources": 1}
+    return port, token
 
 
 upload_started = threading.Event()
@@ -126,6 +189,9 @@ def stream(port, host):
 
 
 def check_http():
+    widget_port, widget_token = start_widget()
+    collector_index = list(hosts).index(grafana["host"])
+    collector_ip = hosts[grafana["host"]]["ip"]
     backends = {}
     for name, service in snapshot["services"].items():
         if service["proxy"]["enable"]:
@@ -142,6 +208,10 @@ def check_http():
         for name, source in cfg["dashboard"].items():
             (dashboard / name).write_bytes(Path(source).read_bytes())
         yaml = (dashboard / "services.yaml").read_text()
+        widget_upstream = f"127.0.0.1:{snapshot['infrastructure']['homepageGrafanaWidget']}"
+        yaml = yaml.replace(widget_upstream, f"127.0.0.1:{widget_port}").replace(
+            f"{collector_ip}/arbor-grafana-widget", f"127.0.0.1:{21200 + collector_index}/arbor-grafana-widget")
+        (dashboard / "services.yaml").write_text(yaml)
         for service in snapshot["services"].values():
             if service["homepage"]["enable"]:
                 assert service["url"] in yaml and service["healthUrl"] in yaml
@@ -163,6 +233,13 @@ def check_http():
                 .replace("127.0.0.1:3080", f"127.0.0.1:{home_port}"))
         for url, local in backends.items():
             conf = conf.replace(url, local)
+        if host == grafana["host"]:
+            conf = conf.replace(widget_upstream, f"127.0.0.1:{widget_port}")
+            for peer, address in snapshot["hosts"].items():
+                if peer != host:
+                    assert f"allow {address};" in conf
+                    conf = conf.replace(f"allow {address};", "allow 127.0.0.1;")
+            conf = conf.replace(f"server_name {snapshot['zone']} ", f"server_name {snapshot['zone']} 127.0.0.1 ")
         path = dashboard / "nginx.conf"
         path.write_text(conf)
         proc = start("nginx", "-e", "stderr", "-c", str(path))
@@ -172,6 +249,34 @@ def check_http():
         for alias in cfg["allowedHosts"].split(","):
             status, data = get(port, alias)
             assert status == 200 and b"html" in data, (alias, status, data[:200])
+        home_fqdn = snapshot["homepages"][host]["fqdn"]
+        status, data = get(port, home_fqdn, "/api/services")
+        assert status == 200
+        groups = {group["name"]: group["services"] for group in json.loads(data)}
+        assert {card["name"]: card["href"] for card in groups["Observability"]} == dashboard_urls
+        assert {card["name"]: card["href"] for card in groups["IP fallbacks"]} == {
+            service["homepage"]["name"]: service["directUrl"] for service in snapshot["services"].values()
+            if service["homepage"]["enable"] and service["direct"] and service["url"] != service["directUrl"]
+        }
+        card = next(card for card in groups["Services"] if card["name"] == "Grafana")
+        assert card["href"] == grafana["url"] and card["siteMonitor"] == grafana["healthUrl"]
+        widget, = card["widgets"]
+        assert widget["type"] == "grafana" and widget["version"] == 2 and widget["alerts"] == "stats"
+        assert widget["fields"] == ["dashboards", "datasources"] and widget["hide_errors"]
+        assert not {"url", "headers", "username", "password"}.intersection(widget)
+        query = urlencode({"group": "Services", "service": "Grafana", "endpoint": "stats", "index": 0})
+        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+        assert status == 200 and json.loads(data) == {"dashboards": 3, "datasources": 1}, (status, data)
+        widget_token.unlink()
+        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+        assert status == 503 and b"fixture-viewer" not in data and b"secret-backend" not in data
+        assert get(port, home_fqdn)[0] == 200
+        status, data = get(port, home_fqdn, "/api/services")
+        assert status == 200 and grafana["healthUrl"].encode() in data
+        widget_token.write_text("fixture-viewer\n")
+        if host == grafana["host"]:
+            assert get(port, home_fqdn, widget_path, source="127.0.0.2")[0] == 403
+            assert get(port, home_fqdn, widget_path)[0] == 200
         for name, service in snapshot["services"].items():
             if not service["proxy"]["enable"]:
                 continue
@@ -193,13 +298,10 @@ def check_http():
                 stream(port, fqdn)
             if service["proxy"]["websockets"]:
                 assert get(port, fqdn, Connection="Upgrade", Upgrade="websocket")[0] == 101
-        proc.terminate()
-        proc.wait(timeout=10)
-        home.terminate()
-        home.wait(timeout=10)
 
 
 try:
+    check_dashboards()
     check_dns()
     check_http()
 finally:

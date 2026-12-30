@@ -23,6 +23,20 @@ let
   runtimeFile = types.addCheck (types.strMatching "/[a-zA-Z0-9_./-]+") (
     path: !builtins.hasContext path && !lib.hasPrefix "/nix/store/" path
   );
+  links =
+    description:
+    mkOption {
+      type = types.listOf (
+        types.submodule {
+          options = {
+            title = mkOption { type = types.nonEmptyStr; };
+            url = mkOption { type = types.strMatching "https?://[^[:space:]]+"; };
+          };
+        }
+      );
+      default = [ ];
+      inherit description;
+    };
   httpModule = {
     prober = "http";
     timeout = "5s";
@@ -70,6 +84,7 @@ let
       datasourceUid
       securityEnabled
       ;
+    inherit (cfg) grafana;
   };
 in
 {
@@ -125,6 +140,8 @@ in
       description = "Optional IPv4 DNS servers used only by Blackbox Exporter.";
     };
     grafana = {
+      dashboardLinks = links "External navigation links shown on every provisioned dashboard.";
+      serviceLinks = links "Application links shown on the HTTP probe status panel.";
       port = mkOption {
         type = types.port;
         default = 3200;

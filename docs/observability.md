@@ -16,6 +16,15 @@ Node Exporter on 9100 listen on loopback. The monitoring modules live in the
 [standalone Arbor Observability flake](../components/arbor-observability/README.md)
 inside this checkout pending publication.
 
+Both Arbor Homepage instances link directly to the **Host metrics**, **Service
+health**, and **Security controls** dashboards in the **Observability** group.
+Each Grafana dashboard links to the other dashboards and to the inventory DNS
+name for each Homepage instance. The **Probe success** panel links to the
+applications published in Homepage. The **Service health** dashboard also
+probes each Homepage by its host-specific DNS name through the normal ingress.
+This gives a separate result for each host even when the shared Homepage name
+resolves to either one.
+
 ## Preflight and activation
 
 Build from the same reviewed revision for both hosts and preserve their current
@@ -45,6 +54,31 @@ require separate approval.
    file initializes a fresh database. Rotate an existing administrator's
    password through Grafana. Keep the runtime password file provisioned for
    service restarts and database recovery.
+
+### Homepage Grafana widget
+
+The [native Grafana widget](https://gethomepage.dev/widgets/services/grafana/)
+in the Grafana card shows the number of provisioned Arbor dashboards and
+data sources visible to its service account. The card still links to Grafana
+and monitors its `/api/health` endpoint if these counts are unavailable.
+Prometheus alerts stay in Alertmanager and can be investigated through the
+authenticated monitoring tools.
+
+1. In Grafana, create a dedicated **Viewer** service account in the organization
+   that contains the Arbor dashboards. Generate a token for it using the
+   approved secret-management procedure.
+2. On R640, provision the token in `/var/lib/arbor-observability/homepage-grafana-token`
+   with mode `0600` and owner `root:root`. Start or restart
+   `arbor-homepage-grafana-widget.service` after provisioning or rotating it.
+   T320 has no copy of the token.
+
+Homepage 2.8 expects server-admin counts from `/api/admin/stats`. The R640
+adapter reads the Arbor dashboard and data-source counts with the Viewer
+token through Grafana's loopback listener. It returns only two integer counts.
+T320's Homepage fetches the result through a single path on R640's existing
+Tailscale HTTP listener, restricted to T320's inventory address. R640's
+Homepage fetches it on loopback. The browser receives the counts through its
+Homepage's widget API. Grafana dashboard data still requires a login.
 
 ## Verification
 

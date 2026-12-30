@@ -63,6 +63,9 @@ let
     builtins.toJSON {
       inherit snapshot;
       hosts = lib.mapAttrs fixture snapshot.hosts;
+      grafanaDashboards =
+        (builtins.head config.flake.nixosConfigurations.r640-0.config.services.grafana.provision.dashboards.settings.providers)
+        .options.path;
     }
   );
 in
@@ -72,6 +75,10 @@ assert t320.systemd.sockets.romm-direct.listenStreams == [ "100.97.17.20:8095" ]
 assert t320.systemd.sockets.romm-direct.socketConfig.FreeBind;
 assert lib.hasSuffix " 127.0.0.1:8095" t320.systemd.services.romm-direct.serviceConfig.ExecStart;
 assert romm.environment.ROMM_BASE_URL == snapshot.services.romm.url;
+assert
+  config.flake.nixosConfigurations.r640-0.config.systemd.services.arbor-homepage-grafana-widget.serviceConfig.LoadCredential
+  == "grafana-token:/var/lib/arbor-observability/homepage-grafana-token";
+assert !(t320.systemd.services ? arbor-homepage-grafana-widget);
 pkgs.runCommand "arbor-services"
   {
     nativeBuildInputs = with pkgs; [
@@ -83,6 +90,6 @@ pkgs.runCommand "arbor-services"
     ];
   }
   ''
-    python3 ${./integration.py} ${fixtures}
+    python3 ${./integration.py} ${fixtures} ${../../config/services/homepage-grafana-widget.py}
     touch "$out"
   ''
