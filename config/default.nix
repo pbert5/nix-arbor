@@ -213,7 +213,10 @@ let
       ./modules/crowdsec.nix
       { time.timeZone = "America/Chicago"; }
       ({ config, pkgs, ... }: {
-        environment.systemPackages = [ pkgs.git-annex ];
+        environment.systemPackages = [
+          pkgs.git-annex
+          pkgs.vulnix
+        ];
         services.clamav.updater.enable = true;
         systemd.tmpfiles.rules = [ "d /var/lib/download-staging 0755 root root - -" ];
         systemd.services.clamav-staging-scan = {
