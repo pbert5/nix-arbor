@@ -51,11 +51,16 @@ in
     };
     dns.enable = lib.mkEnableOption "authoritative Arbor DNS";
     proxy.enable = lib.mkEnableOption "local Arbor application ingress";
+    depotProtection.enable = lib.mkEnableOption "Depot LAN inspection overlay and CrowdSec journal input";
     homepage.enable = lib.mkEnableOption "Arbor Homepage and its HTTP ingress";
     firewall.enable = lib.mkEnableOption "Arbor Tailscale firewall allowances";
   };
   config = {
     assertions = [
+      {
+        assertion = !cfg.depotProtection.enable || (cfg.proxy.enable && host == services.depot.host);
+        message = "Depot protection needs the proxy host that runs Depot.";
+      }
       {
         assertion =
           config.services.tailscale.enable
@@ -67,6 +72,9 @@ in
     ];
     cluster.networking.networks.tailscale.serviceExposure = "explicit-allowlist";
     environment.etc = {
+      "arbor/services/depot-protection.yaml" = lib.mkIf cfg.depotProtection.enable {
+        source = (import ./depot-protection.nix { inherit pkgs; }).overlay;
+      };
       "arbor/services/inventory.json".text = builtins.toJSON snapshot;
       "arbor/services/ingress.nft".source = guard;
     }

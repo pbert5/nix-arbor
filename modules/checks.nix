@@ -30,6 +30,7 @@ in
     {
       checks = {
         arbor-services = import ../tests/services { inherit config lib pkgs; };
+        web-protection = import ../tests/web-protection { inherit pkgs; };
         fastfetch-status =
           pkgs.runCommand "nix-arbor-fastfetch-status"
             {

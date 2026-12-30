@@ -243,6 +243,8 @@ omitted.
 
 ## Local CrowdSec detection
 
+See [Depot LAN protection](docs/depot-protection.md) for the separate relay integration.
+
 CrowdSec reads the SSH journal on OpenSSH hosts and the nginx access log on
 proxy hosts (currently r640-0 and t320-0). Fail2ban still enforces SSH bans.
 CrowdSec records alerts and decisions locally. No firewall bouncer, Central API

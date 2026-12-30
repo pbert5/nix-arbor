@@ -21,6 +21,15 @@ in
           discovery_poll_enable = true;
           filenames = [ "/var/log/nginx/access.log" ];
           labels.type = "nginx";
+        }
+        ++ lib.optional (config.arbor.services.depotProtection.enable or false) {
+          source = "journalctl";
+          journalctl_filter = [
+            "--output=cat"
+            "CONTAINER_TAG=arbor-depot-protection"
+            "PRIORITY=6"
+          ];
+          labels.type = "nginx";
         };
       config.prometheus = {
         enabled = true;

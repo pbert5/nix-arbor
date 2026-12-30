@@ -23,7 +23,15 @@
     {
       formatter = pkgs.nixfmt-tree;
 
-      packages.codex-switch = inputs.codex-switch.packages.${system}.codex-switch;
+      packages =
+        let
+          depot = import ../config/services/depot-protection.nix { inherit pkgs; };
+        in
+        {
+          inherit (inputs.codex-switch.packages.${system}) codex-switch;
+          depot-protection = depot.image;
+          depot-protection-compose = depot.overlay;
+        };
 
       devShells.default = pkgs.mkShell {
         name = "nix-arbor";

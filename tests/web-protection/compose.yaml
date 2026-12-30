@@ -1,0 +1,26 @@
+# Disposable smoke test, private Docker network only.
+networks:
+  default:
+    internal: true
+services:
+  depot-lan:
+    image: node:24-bookworm-slim
+    user: "101:101"
+    command: ["node", "/app/server.mjs"]
+    environment:
+      DEPOT_LAN_LISTEN_ADDR: 0.0.0.0
+      DEPOT_LAN_IPV4_ADDR: 192.168.1.10
+      DEPOT_LAN_CONTROL_SOCKET: /tmp/control.sock
+      DEPOT_LAN_STATE_FILE: /tmp/enabled
+      DEPOT_LAN_CONTROL_ORIGINS: http://127.0.0.1:19096
+    volumes:
+      - "${RELAY_SOURCE:?Path to relay server.mjs}:/app/server.mjs:ro"
+  web:
+    image: node:24-bookworm-slim
+    command:
+      - node
+      - -e
+      - |
+        require('http').createServer((req,res) => {
+          res.end(req.headers['x-forwarded-for'] || 'missing')
+        }).listen(81)
