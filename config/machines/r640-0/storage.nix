@@ -71,6 +71,18 @@ in
     serviceConfig.ExecStartPre = "${pkgs.util-linux}/bin/mountpoint -q ${poolRoot}";
   };
 
+  systemd.services.docker-build-cache-prune = {
+    description = "Prune Docker build cache unused for seven days";
+    requires = [ "docker.service" ];
+    after = [ "docker.service" ];
+    startAt = "03:30";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${config.virtualisation.docker.package}/bin/docker buildx prune --builder default --all --force --filter until=168h";
+    };
+  };
+  systemd.timers.docker-build-cache-prune.timerConfig.Persistent = true;
+
   systemd.services.nix-daemon = {
     requires = [ storageDirectories ];
     after = [ storageDirectories ];
