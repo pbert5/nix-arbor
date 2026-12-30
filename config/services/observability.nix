@@ -61,6 +61,7 @@ let
 in
 {
   observabilityCentral = [
+    ./grafana-credentials.nix
     component.nixosModules.default
     localNode
     ({ config, ... }: {

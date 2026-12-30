@@ -4,20 +4,16 @@ root=$(cd "$(dirname "$0")/../.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-# Exercise the real generation and publication logic in an unprivileged fixture.
-sed -e 's|/var/lib|./state|g' -e 's/\$EUID/0/' "$root/tools/r640/setup-grafana" > setup
+# Model root ownership with the fixture user's uid and gid.
+sed -e 's|/var/lib|./state|g' -e "s/0:0:/$(id -u):$(id -g):/g" \
+  "$root/config/services/grafana-credentials.sh" > setup
 mkdir -p state/grafana/data
-hostname() { echo "${HOST:-r640-0}"; }
-systemctl() { echo "$*" >> calls; }
-curl() { echo '{"database":"ok"}'; }
-export -f hostname systemctl curl
 reject() { if bash setup >output 2>&1; then exit 1; fi; }
 dir=state/arbor-observability
-HOST=other reject
 for database in state/grafana/{data/,}grafana.db; do
   touch "$database"
   reject
-  [[ ! -e $dir && ! -e calls ]]
+  [[ ! -e $dir ]]
   rm "$database"
 done
 ln -s nowhere "$dir"
@@ -30,10 +26,19 @@ for file in "$dir"/grafana-{admin-password,secret-key}; do
   if grep -Fqf "$file" output; then exit 1; fi
 done
 [[ $(<"$dir/grafana-admin-password") != $(<"$dir/grafana-secret-key") ]]
-[[ $(cat calls) == $'reset-failed grafana.service\nstart grafana.service' ]]
 cp -r "$dir" saved
-reject
+touch state/grafana/data/grafana.db
+bash setup
 diff -qr saved "$dir"
+rm state/grafana/data/grafana.db
+chmod 644 "$dir/grafana-secret-key"
+reject
+chmod 600 "$dir/grafana-secret-key"
 rm "$dir/grafana-secret-key"
 reject
-[[ ! -e $dir/grafana-secret-key && $(wc -l < calls) == 2 ]]
+[[ ! -e $dir/grafana-secret-key ]]
+cmp saved/grafana-admin-password "$dir/grafana-admin-password"
+rm "$dir/grafana-admin-password"
+touch "$dir/homepage-grafana-token"
+bash setup
+[[ -f $dir/homepage-grafana-token && -s $dir/grafana-admin-password && -s $dir/grafana-secret-key ]]

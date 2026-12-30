@@ -102,6 +102,10 @@ assert lib.all
     "r640-0"
     "t320-0"
   ];
+assert builtins.elem "arbor-grafana-credentials.service" central.systemd.services.grafana.requires;
+assert builtins.elem "arbor-grafana-credentials.service" central.systemd.services.grafana.after;
+assert central.systemd.services.arbor-grafana-credentials.serviceConfig.Type == "oneshot";
+assert !(monitored.systemd.services ? arbor-grafana-credentials);
 assert observability.grafana.rootUrl == grafana.url;
 assert central.services.grafana.settings.server.root_url == grafana.url;
 assert central.services.grafana.settings.server.http_addr == "127.0.0.1";

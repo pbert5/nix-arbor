@@ -38,45 +38,30 @@ require separate approval.
    and the configured direct application ports. Restrict Grafana ingress to the
    intended audience using the existing shared ingress policy and application
    authentication. On this revision the browser uses HTTP inside Tailscale.
-2. Provision two independent random values on R640 using the approved secret
-   manager. Use a strong password and an encryption key generated from at
-   least 32 random bytes. Store both as printable ASCII, such as hex. Place each
-   value in its own file with mode `0600` and owner `root:root`. Store the files
-   under the root-only `/var/lib/arbor-observability` directory with mode `0700`. The default names
-   are `grafana-admin-password` and `grafana-secret-key`. Keep values out of
-   Nix, shell arguments and Git. systemd delivers them to Grafana at startup.
-   Missing credentials or an empty or default admin password prevent Grafana
-   from starting. After correcting credentials, run
-   `sudo systemctl reset-failed grafana` and `sudo systemctl start grafana`.
-3. Activate the approved T320 generation and verify its guard and exporter.
+2. Activate the approved T320 generation and verify its guard and exporter.
    Then activate R640 with the reviewed release procedure. Preserve the Grafana
    database in `/var/lib/grafana` and its encryption key. The admin password
    file initializes a fresh database. Rotate an existing administrator's
    password through Grafana. Keep the runtime password file provisioned for
    service restarts and database recovery.
 
-### Recover a first start that failed with 243/CREDENTIALS
+### Grafana credentials on R640
 
-On R640, check `journalctl -u grafana -b` for a missing credential file.
-If this is a **fresh installation** with no prior Grafana database or keys
-to restore, the following command initializes the default credential directory
-and starts only Grafana. It requires the Grafana unit to be installed.
+The first switch or boot starts `arbor-grafana-credentials.service` before
+systemd loads Grafana's credentials. It creates two independent random
+values from 32 bytes each under `/var/lib/arbor-observability` (root only,
+mode `0700`). The files are owned by root with mode `0600`.
 
-```sh
-sudo ./tools/r640/setup-grafana
-```
+- `grafana-admin-password` initializes the `admin` login for a new database.
+- `grafana-secret-key` encrypts Grafana data and must stay with the database.
 
-The helper generates two independent 32-byte random values on R640, installs
-them together without printing them, clears the service failure, starts
-Grafana and checks its local database health. Back up both files with the
-approved secret manager. Use the password file for the initial `admin` login.
-
-If the directory already exists, the database exists, or this is a restore,
-preserve the existing files and recover missing values from the secret manager.
-Never generate a replacement key for an existing database. If startup fails
-after provisioning, the files remain in place. Use the restart commands in
-step 2 and check the journal. A successful Grafana start does not rerun the
-remaining checks from a failed system switch.
+Back up both files with the approved secret manager after the first switch.
+The service leaves an existing pair unchanged. For a restore, put the
+original files in place before switching. If a file is missing from a pair,
+permissions are unsafe, or an existing database lacks its credentials, setup
+stops. Inspect `journalctl -u arbor-grafana-credentials -u grafana -b`,
+restore the original files and retry the switch. The Homepage Viewer token
+is provisioned separately.
 
 ### Homepage Grafana widget
 

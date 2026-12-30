@@ -80,6 +80,7 @@ in
       }
       // lib.optionalAttrs (system == "x86_64-linux") {
         arbor-observability-vm = inputs.arbor-observability.checks.${system}.vm;
+        grafana-credentials-vm = import ../tests/observability/grafana-credentials.nix { inherit pkgs; };
         security-audits-vm = import ../tests/observability/security-audits.nix { inherit pkgs; };
       };
     };
