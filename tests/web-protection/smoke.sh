@@ -38,7 +38,7 @@ check_open() {
 closed
 toggle on
 check_open
-for service in depot-lan depot-protection; do
+for service in depot-lan depot-protection crash; do
   if [[ "$service" == depot-protection ]]; then
     compose stop -t 2 depot-protection
     # A missing inspector must never fall back to the original HTTP upstream.
@@ -46,6 +46,9 @@ for service in depot-lan depot-protection; do
       fetch("http://depot-lan:19096/smoke", {signal:AbortSignal.timeout(3000)})
         .then(() => process.exit(1), () => process.exit(0))
     '
+    compose start depot-protection
+  elif [[ "$service" == crash ]]; then
+    compose kill -s SIGKILL depot-protection
     compose start depot-protection
   else
     compose restart -t 2 "$service"

@@ -37,11 +37,15 @@ let
     config = {
       User = "65534:65534";
       Entrypoint = [
-        "${nginx}/bin/nginx"
-        "-e"
-        "stderr"
-        "-c"
-        conf
+        (pkgs.writeShellScript "start-depot-protection" ''
+          set -eu
+          # The relay keeps this volume mounted even if nginx is killed.
+          socket=/run/depot-protection/nginx.sock
+          if [ -S "$socket" ]; then
+            ${pkgs.coreutils}/bin/unlink "$socket"
+          fi
+          exec ${nginx}/bin/nginx -e stderr -c ${conf}
+        '')
       ];
     };
   };
