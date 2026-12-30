@@ -41,6 +41,12 @@ pkgs.runCommand "arbor-observability-eval" { } ''
     export TIMER_STATUS=0 SCAN_STATE=inactive SCAN_RESULT=success
     expected_exit 0 "$check"
     EXIT_TIMESTAMP="" expected_exit 3 "$check"
+    case "$check" in
+      *-clamav-update) elapsed='70 minutes ago' ;;
+      *-clamav-staging-scan) elapsed='25 hours ago' ;;
+    esac
+    enabled="$(LC_ALL=C TZ=UTC date --date="$elapsed" '+%a %Y-%m-%d %H:%M:%S %Z')"
+    EXIT_TIMESTAMP="" TIMER_ENABLED="$enabled" expected_exit 3 "$check"
     EXIT_TIMESTAMP="" TIMER_ENABLED='2000-01-01 00:00:00 UTC' expected_exit 2 "$check"
     EXIT_TIMESTAMP='2099-01-01 00:00:00 UTC' expected_exit 2 "$check"
     EXIT_TIMESTAMP='2000-01-01 00:00:00 UTC' expected_exit 1 "$check"

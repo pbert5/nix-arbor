@@ -95,11 +95,12 @@ unavailable or more than three minutes old. `SecurityControlFailed` and
 | `clamav-staging-scan` | The daily scan timer is active and its latest completed invocation succeeded within 36 hours. Inspect `clamav-staging-scan.timer` and `clamav-staging-scan.service`. A failed use of `clamscan` requires local triage for detection or error. |
 | `node-exporter-ingress-guard` | T320's exporter guard unit is active and its chain contains a drop rule. Investigate `arbor-node-exporter-firewall.service` and repeat the allowed and denied client checks. |
 
-The ClamAV checks show **Awaiting result** while a job is in progress or while
-the newly active timer can still reach its first scheduled run in one hour for
-FreshClam or 24 hours for the staging scan. A job still running after that
-window is failing. A timer with no observed completion after the first window
-reports Unknown. To diagnose missing results,
+The ClamAV checks show **Awaiting result** while a newly active timer has no
+observed completion within four hours for FreshClam or 36 hours for the staging
+scan. These windows cover normal scheduling delays. After those windows, a
+missing completion reports Unknown. An active job shows Awaiting result for up
+to one hour for FreshClam or 24 hours for the staging scan. An active job that
+exceeds its window reports Failing. To diagnose missing results,
 check the node scrape target and `arbor-security-observability.timer` on that
 host. Ban effectiveness, full firewall policy, SSH `Match` overrides, Tailscale
 grants, malware detection coverage, and signature age require separate checks.

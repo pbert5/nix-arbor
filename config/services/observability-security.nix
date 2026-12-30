@@ -53,7 +53,7 @@ let
       if [[ -z "$finished" ]]; then
         enabled="$(${systemctl pkgs} show ${unit}.timer -p ActiveEnterTimestamp --value)" || exit 2
         age_at "$enabled" || exit 2
-        (( age <= ${toString (intervalHours * 3600)} )) && exit 3
+        (( age <= ${toString (freshnessHours * 3600)} )) && exit 3
         exit 2
       fi
       age_at "$finished" || exit 2
