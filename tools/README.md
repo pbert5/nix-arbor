@@ -39,6 +39,28 @@ covers service checks, self-initialization, summaries and restart verification.
 
 Run per-repository actions from `tools/github/runners/`. See the [runner guide](../docs/github-runners.md) for enrollment and operations.
 
+## Deploy several machines
+
+From the checkout, give one or more names separated by spaces.
+
+```sh
+tools/machines/deploy --check evolver t320-0
+tools/machines/deploy evolver t320-0
+```
+
+`--check` evaluates the selected activation derivations without contacting
+the machines. The live command verifies hostnames over SSH, then runs the
+pinned deploy-rs with confirmation. It builds on the selected machines in
+parallel and activates in order with deploy-rs rollback enabled. The hosts
+need working SSH aliases and remote Nix builds. eVolver uses `root-evolver`.
+`t320-0` and `r640-0` use Ash's SSH login and prompt for sudo.
+
+Including `r640-0` requires clean tracked files and the same commit on the
+remote primary checkout. Its existing remote storage check runs first and
+the whole batch uses that commit. Use the single-host switch below for the
+legacy R640 rollback record. Desktop recovery and canary configurations
+are excluded from batch deployment.
+
 ## Machine rebuilds
 
 Run `check` on the target host or `remote-check` over SSH. For a build

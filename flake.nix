@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    deploy-rs.url = "github:serokell/deploy-rs";
+    deploy-rs.inputs.nixpkgs.follows = "nixpkgs";
     # Keep the Codex CLI refresh independent from unrelated host packages.
     # Update this exact pin deliberately when selecting a newer Codex release.
     codex-nixpkgs.url = "github:NixOS/nixpkgs/dd3cd6960121dd073265cbac0d10e1c5d84aa6d4";
@@ -47,6 +49,7 @@
         ./modules/devshell.nix
         ./modules/checks.nix
         ./modules/apps.nix
+        ./modules/deploy.nix
         ./modules/components.nix
         ./config
       ];
