@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: tools/arbor/services {list|ports|check|resolve NAME|status|dns-test}"
+}
+case ${1-} in
+  -h|--help) usage; exit 0 ;;
+  resolve) [[ $# == 2 ]] || { usage >&2; exit 2; } ;;
+  list|ports|check|status|dns-test) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+  *) usage >&2; exit 2 ;;
+esac
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+inventory=$(nix eval --json "$root#lib.serviceInventory")
+query() { jq -r "$@" <<<"$inventory"; }
+result=0
+case $1 in
+  list) query '.services[] | [.name,.host,.url,(.directUrl // "-")] | @tsv' ;;
+  ports) query '.ports | to_entries | sort_by(.value)[] | [.value,.key] | @tsv' ;;
+  resolve) query -e --arg name "$2" '.services[$name] // error("unknown or disabled service") | {host,fqdn,url,directUrl,healthUrl}' ;;
+  check) query -e '"Valid \(.zone) inventory with \(.services | length) active services"' ;;
+  status)
+    while read -r name url; do
+      if curl --noproxy '*' -fsS --max-time 5 --output /dev/null "$url"; then
+        echo "$name up $url"
+      else
+        echo "$name unavailable $url"
+        result=1
+      fi
+    done < <(query '.services[] | [.name,.healthUrl] | @tsv')
+    ;;
+  dns-test)
+    if ! command -v dig >/dev/null; then
+      dnsutils=$(nix build --no-link --print-out-paths "$root#nixosConfigurations.r640-0.pkgs.bind.dnsutils")
+      export PATH="$dnsutils/bin:$PATH"
+    fi
+    for server in $(query '.hosts[]'); do
+      while read -r name expected; do
+        for transport in +tcp +notcp; do
+          if answer=$(dig "$transport" +short +time=2 +tries=1 "@$server" "$name." A | sort | paste -sd, -) &&
+             [[ $answer == "$expected" ]]; then
+            echo "$server $transport $name OK"
+          else
+            echo "$server $transport $name expected $expected, got $answer" >&2
+            result=1
+          fi
+        done
+      done < <(query '.records | to_entries[] | [.key,(.value | sort | join(","))] | @tsv')
+    done
+    ;;
+esac
+exit "$result"

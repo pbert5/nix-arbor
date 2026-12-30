@@ -116,3 +116,10 @@ tools/arbor/registry/restart-check eVolver
 For checkout setup and machine switch commands, see the
 [checkout tools guide](../README.md). The [synthetic acceptance harness](../../tests/arbor-registry/README.md)
 runs separately from either host.
+
+## Services
+
+Use `tools/arbor/services list`, `ports`, `check`, `resolve romm`, `status`
+or `dns-test` for the static service inventory and read-only probes.
+See [service discovery and rollout](../../docs/service-discovery.md) for
+onboarding, network policy, Tailscale configuration and rollback.

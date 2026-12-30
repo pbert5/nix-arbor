@@ -116,7 +116,7 @@ in
       span = "inter-lan";
       priority = 30;
       bootstrap = true;
-      serviceExposure = "ssh-only";
+      serviceExposure = lib.mkDefault "ssh-only";
       transit.ssh = true;
       settings.acceptDns = "false";
     };

@@ -1,0 +1,133 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.arbor.services;
+  snapshot = import ./snapshot.nix {
+    inherit lib;
+    inventory = import ./inventory.nix;
+  };
+  inherit (snapshot)
+    services
+    hosts
+    infrastructure
+    zone
+    ;
+  host = config.networking.hostName;
+  dashboardHosts = [
+    zone
+    "home.${zone}"
+    "${host}.${zone}"
+    hosts.${host}
+  ];
+  ingress = cfg.proxy.enable || cfg.homepage.enable;
+  direct = lib.filterAttrs (_: s: s.host == host && s.direct) services;
+  tcp =
+    lib.optional cfg.dns.enable infrastructure.dns
+    ++ lib.optional ingress infrastructure.http
+    ++ lib.mapAttrsToList (_: s: s.port) direct;
+  udp = lib.optional cfg.dns.enable infrastructure.dns;
+  guard = pkgs.writeText "arbor-services.nft" (import ./guard.nix { inherit lib tcp udp; });
+  # A fixed-IP socket survives interface recreation. Retry late address assignment
+  # indefinitely without holding the host's boot transaction open.
+  listener = {
+    after = [ "tailscaled.service" ];
+    startLimitIntervalSec = lib.mkForce 0;
+    serviceConfig = {
+      RestartSec = "10s";
+    };
+  };
+in
+{
+  options.arbor.services = {
+    snapshot = lib.mkOption {
+      type = lib.types.attrs;
+      readOnly = true;
+      default = snapshot;
+      description = "Immutable service endpoints for optional local integrations.";
+    };
+    dns.enable = lib.mkEnableOption "authoritative Arbor DNS";
+    proxy.enable = lib.mkEnableOption "local Arbor application ingress";
+    homepage.enable = lib.mkEnableOption "Arbor Homepage and its HTTP ingress";
+    firewall.enable = lib.mkEnableOption "Arbor Tailscale firewall allowances";
+  };
+  config = {
+    assertions = [
+      {
+        assertion =
+          config.services.tailscale.enable
+          && config.networking.firewall.enable
+          && config.cluster.networking.networks.tailscale.enabled
+          && config.cluster.networking.networks.tailscale.serviceExposure == "explicit-allowlist";
+        message = "Arbor services require Tailscale, an explicit service allowlist and a firewall.";
+      }
+    ];
+    cluster.networking.networks.tailscale.serviceExposure = "explicit-allowlist";
+    environment.etc = {
+      "arbor/services/inventory.json".text = builtins.toJSON snapshot;
+      "arbor/services/ingress.nft".source = guard;
+    }
+    // lib.mapAttrs' (
+      name: s:
+      lib.nameValuePair "arbor/services/${name}.env" {
+        text = ''
+          ARBOR_SERVICE_NAME=${name}
+          ARBOR_SERVICE_PORT=${toString s.port}
+          ARBOR_SERVICE_HOST=${s.host}
+          ARBOR_SERVICE_FQDN=${lib.optionalString s.dns.enable s.fqdn}
+        '';
+      }
+    ) services;
+    networking.firewall = lib.mkIf cfg.firewall.enable {
+      interfaces.tailscale0 = {
+        allowedTCPPorts = tcp;
+        allowedUDPPorts = udp;
+      };
+      # One atomic transaction on firewall start/reload. Remove only our
+      # table on stop, never flush a container runtime's rules.
+      extraCommands = "${pkgs.nftables}/bin/nft -f ${guard}";
+    };
+    systemd.services.firewall.postStop = lib.mkIf cfg.firewall.enable ''
+      ${pkgs.nftables}/bin/nft destroy table inet arbor_services
+    '';
+    services.coredns = lib.mkIf cfg.dns.enable {
+      enable = true;
+      config = import ./dns.nix {
+        inherit
+          lib
+          pkgs
+          snapshot
+          host
+          ;
+      };
+    };
+    services.nginx = lib.mkIf ingress (
+      import ./proxy.nix {
+        inherit
+          lib
+          snapshot
+          host
+          dashboardHosts
+          ;
+        proxy = cfg.proxy.enable;
+        homepage = cfg.homepage.enable;
+      }
+    );
+    services.homepage-dashboard = lib.mkIf cfg.homepage.enable (
+      import ./homepage.nix {
+        inherit lib snapshot dashboardHosts;
+      }
+    );
+    systemd.services = {
+      coredns = lib.mkIf cfg.dns.enable listener;
+      nginx = lib.mkIf ingress listener;
+      homepage-dashboard = lib.mkIf cfg.homepage.enable {
+        environment.HOSTNAME = "127.0.0.1";
+        restartTriggers = [ config.environment.etc."homepage-dashboard/services.yaml".source ];
+      };
+    };
+  };
+}
