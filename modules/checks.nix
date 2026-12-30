@@ -31,6 +31,7 @@ in
       checks = {
         arbor-services = import ../tests/services { inherit config lib pkgs; };
         web-protection = import ../tests/web-protection { inherit pkgs; };
+        arbor-observability = import ../tests/observability { inherit config lib pkgs; };
         fastfetch-status =
           pkgs.runCommand "nix-arbor-fastfetch-status"
             {
@@ -62,7 +63,7 @@ in
           '';
 
         nixfmt = pkgs.runCommand "nix-arbor-nixfmt" { } ''
-          { find ${src}/config ${src}/modules -type f -name '*.nix' -print0; printf '%s\\0' ${src}/flake.nix; } \
+          { find ${src}/config ${src}/modules ${src}/components ${src}/tests/observability -type f -name '*.nix' -print0; printf '%s\\0' ${src}/flake.nix; } \
             | xargs -0 ${pkgs.nixfmt}/bin/nixfmt --check
           touch $out
         '';
@@ -76,6 +77,9 @@ in
           ${pkgs.deadnix}/bin/deadnix --fail ${../flake.nix} ${../modules}
           touch $out
         '';
+      }
+      // lib.optionalAttrs (system == "x86_64-linux") {
+        arbor-observability-vm = inputs.arbor-observability.checks.${system}.vm;
       };
     };
 }

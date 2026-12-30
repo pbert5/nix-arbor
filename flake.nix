@@ -32,6 +32,8 @@
       inputs.home-manager.follows = "home-manager";
     };
     arbor-manager.url = "github:pbert5/arbor-manager";
+    arbor-observability.url = "path:./components/arbor-observability";
+    arbor-observability.inputs.nixpkgs.follows = "nixpkgs";
     arbor-registry.url = "github:pbert5/arbor-registry/816befee87ac8abde6746491579c121b5690c400";
     arbor-network-manager.url = "github:pbert5/arbor-network-manager";
     yggdrasil-private.url = "git+https://github.com/pbert5/yggdrasil-private.git?ref=main";

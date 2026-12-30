@@ -1,0 +1,134 @@
+# Arbor observability rollout
+
+The `observabilityCentral` profile runs on R640 and provides Prometheus,
+Blackbox Exporter, Alertmanager, Grafana and a local Node Exporter. The
+`observabilityNode` profile runs on T320 and provides Node Exporter on
+`100.97.17.20:9100`. T320 accepts that connection through `tailscale0` from
+R640's `100.110.27.100` address. The nftables guard checks the interface and
+source before the normal Tailscale and container firewall rules, and the
+exporter depends on the guard starting successfully.
+
+The [Arbor service inventory](service-discovery.md) publishes
+[Grafana](http://grafana.arbor.home.arpa) through the existing private DNS,
+Nginx and Homepage. Grafana requires login. Its backend on port 3200,
+Prometheus on 9090, Blackbox Exporter on 9115, Alertmanager on 9093 and R640's
+Node Exporter on 9100 listen on loopback. The monitoring modules live in the
+[standalone Arbor Observability flake](../components/arbor-observability/README.md)
+inside this checkout pending publication.
+
+## Preflight and activation
+
+Build from the same reviewed revision for both hosts and preserve their current
+system generations. Follow the service discovery rollout and T320 migration
+preflight for the underlying services. Activation and tailnet policy changes
+require separate approval.
+
+1. Verify the expected Tailscale addresses with `tailscale ip -4` on each host.
+   Check that the new ports are available with `ss -lntup`. The tailnet policy
+   must allow R640 to reach T320 on TCP 9100, the existing DNS and ingress ports,
+   and the configured direct application ports. Restrict Grafana ingress to the
+   intended audience using the existing shared ingress policy and application
+   authentication. On this revision the browser uses HTTP inside Tailscale.
+2. Provision two independent random values on R640 using the approved secret
+   manager. Use a strong password and an encryption key generated from at
+   least 32 random bytes. Store both as printable ASCII, such as hex. Place each
+   value in its own file with mode `0600` and owner `root:root`. Store the files
+   under the root-only `/var/lib/arbor-observability` directory with mode `0700`. The default names
+   are `grafana-admin-password` and `grafana-secret-key`. Keep values out of
+   Nix, shell arguments and Git. systemd delivers them to Grafana at startup.
+   Missing credentials or an empty or default admin password prevent Grafana
+   from starting. After correcting credentials, run
+   `sudo systemctl reset-failed grafana` and `sudo systemctl start grafana`.
+3. Activate the approved T320 generation and verify its guard and exporter.
+   Then activate R640 with the reviewed release procedure. Preserve the Grafana
+   database in `/var/lib/grafana` and its encryption key. The admin password
+   file initializes a fresh database. Rotate an existing administrator's
+   password through Grafana. Keep the runtime password file provisioned for
+   service restarts and database recovery.
+
+## Verification
+
+From the checkout, evaluate both hosts and run the integration checks.
+
+```sh
+nix build --no-link .#checks.x86_64-linux.arbor-observability .#checks.x86_64-linux.arbor-observability-vm .#checks.x86_64-linux.arbor-services
+nix build --no-link .#nixosConfigurations.r640-0.config.system.build.toplevel .#nixosConfigurations.t320-0.config.system.build.toplevel
+nix flake check
+```
+
+After activation, on T320 use `systemctl status arbor-node-exporter-firewall
+prometheus-node-exporter` and `sudo nft list table inet arbor_node_exporter`.
+On R640 check the targets and alerts.
+
+```sh
+curl -fsS http://100.97.17.20:9100/metrics >/dev/null
+curl -fsS 'http://127.0.0.1:9090/api/v1/targets' |
+  jq '.data.activeTargets[] | {job: .labels.job, instance: .labels.instance, health, lastError}'
+curl -fsS http://127.0.0.1:9093/api/v2/alerts
+```
+
+Verify from another allowed tailnet client that the Grafana hostname resolves,
+`/api/health` succeeds, and the **Host metrics**, **Service health**, and
+**Security controls** dashboards populate after login. From a tailnet client
+other than R640, confirm that `100.97.17.20:9100` refuses or drops connections.
+Confirm that both hosts' LAN and Tailscale addresses reject direct connections
+to the loopback backend ports.
+
+## Security coverage
+
+The **Security controls** dashboard lists each expected check per host. The
+sampler publishes only result codes and timestamps with fixed check labels.
+It keeps credentials, security logs, paths from scan output, banned addresses,
+and raw CrowdSec metrics local. A check is **Unknown** when a result is
+unavailable or more than three minutes old. `SecurityControlFailed` and
+`SecurityTelemetryMissing` alert after five minutes in their respective states.
+
+| Check | Signal and where to look |
+| --- | --- |
+| `host-firewall` | The firewall service and INPUT jumps are active. Inspect `firewall.service` and the `nixos-fw` chains. |
+| `arbor-ingress-guard` | The Arbor prerouting chain contains a drop rule. Inspect `nft list table inet arbor_services`. |
+| `tailscale` | The service is active and `tailscale0` has the inventory address. Check the daemon and tailnet connectivity. |
+| `ssh-key-only` | `sshd` runs and its effective default settings enable public keys, disable password and keyboard-interactive authentication, and prohibit root passwords. Inspect `sshd.service` and `sshd -T`. |
+| `fail2ban-sshd` | Fail2ban can report the SSH jail. Inspect `fail2ban.service` and run `fail2ban-client status sshd` locally. |
+| `crowdsec` | CrowdSec runs and serves its local metrics endpoint. See `crowdsec.service` and use `cscli` locally to inspect SSH and Nginx acquisition. |
+| `clamav-update` | The hourly FreshClam timer is active and its latest completed invocation succeeded within four hours. Inspect `clamav-freshclam.timer` and `clamav-freshclam.service`. |
+| `clamav-staging-scan` | The daily scan timer is active and its latest completed invocation succeeded within 36 hours. Inspect `clamav-staging-scan.timer` and `clamav-staging-scan.service`. A failed use of `clamscan` requires local triage for detection or error. |
+| `node-exporter-ingress-guard` | T320's exporter guard unit is active and its chain contains a drop rule. Investigate `arbor-node-exporter-firewall.service` and repeat the allowed and denied client checks. |
+
+The ClamAV checks show **Awaiting result** while a newly active timer has no
+observed completion within four hours for FreshClam or 36 hours for the staging
+scan. These windows cover normal scheduling delays. After those windows, a
+missing completion reports Unknown. An active job shows Awaiting result for up
+to one hour for FreshClam or 24 hours for the staging scan. An active job that
+exceeds its window reports Failing. To diagnose missing results,
+check the node scrape target and `arbor-security-observability.timer` on that
+host. Ban effectiveness, full firewall policy, SSH `Match` overrides, Tailscale
+grants, malware detection coverage, and signature age require separate checks.
+The `host-security` build check covers the configured Nix dependency and CA
+mitigations and evaluates deployment settings for these controls.
+
+## Interpreting results and rolling back
+
+Prometheus scrapes every 30 seconds and retains metrics for up to 15 days or a
+10 GB retention target, whichever prunes old blocks first. The size setting
+governs block retention. Allow extra space for the write-ahead log and
+compaction. Prometheus state is stored under `/var/lib/prometheus2`.
+
+Blackbox probes come from the service snapshot. A direct check exercises the
+published IP and port. A proxy check uses its canonical DNS name and health
+path. Blackbox uses Arbor's DNS servers locally without changing the host
+resolver. Checks on explicit health paths require a 2xx response. A service
+using `/` as its health path may return a redirect to indicate it is reachable.
+The probe records that status without following it. Probe status reflects
+R640's view of the service. User login, access from other clients, and
+application operations require separate checks.
+
+The initial alerts cover missing exporter data, failed HTTP checks, missing
+monitoring component metrics and low space on writable filesystems. Alertmanager
+displays received alerts locally. External notifications require a receiver.
+The stack has one collector. An R640 outage stops monitoring and alert delivery.
+
+For a rollback, restore the recorded NixOS generation on each affected host
+using the same release procedure. Keep the monitoring state and secrets in
+place for recovery. Confirm each host's active generation, SSH, DNS, existing
+service endpoints and TCP 9100 state after the rollback.

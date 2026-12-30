@@ -1,0 +1,101 @@
+{
+  lib,
+  machines,
+  snapshot,
+  component,
+}:
+let
+  inherit (snapshot) infrastructure hosts services;
+  grafana = services.grafana;
+  collector = hosts.${grafana.host};
+  endpoint = address: "${address}:${toString infrastructure.nodeExporter}";
+  securityChecks =
+    host:
+    import ./observability-security.nix {
+      inherit lib;
+      address = hosts.${host};
+      remote = host != grafana.host;
+    };
+  localNode = { config, pkgs, ... }: {
+    arbor.observability.node = {
+      enable = true;
+      port = infrastructure.nodeExporter;
+      securityChecks = lib.mapAttrs (
+        name: script:
+        pkgs.writeShellScript "arbor-check-${name}" (script {
+          inherit config pkgs;
+        })
+      ) (securityChecks config.networking.hostName);
+    };
+  };
+  remotes = lib.filterAttrs (
+    _: machine: builtins.elem "observabilityNode" machine.machine.profiles
+  ) machines;
+  nodeTargets = lib.mapAttrs (name: _: endpoint hosts.${name}) remotes // {
+    ${grafana.host} = endpoint "127.0.0.1";
+  };
+  probes = lib.concatMap (
+    service:
+    let
+      target = route: url: {
+        inherit route;
+        inherit (service) host;
+        service = service.name;
+        url = url + service.healthPath;
+        allowRedirect = service.healthPath == "/";
+      };
+    in
+    lib.optional service.direct (target "direct" service.directUrl)
+    ++ lib.optional (service.dns.enable && service.proxy.enable) (target "proxy" service.url)
+  ) (builtins.attrValues services);
+in
+{
+  observabilityCentral = [
+    component.nixosModules.default
+    localNode
+    ({ config, ... }: {
+      assertions = [
+        {
+          assertion =
+            config.networking.hostName == grafana.host
+            && config.arbor.services.dns.enable
+            && config.arbor.services.proxy.enable;
+          message = "The central observability profile belongs on the Grafana inventory host with Arbor DNS and ingress enabled.";
+        }
+      ];
+      services.prometheus = {
+        port = infrastructure.prometheus;
+        alertmanager.port = infrastructure.alertmanager;
+        exporters.blackbox.port = infrastructure.blackbox;
+      };
+      arbor.observability.central = {
+        enable = true;
+        inherit nodeTargets probes;
+        expectedSecurityChecks = lib.mapAttrs (
+          host: _: builtins.attrNames (securityChecks host)
+        ) nodeTargets;
+        probeNameservers = lib.unique ([ collector ] ++ builtins.attrValues hosts);
+        grafana = {
+          inherit (grafana) port;
+          rootUrl = grafana.url;
+        };
+      };
+    })
+  ];
+  observabilityNode = [
+    component.nixosModules.node
+    localNode
+    ({ config, ... }: {
+      assertions = [
+        {
+          assertion = config.services.tailscale.enable;
+          message = "The monitored Arbor profile requires Tailscale.";
+        }
+      ];
+      arbor.observability.node.remote = {
+        address = hosts.${config.networking.hostName};
+        collectorAddress = collector;
+      };
+    })
+  ];
+}
