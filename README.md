@@ -241,6 +241,20 @@ server profile. Legacy cluster state, dynamic enrollment, large media/storage
 services, NVIDIA tuning, and user-specific application lists are intentionally
 omitted.
 
+## Local CrowdSec detection
+
+CrowdSec reads the SSH journal on OpenSSH hosts and the nginx access log on
+proxy hosts (currently r640-0 and t320-0). Fail2ban still enforces SSH bans.
+CrowdSec records alerts and decisions locally. No firewall bouncer, Central API
+registration or Console enrollment is configured. The local API and metrics
+listen on loopback ports 8080 and 6060 respectively.
+
+The NixOS setup unit needs outbound access to update the CrowdSec Hub index
+and download collections. After activation, check setup and ingestion with
+`systemctl status crowdsec-setup crowdsec`, `sudo cscli metrics` and
+`sudo cscli alerts list`. Check metrics after normal SSH and proxy traffic.
+A CrowdSec decision alone does not block a client.
+
 ## Arbor Registry boundary
 
 For the running r640-0 and eVolver services, see the [local Registry operator commands](tools/arbor/README.md#local-registry).

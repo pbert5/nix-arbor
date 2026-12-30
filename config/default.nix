@@ -210,6 +210,7 @@ let
     machinesPath = ./machines;
     extraModules = [
       ./modules/shell-tools.nix
+      ./modules/crowdsec.nix
       { time.timeZone = "America/Chicago"; }
       ({ config, pkgs, ... }: {
         environment.systemPackages = [ pkgs.git-annex ];
