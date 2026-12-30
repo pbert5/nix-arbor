@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Machine selection must suffice without confirmation input.
+exec </dev/null
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -38,17 +40,16 @@ reject evolver eVolver
 reject evolver unknown
 reject --targets
 reject desktoptoodle
-reject evolver t320-0 <<<no
 "$deploy" --check evolver t320-0
 [[ $(cat "$calls") == 'path-info --derivation .#deploy.nodes.eVolver.profiles.system.path .#deploy.nodes.t320-0.profiles.system.path' ]]
 : > "$calls"
-if HOST_RESULT=wrong "$deploy" t320-0 evolver <<<t320-0; then exit 1; fi
+if HOST_RESULT=wrong "$deploy" t320-0 evolver; then exit 1; fi
 ! grep -q '^run ' "$calls" || exit 1
 : > "$calls"
 result=0
-NIX_RESULT=17 "$deploy" evolver t320-0 <<<t320-0 || result=$?
+NIX_RESULT=17 "$deploy" evolver t320-0 || result=$?
 [[ $result == 17 && $(wc -l < "$calls") == 3 ]]
-grep -Fx 'run .#deploy-rs -- --interactive --targets .#eVolver .#t320-0' "$calls"
+grep -Fx 'run .#deploy-rs -- --targets .#eVolver .#t320-0' "$calls"
 
 git init -q
 mkdir -p tools
@@ -63,31 +64,28 @@ git -c user.name=Test -c user.email=test@example.org commit -qm fixture
 ref="git+file://$PWD?rev=$(git rev-parse HEAD)"
 : > "$calls"
 tools/machines/deploy r640-0 evolver
-grep -Fx "run .#deploy-rs -- --interactive --targets $ref#r640-0 $ref#eVolver" "$calls"
+grep -Fx "run .#deploy-rs -- --targets $ref#r640-0 $ref#eVolver" "$calls"
 export ORIGIN=r640-0
 revision=$(git rev-parse HEAD)
 : > "$calls"
-tools/machines/deploy r640-0 t320-0 <<<'t320-0
-yes'
+tools/machines/deploy r640-0 t320-0
 grep -Fx "local --expected-head $revision --check" "$calls"
 grep -Fx 'ash@t320-0 hostname -s' "$calls"
-grep -Fx "run .#deploy-rs -- --interactive --targets $ref#t320-0" "$calls"
+grep -Fx "run .#deploy-rs -- --targets $ref#t320-0" "$calls"
 grep -Fx "build --no-link $ref#nixosConfigurations.r640-0.config.system.build.toplevel" "$calls"
 [[ $(wc -l < "$calls") == 5 && $(tail -1 "$calls") == "local --expected-head $revision" ]]
 : > "$calls"
-tools/machines/deploy r640-0 <<<y
+tools/machines/deploy r640-0
 [[ $(wc -l < "$calls") == 2 && $(tail -1 "$calls") == "local --expected-head $revision" ]]
 for failure in CHECK_RESULT BUILD_RESULT NIX_RESULT; do
   : > "$calls"
   result=0
-  env "$failure=23" tools/machines/deploy r640-0 evolver <<<yes || result=$?
+  env "$failure=23" tools/machines/deploy r640-0 evolver || result=$?
   [[ $result == 23 ]]
   if [[ $failure != NIX_RESULT ]] && grep -q "^run " "$calls"; then exit 1; fi
   if grep -Fxq "local --expected-head $revision" "$calls"; then exit 1; fi
 done
 : > "$calls"
-if tools/machines/deploy r640-0 <<<no; then exit 1; fi
-[[ $(cat "$calls") == "local --expected-head $revision --check" ]]
 echo '# dirty' >> tools/machines/deploy
 deploy=tools/machines/deploy
 reject r640-0

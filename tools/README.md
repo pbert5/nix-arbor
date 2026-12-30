@@ -49,16 +49,15 @@ tools/machines/deploy evolver r640-0
 ```
 
 `--check` evaluates the selected activation derivations without contacting
-the machines. The live command verifies hostnames over SSH, then runs the
-pinned deploy-rs with confirmation. It builds on the selected machines in
-parallel and activates in order with deploy-rs rollback enabled. The hosts
+the machines. The live command verifies hosts and deploys the named machines
+without asking for confirmation. The pinned deploy-rs builds remote targets
+in parallel and activates them in order with rollback enabled. The hosts
 need working SSH aliases and remote Nix builds. eVolver uses `root-evolver`.
 `t320-0` and `r640-0` use Ash's SSH login and prompt for sudo.
 The T320 route assumes the R640 SSH configuration. Desktop uses a separate
 `t320-0-desktop` alias that this command does not select. Before including
 T320, complete the [T320 operator checks](../config/machines/t320-0/README.md#operator-action-after-review-and-integration).
-The script asks you to confirm that the legacy NFS export and annex listener
-are no longer needed.
+Deploy T320 only once the legacy NFS export and annex listener are no longer needed.
 
 Including `r640-0` requires clean tracked files. The whole batch uses the
 current commit. From another machine, R640’s primary checkout must match

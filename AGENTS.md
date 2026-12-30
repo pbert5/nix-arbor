@@ -121,6 +121,11 @@ human review is not itself a failure.
 
 ## Change and handoff expectations
 
+- When the operator explicitly names an action and its targets, avoid
+  asking “are you sure?” or making them retype a target. Prefer automatic
+  preflight checks and clear errors. Keep required authorization and
+  authentication steps, including SSH and sudo.
+
 - Prefer native Nix and Git commands. Run the narrowest useful checks, then
   `nix flake check` when the flake or shared tooling changes.
 - Format changed Nix files with `nix fmt` and make coherent local commits.

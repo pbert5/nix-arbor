@@ -6,7 +6,7 @@ usage() {
 Usage: tools/machines/deploy [--check] MACHINE [MACHINE ...]
 Machines: evolver, r640-0, t320-0 (space separated)
   --check   Evaluate the selected deployment profiles locally without SSH.
-  Default   Verify hosts, confirm and build remote targets in parallel.
+  Default   Verify and deploy the named machines without confirmation.
 
 Example: tools/machines/deploy evolver r640-0
 USAGE
@@ -44,13 +44,7 @@ if $check; then
 fi
 
 if [[ -v selected[t320-0] ]]; then
-  cat >&2 <<'NOTICE'
-Read config/machines/t320-0/README.md before activation.
-T320 must no longer need the legacy GameLibrary NFS export or annex listener.
-Confirm you verified this and completed the documented live checks.
-NOTICE
-  read -r -p 'Type t320-0 to confirm: ' answer
-  [[ $answer == t320-0 ]] || exit 1
+  printf "T320 requires the legacy NFS export and annex listener to be retired. See config/machines/t320-0/README.md.\n" >&2
 fi
 
 local_r640=false
@@ -87,17 +81,13 @@ for name in "${names[@]}"; do
 done
 
 if ! $local_r640; then
-  exec nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
+  exec nix run .#deploy-rs -- --targets "${targets[@]}"
 fi
 
 # deploy-rs uses SSH even for activation of locally built profiles.
 if (( ${#targets[@]} )); then
   printf 'Remote deployments can finish even if the separate local R640 switch fails.\n' >&2
-fi
-read -r -p 'Activate r640-0 locally after any remote deployments succeed? [y/N] ' answer
-[[ ${answer,,} == y || ${answer,,} == yes ]] || exit 1
-if (( ${#targets[@]} )); then
   nix build --no-link "$flake#nixosConfigurations.r640-0.config.system.build.toplevel"
-  nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
+  nix run .#deploy-rs -- --targets "${targets[@]}"
 fi
 exec tools/machines/r640-0/switch --expected-head "$revision"
