@@ -48,9 +48,16 @@ in
     "storage-opts" = [ "zfs.fsname=mypool/docker_data" ];
   };
   nix.settings = {
+    auto-optimise-store = true;
     build-dir = nixBuildDir;
     build-users-group = "nixbld";
   };
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+  };
+
+  services.journald.settings.Journal.SystemMaxUse = "1G";
 
   # Docker is socket-activated, so ordering alone is insufficient: require
   # the pool directory service and check the mount at every daemon start.
