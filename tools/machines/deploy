@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: tools/machines/deploy [--check] MACHINE [MACHINE ...]
+Machines: evolver, r640-0, t320-0 (space separated)
+  --check   Evaluate the selected deployment profiles locally without SSH.
+  Default   Verify hosts, ask for confirmation and build on hosts in parallel.
+
+Example: tools/machines/deploy evolver r640-0
+USAGE
+}
+
+check=false
+case ${1-} in
+  -h|--help) usage; exit 0 ;;
+  --check) check=true; shift ;;
+esac
+(( $# )) || { usage >&2; exit 2; }
+
+cd -- "$(dirname -- "$0")/../.."
+declare -A selected=()
+targets=()
+profiles=()
+for machine in "$@"; do
+  case ${machine,,} in
+    evolver) name=eVolver ;;
+    r640-0|t320-0) name=${machine,,} ;;
+    *) printf 'Unknown machine: %s\n' "$machine" >&2; usage >&2; exit 2 ;;
+  esac
+  if [[ -v selected[$name] ]]; then
+    printf 'Duplicate machine: %s\n' "$name" >&2
+    exit 2
+  fi
+  selected[$name]=1
+  targets+=(".#$name")
+  profiles+=(".#deploy.nodes.$name.profiles.system.path")
+done
+
+if $check; then
+  exec nix path-info --derivation "${profiles[@]}"
+fi
+if [[ -v selected[t320-0] ]]; then
+  cat >&2 <<'NOTICE'
+Read config/machines/t320-0/README.md before activation.
+T320 must no longer need the legacy GameLibrary NFS export or annex listener.
+Confirm you verified this and completed the documented live checks.
+NOTICE
+  read -r -p 'Type t320-0 to confirm: ' answer
+  [[ $answer == t320-0 ]] || exit 1
+fi
+
+
+# Match the committed revision checked by the R640 storage preflight.
+if [[ -v selected[r640-0] ]]; then
+  revision=$(git rev-parse --verify HEAD)
+  if ! git diff --quiet "$revision" --; then
+    printf 'Commit tracked changes before deploying to r640-0.\n' >&2
+    exit 1
+  fi
+  tools/machines/r640-0/remote-check
+  [[ $(git rev-parse --verify HEAD) == "$revision" ]] || exit 1
+  for i in "${!targets[@]}"; do
+    targets[i]="git+file://$PWD?rev=$revision${targets[i]#.}"
+  done
+fi
+for name in "${!selected[@]}"; do
+  case $name in
+    r640-0) continue ;;
+    eVolver) destination=root@root-evolver ;;
+    t320-0) destination=ash@t320-0 ;;
+  esac
+  host=$(ssh "$destination" hostname -s)
+  [[ $host == "$name" ]] || { printf 'Expected %s, found %s\n' "$name" "$host" >&2; exit 1; }
+done
+
+exec nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
