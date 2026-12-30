@@ -34,20 +34,29 @@ let
   nodeTargets = lib.mapAttrs (name: _: endpoint hosts.${name}) remotes // {
     ${grafana.host} = endpoint "127.0.0.1";
   };
-  probes = lib.concatMap (
-    service:
-    let
-      target = route: url: {
-        inherit route;
-        inherit (service) host;
-        service = service.name;
-        url = url + service.healthPath;
-        allowRedirect = service.healthPath == "/";
-      };
-    in
-    lib.optional service.direct (target "direct" service.directUrl)
-    ++ lib.optional (service.dns.enable && service.proxy.enable) (target "proxy" service.url)
-  ) (builtins.attrValues services);
+  homepageProbes = lib.mapAttrsToList (host: page: {
+    inherit host;
+    service = "homepage-${host}";
+    route = "proxy";
+    url = page.url + "/";
+    allowRedirect = false;
+  }) snapshot.homepages;
+  probes =
+    homepageProbes
+    ++ lib.concatMap (
+      service:
+      let
+        target = route: url: {
+          inherit route;
+          inherit (service) host;
+          service = service.name;
+          url = url + service.healthPath;
+          allowRedirect = service.healthPath == "/";
+        };
+      in
+      lib.optional service.direct (target "direct" service.directUrl)
+      ++ lib.optional (service.dns.enable && service.proxy.enable) (target "proxy" service.url)
+    ) (builtins.attrValues services);
 in
 {
   observabilityCentral = [
@@ -78,6 +87,21 @@ in
         grafana = {
           inherit (grafana) port;
           rootUrl = grafana.url;
+          dashboardLinks = lib.mapAttrsToList (host: page: {
+            title = "Arbor Homepage (${host})";
+            inherit (page) url;
+          }) snapshot.homepages;
+          serviceLinks =
+            map
+              (service: {
+                title = service.homepage.name;
+                inherit (service) url;
+              })
+              (
+                builtins.filter (service: service.name != grafana.name && service.homepage.enable) (
+                  builtins.attrValues services
+                )
+              );
         };
       };
     })

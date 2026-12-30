@@ -3,8 +3,24 @@
   pkgs,
   datasourceUid,
   securityEnabled,
+  grafana,
 }:
 let
+  catalog = import ./dashboard-catalog.nix;
+  available =
+    with catalog;
+    [
+      hosts
+      services
+    ]
+    ++ lib.optional securityEnabled security;
+  dashboardLink = keepTime: { title, url }: {
+    inherit title url keepTime;
+    type = "link";
+    icon = "external link";
+    includeVars = false;
+    targetBlank = false;
+  };
   datasource = {
     type = "prometheus";
     uid = datasourceUid;
@@ -21,10 +37,19 @@ let
     ];
   };
   dashboard =
-    uid: title: panels:
+    { uid, title, ... }:
+    panels:
     pkgs.writeText "${uid}.json" (
       builtins.toJSON {
         inherit uid title;
+        links =
+          map (dashboardLink true) (
+            map (entry: {
+              inherit (entry) title;
+              url = lib.removeSuffix "/" grafana.rootUrl + entry.path;
+            }) (builtins.filter (entry: entry.uid != uid) available)
+          )
+          ++ map (dashboardLink false) grafana.dashboardLinks;
         schemaVersion = 39;
         refresh = "1m";
         time = {
@@ -53,7 +78,7 @@ let
 in
 pkgs.linkFarm "arbor-observability-dashboards" (
   {
-    "hosts.json" = dashboard "arbor-hosts" "Host metrics" [
+    "hosts.json" = dashboard catalog.hosts [
       (panel "CPU utilization" "percent" ''
         100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])))
       '' "{{instance}}")
@@ -65,9 +90,14 @@ pkgs.linkFarm "arbor-observability-dashboards" (
         node_filesystem_avail_bytes{job="node",fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|autofs"}
       '' "{{instance}} {{mountpoint}}")
     ];
-    "services.json" = dashboard "arbor-http" "Service health" [
-      (panel "Probe success (1 = healthy)" "short" ''probe_success{job="http-probe"}''
-        "{{service}} ({{route}})"
+    "services.json" = dashboard catalog.services [
+      (
+        (panel "Probe success (1 = healthy)" "short" ''probe_success{job="http-probe"}''
+          "{{service}} ({{route}})"
+        )
+        // {
+          links = grafana.serviceLinks;
+        }
       )
       (panel "HTTP status" "short" ''probe_http_status_code{job="http-probe"}'' "{{service}} ({{route}})")
       (panel "HTTP probe duration" "s" ''probe_duration_seconds{job="http-probe"}''
@@ -77,7 +107,7 @@ pkgs.linkFarm "arbor-observability-dashboards" (
     ];
   }
   // lib.optionalAttrs securityEnabled {
-    "security.json" = dashboard "arbor-security" "Security controls" [
+    "security.json" = dashboard catalog.security [
       (
         securityStatus
         // {

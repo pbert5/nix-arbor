@@ -105,11 +105,15 @@ let
       upstreamUrl = endpoint s.upstream;
     }
   ) eligible;
+  homepages = mapAttrs (host: _: {
+    fqdn = "${host}.${zone}";
+    url = "http://${host}.${zone}";
+  }) hosts;
   records = {
     ${zone} = values hosts;
     "home.${zone}" = values hosts;
   }
-  // lib.mapAttrs' (host: ip: lib.nameValuePair "${host}.${zone}" [ ip ]) hosts
+  // lib.mapAttrs' (host: page: lib.nameValuePair page.fqdn [ hosts.${host} ]) homepages
   // lib.mapAttrs' (_: s: lib.nameValuePair s.fqdn [ hosts.${s.host} ]) (
     filterAttrs (_: s: s.dns.enable) published
   );
@@ -144,6 +148,7 @@ builtins.deepSeq cfg {
     ports
     infrastructure
     records
+    homepages
     ;
   services = published;
 }
