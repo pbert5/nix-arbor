@@ -19,6 +19,12 @@ let
     in
     lib.any (p: (p.pname or "") == "git-annex") c.environment.systemPackages
     && lib.any (p: (p.pname or "") == "vulnix") c.environment.systemPackages
+    && lib.any (p: (p.pname or "") == "lynis") c.environment.systemPackages
+    && c.security.auditd.enable == lib.elem "server" c.arbor.machine.profiles
+    && c.security.audit.enable == c.security.auditd.enable
+    && c.systemd.timers.arbor-lynis.timerConfig.OnCalendar == "monthly"
+    && c.systemd.timers.arbor-vulnix.timerConfig.OnCalendar == "weekly"
+    && c.systemd.services.arbor-vulnix.serviceConfig.DynamicUser
     && c.services.clamav.updater.enable
     && !c.services.clamav.daemon.enable
     && c.systemd.timers.clamav-staging-scan.wantedBy == [ "timers.target" ]

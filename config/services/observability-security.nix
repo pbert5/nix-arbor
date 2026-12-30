@@ -50,6 +50,19 @@ let
       [[ "$state" == inactive || "$state" == failed ]] || exit 2
       [[ -n "$result" ]] || exit 2
       [[ "$result" == success ]] || exit 1
+      # Long-interval reports survive a reboot, unlike systemd's exit timestamp.
+      ${lib.optionalString (lib.hasPrefix "arbor-" unit) ''
+        directory=/var/lib/${unit}
+        [[ ! -e "$directory/incomplete" ]] || exit 1
+        if [[ -f "$directory/report" && -f "$directory/count" ]]; then
+          [[ ! -L "$directory/count" ]] || exit 1
+          read -r -n 12 count < "$directory/count" || exit 1
+          [[ "$count" =~ ^[0-9]{1,10}$ ]] || exit 1
+          finished="$("$date" -r "$directory/report" --iso-8601=seconds)" || exit 2
+        elif [[ -n "$finished" ]]; then
+          exit 1
+        fi
+      ''}
       if [[ -z "$finished" ]]; then
         enabled="$(${systemctl pkgs} show ${unit}.timer -p ActiveEnterTimestamp --value)" || exit 2
         age_at "$enabled" || exit 2
@@ -69,6 +82,16 @@ in
     ''}
   '';
   arbor-ingress-guard = { pkgs, ... }: hasDropRule pkgs "arbor_services";
+  auditd = { pkgs, ... }: ''
+    ${active pkgs "auditd.service"}
+    ${active pkgs "audit-rules-nixos.service"}
+    rules="$(${lib.getExe' pkgs.audit "auditctl"} -l)" || exit 2
+    for key in arbor-identity arbor-ssh arbor-privilege; do
+      [[ "$rules" == *"$key"* ]] || exit 1
+    done
+  '';
+  lynis = recentOneshot "arbor-lynis" 2 (33 * 24);
+  vulnix = recentOneshot "arbor-vulnix" 2 (8 * 24);
   tailscale = { pkgs, ... }: ''
     ${active pkgs "tailscaled.service"}
     address="$(

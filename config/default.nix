@@ -211,6 +211,7 @@ let
     extraModules = [
       ./modules/shell-tools.nix
       ./modules/crowdsec.nix
+      ./modules/security-audits.nix
       { time.timeZone = "America/Chicago"; }
       ({ config, pkgs, ... }: {
         environment.systemPackages = [

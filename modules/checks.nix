@@ -80,6 +80,7 @@ in
       }
       // lib.optionalAttrs (system == "x86_64-linux") {
         arbor-observability-vm = inputs.arbor-observability.checks.${system}.vm;
+        security-audits-vm = import ../tests/observability/security-audits.nix { inherit pkgs; };
       };
     };
 }

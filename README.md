@@ -250,10 +250,11 @@ After activation, run this as a regular user on the host you want to check.
 vulnix --system
 ```
 
-This scans the active system at `/run/current-system`. It downloads and caches
-NVD data on demand. Review matches against the package's applied patches and
-the services you actually use. Scans run manually so flake checks stay
-independent of the live vulnerability feed.
+This scans the active system at `/run/current-system`. A separate weekly
+service runs the same check and caches NVD data. Review matches against
+applied patches and the services you actually use. Every host also runs Lynis
+monthly. Server profiles enable Linux Audit. See the [audit runbook](docs/observability.md#host-audits)
+for report locations, coverage and the Grafana dashboard.
 
 ## Local CrowdSec detection
 

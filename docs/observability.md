@@ -77,7 +77,7 @@ to the loopback backend ports.
 ## Security coverage
 
 The **Security controls** dashboard lists each expected check per host. The
-sampler publishes only result codes and timestamps with fixed check labels.
+sampler publishes result codes, timestamps and aggregate scan counts with fixed check labels.
 It keeps credentials, security logs, paths from scan output, banned addresses,
 and raw CrowdSec metrics local. A check is **Unknown** when a result is
 unavailable or more than three minutes old. `SecurityControlFailed` and
@@ -87,6 +87,9 @@ unavailable or more than three minutes old. `SecurityControlFailed` and
 | --- | --- |
 | `host-firewall` | The firewall service and INPUT jumps are active. Inspect `firewall.service` and the `nixos-fw` chains. |
 | `arbor-ingress-guard` | The Arbor prerouting chain contains a drop rule. Inspect `nft list table inet arbor_services`. |
+| `auditd` | Both audit services are active and the kernel lists all three Arbor rule keys. |
+| `lynis` | The monthly timer is active and the last report is at most 33 days old. |
+| `vulnix` | The weekly timer is active and the last report is at most eight days old. |
 | `tailscale` | The service is active and `tailscale0` has the inventory address. Check the daemon and tailnet connectivity. |
 | `ssh-key-only` | `sshd` runs and its effective default settings enable public keys, disable password and keyboard-interactive authentication, and prohibit root passwords. Inspect `sshd.service` and `sshd -T`. |
 | `fail2ban-sshd` | Fail2ban can report the SSH jail. Inspect `fail2ban.service` and run `fail2ban-client status sshd` locally. |
@@ -106,6 +109,49 @@ host. Ban effectiveness, full firewall policy, SSH `Match` overrides, Tailscale
 grants, malware detection coverage, and signature age require separate checks.
 The `host-security` build check covers the configured Nix dependency and CA
 mitigations and evaluates deployment settings for these controls.
+
+## Host audits
+
+Every host runs Lynis on the first day of the month and Vulnix on Mondays,
+starting at local midnight with up to two hours of jitter. Persistent timers
+catch up after downtime. To seed the first reports after activation or retry
+a failure, run the following on the target host.
+
+```sh
+sudo systemctl start arbor-lynis.service arbor-vulnix.service
+sudo grep -E '^(warning|suggestion)\[\]=' /var/lib/arbor-lynis/report
+sudo cat /var/lib/arbor-vulnix/report
+sudo journalctl -u arbor-lynis -u arbor-vulnix
+```
+
+Lynis runs as root and writes a private log beside its report. Vulnix uses a
+temporary service identity and a persistent cache at `/var/cache/arbor-vulnix`.
+It needs outbound access to NVD. The last valid reports survive scan errors.
+Treat matches as leads for review. Neither scanner remediates or blocks traffic.
+
+On R640 and T320 the **Security audit findings** dashboard shows Lynis warning
+counts and the number of derivations with Vulnix advisories. It omits unhealthy
+scans. **Security controls** shows scan health, including pending first runs
+and failures. An empty panel does not imply zero findings. Check the timer,
+service and report locally. Scans time out after two hours. eVolver and the
+desktop keep results local.
+
+Servers record writes and attribute changes to `/etc/passwd`, `/etc/group`,
+`/etc/shadow` and the SSH configuration directory. The privilege rule covers
+successful setuid, setreuid and setresuid calls with effective UID zero and a
+login UID of at least 1000, excluding unset IDs. This is partial coverage.
+Changes to Nix store targets outside watched paths can escape file watches.
+Audit logs rotate at 32 MiB with five files. Reboot through the normal operator
+process to apply the early boot audit parameters. Check for lost events and
+inspect sensitive records locally.
+
+```sh
+sudo auditctl -s
+sudo auditctl -l
+sudo ausearch -k arbor-identity -ts today
+sudo ausearch -k arbor-ssh -ts today
+sudo ausearch -k arbor-privilege -ts today
+```
 
 ## Interpreting results and rolling back
 

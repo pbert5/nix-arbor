@@ -17,6 +17,7 @@ let
       remote = host != grafana.host;
     };
   localNode = { config, pkgs, ... }: {
+    systemd.services.arbor-security-observability.postStart = builtins.readFile ./audit-counts.sh;
     arbor.observability.node = {
       enable = true;
       port = infrastructure.nodeExporter;
@@ -53,7 +54,54 @@ in
   observabilityCentral = [
     component.nixosModules.default
     localNode
-    ({ config, ... }: {
+    ({ config, pkgs, ... }: {
+      services.grafana.provision.dashboards.settings.providers = [
+        {
+          name = "Arbor audits";
+          folder = "Arbor";
+          type = "file";
+          options.path = toString (
+            pkgs.writeTextDir "audits.json" (
+              builtins.toJSON {
+                uid = "arbor-audits";
+                title = "Security audit findings";
+                schemaVersion = 39;
+                refresh = "1m";
+                panels =
+                  lib.imap0
+                    (i: scanner: {
+                      id = i + 1;
+                      title = if scanner == "lynis" then "Lynis warnings" else "Vulnix derivations with advisories";
+                      type = "stat";
+                      gridPos = {
+                        x = i * 12;
+                        y = 0;
+                        w = 12;
+                        h = 8;
+                      };
+                      datasource = {
+                        type = "prometheus";
+                        uid = "arbor-prometheus";
+                      };
+                      targets = [
+                        {
+                          refId = "A";
+                          instant = true;
+                          range = false;
+                          legendFormat = "{{instance}}";
+                          expr = ''arbor_audit_findings{job="node",check="${scanner}"} and on(instance,check) (arbor_security_check_state == 1)'';
+                        }
+                      ];
+                    })
+                    [
+                      "lynis"
+                      "vulnix"
+                    ];
+              }
+            )
+          );
+        }
+      ];
       assertions = [
         {
           assertion =

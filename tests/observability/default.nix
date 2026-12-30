@@ -22,13 +22,16 @@ let
   observability = central.arbor.observability.central;
   securityChecks = [
     "arbor-ingress-guard"
+    "auditd"
     "clamav-staging-scan"
     "clamav-update"
     "crowdsec"
     "fail2ban-sshd"
     "host-firewall"
+    "lynis"
     "ssh-key-only"
     "tailscale"
+    "vulnix"
   ];
   monitoring = central.services.prometheus;
   probeEntries = lib.findFirst (job: job.job_name == "http-probe") null monitoring.scrapeConfigs;
