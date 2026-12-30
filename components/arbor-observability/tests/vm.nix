@@ -79,6 +79,20 @@ in
             ];
             probes = map (probe: { host = "monitored"; } // probe) scrapeTargets;
             probeNameservers = [ "127.0.0.1" ];
+            grafana = {
+              dashboardLinks = [
+                {
+                  title = "Fixture home";
+                  url = "http://app.arbor.test:8081";
+                }
+              ];
+              serviceLinks = [
+                {
+                  title = "Fixture application";
+                  url = "http://app.arbor.test:8081/ready";
+                }
+              ];
+            };
           };
         };
         services.coredns = {
@@ -175,6 +189,7 @@ in
   };
 
   testScript = ''
+    import json
     from shlex import quote
 
     start_all()
@@ -268,6 +283,34 @@ in
         for uid in ("arbor-hosts", "arbor-http"):
             central.succeed(f"{auth}/api/dashboards/uid/{uid} | jq -e '.dashboard.panels | length == 4'")
         central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 3'")
+        dashboard_uids = ("arbor-hosts", "arbor-http", "arbor-security")
+        for uid in dashboard_uids:
+            central.succeed(f"{auth}/d/{uid} -L >/dev/null")
+            links = json.loads(central.succeed(f"{auth}/api/dashboards/uid/{uid}"))["dashboard"]["links"]
+            assert {link["url"]: link["keepTime"] for link in links} == {
+                **{f"http://127.0.0.1:3200/d/{other_uid}": True for other_uid in dashboard_uids if uid != other_uid},
+                "http://app.arbor.test:8081": False,
+            }
+        central.succeed(
+            f"{auth}/api/dashboards/uid/arbor-http | "
+            "jq -e '.dashboard.panels[0].links == [{title: \"Fixture application\", url: \"http://app.arbor.test:8081/ready\"}]'"
+        )
+
+    with subtest("Grafana Viewer tokens can read Arbor counts without server admin access"):
+        central.succeed(
+            f"{auth}/api/serviceaccounts -H 'Content-Type: application/json' "
+            "-d '{\"name\":\"homepage-fixture\",\"role\":\"Viewer\"}' | jq -e '.id' >/run/grafana-viewer-id",
+            f"umask 077; {auth}/api/serviceaccounts/$(cat /run/grafana-viewer-id)/tokens "
+            "-H 'Content-Type: application/json' -d '{\"name\":\"homepage-fixture-token\"}' | "
+            "jq -er '\"Authorization: Bearer \\(.key)\"' >/run/grafana-viewer-header",
+        )
+        viewer = "curl -fsS -H @/run/grafana-viewer-header http://127.0.0.1:3200"
+        central.succeed(
+            f"{viewer}" + quote("/api/search?type=dash-db&dashboardUIDs=arbor-hosts&dashboardUIDs=arbor-http&dashboardUIDs=arbor-security") +
+            " | jq -e '[.[].uid] | sort == [\"arbor-hosts\", \"arbor-http\", \"arbor-security\"]'",
+            f"{viewer}/api/datasources/uid/arbor-prometheus | jq -e '.uid == \"arbor-prometheus\"'",
+        )
+        central.fail(f"{viewer}/api/admin/stats")
 
     with subtest("Security checks distinguish failures from missing and stale telemetry"):
         timer = "arbor-security-observability.timer"

@@ -34,7 +34,8 @@ let
   probeEntries = lib.findFirst (job: job.job_name == "http-probe") null monitoring.scrapeConfigs;
   expected =
     (lib.count (s: s.direct) (builtins.attrValues snapshot.services))
-    + (lib.count (s: s.dns.enable && s.proxy.enable) (builtins.attrValues snapshot.services));
+    + (lib.count (s: s.dns.enable && s.proxy.enable) (builtins.attrValues snapshot.services))
+    + (lib.length (builtins.attrNames snapshot.homepages));
   probe =
     service: route: url: allowRedirect:
     lib.any (
@@ -50,6 +51,7 @@ let
     infrastructure.alertmanager
     infrastructure.blackbox
     infrastructure.nodeExporter
+    infrastructure.homepageGrafanaWidget
   ];
   unexposed =
     host: ports:
@@ -133,4 +135,7 @@ assert probe "grafana" "proxy" (grafana.url + grafana.healthPath) false;
 assert probe "romm" "direct" (snapshot.services.romm.directUrl + "/api/heartbeat") false;
 assert probe "romm" "proxy" (snapshot.services.romm.url + "/api/heartbeat") false;
 assert probe "launcher" "direct" (snapshot.services.launcher.directUrl + "/") true;
+assert lib.all (
+  host: probe "homepage-${host}" "proxy" (snapshot.homepages.${host}.url + "/") false
+) (builtins.attrNames snapshot.homepages);
 import ./clamav.nix { inherit lib pkgs; }
