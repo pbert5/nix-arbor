@@ -6,7 +6,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 # Exercise the real generation and publication logic in an unprivileged fixture.
 sed -e 's|/var/lib|./state|g' -e 's/\$EUID/0/' "$root/tools/r640/setup-grafana" > setup
-mkdir -p state/grafana
+mkdir -p state/grafana/data
 hostname() { echo "${HOST:-r640-0}"; }
 systemctl() { echo "$*" >> calls; }
 curl() { echo '{"database":"ok"}'; }
@@ -14,10 +14,12 @@ export -f hostname systemctl curl
 reject() { if bash setup >output 2>&1; then exit 1; fi; }
 dir=state/arbor-observability
 HOST=other reject
-touch state/grafana/grafana.db
-reject
-[[ ! -e $dir && ! -e calls ]]
-rm state/grafana/grafana.db
+for database in state/grafana/{data/,}grafana.db; do
+  touch "$database"
+  reject
+  [[ ! -e $dir && ! -e calls ]]
+  rm "$database"
+done
 ln -s nowhere "$dir"
 reject
 unlink "$dir"

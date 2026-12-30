@@ -7,9 +7,10 @@ fail() { printf 'Grafana setup: %s\n' "$*" >&2; exit 1; }
 [[ $(hostname -s) == r640-0 ]] || fail 'Run only on r640-0.'
 
 directory=/var/lib/arbor-observability
-database=/var/lib/grafana/grafana.db
-[[ ! -e $database && ! -L $database ]] ||
-  fail 'Existing database. Restore its original encryption key and credentials from backup.'
+for database in /var/lib/grafana/{data/,}grafana.db; do
+  [[ ! -e $database && ! -L $database ]] ||
+    fail "Existing database at $database. Restore its original encryption key and credentials from backup."
+done
 [[ ! -e $directory && ! -L $directory ]] ||
   fail "Already provisioned or partially configured. Check $directory and docs/observability.md."
 
