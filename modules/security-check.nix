@@ -14,6 +14,8 @@ let
     machine:
     let
       c = machine.config;
+      inherit (c.services) crowdsec nginx openssh;
+      api = crowdsec.settings.config.api.server;
     in
     lib.any (p: (p.pname or "") == "git-annex") c.environment.systemPackages
     && c.services.clamav.updater.enable
@@ -22,6 +24,28 @@ let
     && c.systemd.services.clamav-staging-scan.requires == [ "clamav-freshclam.service" ]
     && lib.hasInfix "/bin/unshare --mount --propagation private " c.systemd.services.clamav-staging-scan.serviceConfig.ExecStart
     && c.services.fail2ban.enable == c.services.openssh.enable
+    && crowdsec.enable == (openssh.enable || nginx.enable)
+    && !c.services.crowdsec-firewall-bouncer.enable
+    && api.listen_uri == "127.0.0.1:8080"
+    && api.online_client.credentials_path == null
+    && crowdsec.settings.console.enrollKeyFile == null
+    && crowdsec.settings.config.prometheus.listen_addr == "127.0.0.1"
+    && lib.elem "crowdsecurity/linux" crowdsec.hub.collections
+    && lib.elem "crowdsecurity/nginx" crowdsec.hub.collections == nginx.enable
+    && lib.elem nginx.group crowdsec.extraGroups == nginx.enable
+    &&
+      crowdsec.settings.acquisitions == (
+        lib.optional openssh.enable {
+          source = "journalctl";
+          journalctl_filter = [ "_SYSTEMD_UNIT=sshd.service" ];
+          labels.type = "syslog";
+        }
+        ++ lib.optional nginx.enable {
+          source = "file";
+          filenames = [ "/var/log/nginx/access.log" ];
+          labels.type = "nginx";
+        }
+      )
     && (
       !c.services.openssh.enable
       || (
