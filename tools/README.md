@@ -60,11 +60,14 @@ T320, complete the [T320 operator checks](../config/machines/t320-0/README.md#op
 The script asks you to confirm that the legacy NFS export and annex listener
 are no longer needed.
 
-Including `r640-0` requires clean tracked files and the same commit on the
-remote primary checkout. Its existing remote storage check runs first and
-the whole batch uses that commit. Use the single-host switch below for the
-legacy R640 rollback record. Desktop recovery and canary configurations
-are excluded from batch deployment.
+Including `r640-0` requires clean tracked files. The whole batch uses the
+current commit. From another machine, R640’s primary checkout must match
+that commit. From R640 itself, run in the primary checkout. The script
+checks storage locally and builds R640 alongside the remote deployment
+without SSH to itself. After remote success and a successful local build,
+it runs the local switch with sudo and records rollback details. Remote
+machines may already be active if the local build or switch fails.
+Desktop recovery and canary configurations are excluded.
 
 ## Machine rebuilds
 
