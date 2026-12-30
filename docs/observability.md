@@ -30,9 +30,9 @@ require separate approval.
    intended audience using the existing shared ingress policy and application
    authentication. On this revision the browser uses HTTP inside Tailscale.
 2. Provision two independent random values on R640 using the approved secret
-   manager. Use a strong password for the first and an encryption key of at
-   least 32 random bytes for the second. Place each value in its own file with
-   mode `0600` and owner `root:root`. Store the files under the root-only
+   manager. Use a strong password and an encryption key generated from at
+   least 32 random bytes. Store both as printable ASCII, such as hex. Place each
+   value in its own file with mode `0600` and owner `root:root`. Store the files under the root-only
    `/var/lib/arbor-observability` directory with mode `0700`. The default names
    are `grafana-admin-password` and `grafana-secret-key`. Keep values out of
    Nix, shell arguments and Git. systemd delivers them to Grafana at startup.
@@ -68,10 +68,40 @@ curl -fsS http://127.0.0.1:9093/api/v2/alerts
 ```
 
 Verify from another allowed tailnet client that the Grafana hostname resolves,
-`/api/health` succeeds, and both the **Host metrics** and **Service health**
-dashboards populate after login. From a tailnet client other than R640, confirm
-that `100.97.17.20:9100` refuses or drops connections. Confirm the backend ports
+`/api/health` succeeds, and the **Host metrics**, **Service health**, and
+**Security controls** dashboards populate after login. From a tailnet client
+other than R640, confirm that `100.97.17.20:9100` refuses or drops connections. Confirm the backend ports
 cannot be reached directly over either host's LAN or Tailscale address.
+
+## Security coverage
+
+The **Security controls** dashboard lists each expected check per host. The
+sampler publishes only result codes and timestamps with fixed check labels.
+It keeps credentials, security logs, paths from scan output, banned addresses,
+and raw CrowdSec metrics local. A check is **Unknown** when a result is
+unavailable or more than three minutes old. `SecurityControlFailed` and
+`SecurityTelemetryMissing` alert after five minutes in their respective states.
+
+| Check | Signal and where to look |
+| --- | --- |
+| `host-firewall` | The firewall service and INPUT jumps are active. Inspect `firewall.service` and the `nixos-fw` chains. |
+| `arbor-ingress-guard` | The Arbor prerouting chain contains a drop rule. Inspect `nft list table inet arbor_services`. |
+| `tailscale` | The service is active and `tailscale0` has the inventory address. Check the daemon and tailnet connectivity. |
+| `ssh-key-only` | `sshd` runs and its effective default settings enable public keys, disable password and keyboard-interactive authentication, and prohibit root passwords. Inspect `sshd.service` and `sshd -T`. |
+| `fail2ban-sshd` | Fail2ban can report the SSH jail. Inspect `fail2ban.service` and run `fail2ban-client status sshd` locally. |
+| `crowdsec` | CrowdSec runs and serves its local metrics endpoint. See `crowdsec.service` and use `cscli` locally to inspect SSH and Nginx acquisition. |
+| `clamav-update` | The hourly FreshClam timer is active and its latest completed invocation succeeded within four hours. Inspect `clamav-freshclam.timer` and `clamav-freshclam.service`. |
+| `clamav-staging-scan` | The daily scan timer is active and its latest completed invocation succeeded within 36 hours. Inspect `clamav-staging-scan.timer` and `clamav-staging-scan.service`. A failed use of `clamscan` requires local triage for detection or error. |
+| `node-exporter-ingress-guard` | T320's exporter guard unit is active and its chain contains a drop rule. Investigate `arbor-node-exporter-firewall.service` and repeat the allowed and denied client checks. |
+
+After boot, a running scheduled job or the absence of an observed completion
+reports Unknown until systemd supplies its result. To diagnose missing results,
+check the node scrape target and `arbor-security-observability.timer` on that
+host. The checks do not measure actual ban effectiveness, the contents of
+firewall policy, every SSH `Match` override, Tailscale grants, malware detection
+coverage, or signature age. The separate `host-security` build check covers the
+configured Nix dependency and CA mitigations and deployment settings for these
+controls.
 
 ## Interpreting results and rolling back
 

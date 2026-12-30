@@ -70,6 +70,12 @@ in
               central = "127.0.0.1:9100";
               monitored = "${peer}:9100";
             };
+            expectedSecurityChecks.monitored = [
+              "healthy"
+              "failed"
+              "unknown"
+              "missing"
+            ];
             probes = map (probe: { host = "monitored"; } // probe) scrapeTargets;
             probeNameservers = [ "127.0.0.1" ];
           };
@@ -112,13 +118,18 @@ in
         systemd.services.grafana.serviceConfig.Restart = lib.mkForce "no";
       };
 
-    monitored = {
+    monitored = { pkgs, ... }: {
       imports = [
         ../node.nix
         (overlay peer)
       ];
       arbor.observability.node = {
         enable = true;
+        securityChecks = {
+          healthy = pkgs.writeShellScript "healthy" "exit 0";
+          failed = pkgs.writeShellScript "failed" "exit 1";
+          unknown = pkgs.writeShellScript "unknown" "exit 2";
+        };
         remote = {
           address = peer;
           collectorAddress = collector;
@@ -229,7 +240,7 @@ in
             "jq -e 'any(.data.groups[].rules[]; .name == \"ServiceProbeFailed\")'"
         )
 
-    with subtest("Grafana requires runtime credentials and provisions both dashboards"):
+    with subtest("Grafana requires runtime credentials and provisions dashboards"):
         central.wait_until_succeeds("systemctl is-failed grafana.service")
         central.fail("curl -fsS --connect-timeout 2 http://127.0.0.1:3200/api/health")
         central.succeed(
@@ -254,11 +265,31 @@ in
         )
         for uid in ("arbor-hosts", "arbor-http"):
             central.succeed(f"{auth}/api/dashboards/uid/{uid} | jq -e '.dashboard.panels | length == 4'")
+        central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 3'")
+
+    with subtest("Security checks distinguish failures from missing and stale telemetry"):
+        timer = "arbor-security-observability.timer"
+        sampler = "arbor-security-observability.service"
+        samples = "/run/arbor-security-observability/security.prom"
+        monitored.wait_for_unit(timer)
+        monitored.succeed(f"systemctl stop {timer}", f"systemctl start {sampler}")
+        for check, status in (("healthy", "1"), ("failed", "0"), ("missing", "-1"), ("unknown", "-1")):
+            value(f'arbor_security_check_state{{instance="monitored",check="{check}"}}', status)
+        monitored.succeed(f"sed -i '/^arbor_security_check_timestamp_seconds/s/ [0-9]*$/ 1/' {samples}")
+        value('arbor_security_check_state{instance="monitored",check="healthy"}', "-1")
+        monitored.succeed(f"systemctl start {sampler}")
+        value('arbor_security_check_state{instance="monitored",check="healthy"}', "1")
+        for name in ("SecurityControlFailed", "SecurityTelemetryMissing"):
+            central.wait_until_succeeds(
+                "curl -fsS http://127.0.0.1:9090/api/v1/alerts | "
+                f"jq -e 'any(.data.alerts[]; .labels.alertname == \"{name}\" and .state == \"pending\")'",
+                timeout=30,
+            )
 
     with subtest("Monitoring backends have loopback listeners and Alertmanager has no cluster listener"):
         for port in (3200, 9090, 9093, 9100, 9115):
-            central.succeed(f"ss -Hln 'sport = :{port}' | awk '{{print $5}}' | grep -x '127.0.0.1:{port}'")
-            monitored.fail(f"curl -fsS --connect-timeout 2 http://${collector}:{port}/")
+            central.succeed(f"test \"$(ss -Hln 'sport = :{port}' | awk '{{print $5}}' | sort -u)\" = '127.0.0.1:{port}'")
+            monitored.fail(f"curl -sS -o /dev/null --connect-timeout 2 http://${collector}:{port}/")
         central.succeed("test -z \"$(ss -Hln 'sport = :9094')\"")
   '';
 }

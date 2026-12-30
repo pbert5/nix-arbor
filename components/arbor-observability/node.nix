@@ -30,6 +30,8 @@ let
   '';
 in
 {
+  imports = [ ./security-node.nix ];
+
   options.arbor.observability.node = {
     enable = mkEnableOption "Arbor node metrics";
     port = mkOption {
@@ -69,7 +71,8 @@ in
         message = "Remote Arbor node metrics require a firewall and distinct node and collector addresses.";
       }
       {
-        assertion = remote == null || !config.networking.nftables.enable || !config.networking.nftables.flushRuleset;
+        assertion =
+          remote == null || !config.networking.nftables.enable || !config.networking.nftables.flushRuleset;
         message = "Remote Arbor node metrics require networking.nftables.flushRuleset to be false on nftables hosts.";
       }
     ];

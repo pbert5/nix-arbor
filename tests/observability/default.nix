@@ -7,10 +7,29 @@ let
   machines = config.flake.nixosConfigurations;
   central = machines.r640-0.config;
   monitored = machines.t320-0.config;
+  flushingFirewall =
+    (machines.t320-0.extendModules {
+      modules = [
+        {
+          networking.nftables.enable = true;
+          networking.nftables.flushRuleset = true;
+        }
+      ];
+    }).config;
   snapshot = config.flake.lib.serviceInventory;
   grafana = snapshot.services.grafana;
   inherit (snapshot) hosts infrastructure;
   observability = central.arbor.observability.central;
+  securityChecks = [
+    "arbor-ingress-guard"
+    "clamav-staging-scan"
+    "clamav-update"
+    "crowdsec"
+    "fail2ban-sshd"
+    "host-firewall"
+    "ssh-key-only"
+    "tailscale"
+  ];
   monitoring = central.services.prometheus;
   probeEntries = lib.findFirst (job: job.job_name == "http-probe") null monitoring.scrapeConfigs;
   expected =
@@ -55,6 +74,29 @@ assert
     hosts.r640-0
     hosts.t320-0
   ];
+assert
+  observability.expectedSecurityChecks == {
+    r640-0 = securityChecks;
+    t320-0 = lib.sort builtins.lessThan (securityChecks ++ [ "node-exporter-ingress-guard" ]);
+  };
+assert lib.all
+  (
+    host:
+    let
+      c = machines.${host}.config;
+    in
+    builtins.attrNames c.arbor.observability.node.securityChecks
+    == observability.expectedSecurityChecks.${host}
+    && c.systemd.timers.arbor-security-observability.wantedBy == [ "timers.target" ]
+    && c.services.crowdsec.enable
+    && c.services.crowdsec.settings.config.prometheus.listen_addr == "127.0.0.1"
+    && c.services.fail2ban.jails.sshd.enabled
+    && c.services.clamav.updater.enable
+  )
+  [
+    "r640-0"
+    "t320-0"
+  ];
 assert observability.grafana.rootUrl == grafana.url;
 assert central.services.grafana.settings.server.root_url == grafana.url;
 assert central.services.grafana.settings.server.http_addr == "127.0.0.1";
@@ -78,6 +120,10 @@ assert lib.all (service: service.enable && service.listenAddress == "127.0.0.1")
 assert monitored.services.prometheus.exporters.node.enable;
 assert monitored.services.prometheus.exporters.node.listenAddress == hosts.t320-0;
 assert monitored.arbor.observability.node.remote.collectorAddress == hosts.r640-0;
+assert lib.any (
+  entry:
+  lib.hasInfix "metrics require networking.nftables.flushRuleset" entry.message && !entry.assertion
+) flushingFirewall.assertions;
 assert lib.elem infrastructure.nodeExporter
   monitored.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
 assert !(lib.elem infrastructure.nodeExporter monitored.networking.firewall.allowedTCPPorts);
@@ -87,4 +133,4 @@ assert probe "grafana" "proxy" (grafana.url + grafana.healthPath) false;
 assert probe "romm" "direct" (snapshot.services.romm.directUrl + "/api/heartbeat") false;
 assert probe "romm" "proxy" (snapshot.services.romm.url + "/api/heartbeat") false;
 assert probe "launcher" "direct" (snapshot.services.launcher.directUrl + "/") true;
-pkgs.runCommand "arbor-observability-eval" { } "touch $out"
+import ./clamav.nix { inherit lib pkgs; }

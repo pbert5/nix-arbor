@@ -9,15 +9,31 @@ let
   grafana = services.grafana;
   collector = hosts.${grafana.host};
   endpoint = address: "${address}:${toString infrastructure.nodeExporter}";
-  localNode = {
+  securityChecks =
+    host:
+    import ./observability-security.nix {
+      inherit lib;
+      address = hosts.${host};
+      remote = host != grafana.host;
+    };
+  localNode = { config, pkgs, ... }: {
     arbor.observability.node = {
       enable = true;
       port = infrastructure.nodeExporter;
+      securityChecks = lib.mapAttrs (
+        name: script:
+        pkgs.writeShellScript "arbor-check-${name}" (script {
+          inherit config pkgs;
+        })
+      ) (securityChecks config.networking.hostName);
     };
   };
   remotes = lib.filterAttrs (
-    name: _: builtins.elem "observabilityNode" machines.${name}.machine.profiles
-  ) hosts;
+    _: machine: builtins.elem "observabilityNode" machine.machine.profiles
+  ) machines;
+  nodeTargets = lib.mapAttrs (name: _: endpoint hosts.${name}) remotes // {
+    ${grafana.host} = endpoint "127.0.0.1";
+  };
   probes = lib.concatMap (
     service:
     let
@@ -54,10 +70,10 @@ in
       };
       arbor.observability.central = {
         enable = true;
-        nodeTargets = lib.mapAttrs (_: endpoint) remotes // {
-          ${grafana.host} = endpoint "127.0.0.1";
-        };
-        inherit probes;
+        inherit nodeTargets probes;
+        expectedSecurityChecks = lib.mapAttrs (
+          host: _: builtins.attrNames (securityChecks host)
+        ) nodeTargets;
         probeNameservers = lib.unique ([ collector ] ++ builtins.attrValues hosts);
         grafana = {
           inherit (grafana) port;

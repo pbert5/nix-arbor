@@ -53,8 +53,24 @@ let
     ${lib.concatMapStringsSep "\n" (ip: "nameserver ${ip}") cfg.probeNameservers}
     options timeout:1 attempts:2
   '';
-  rules = pkgs.writeText "arbor-alert-rules.yml" (builtins.toJSON (import ./rules.nix));
-  dashboards = import ./dashboards.nix { inherit lib pkgs datasourceUid; };
+  securityEnabled = cfg.expectedSecurityChecks != { };
+  securityRules = import ./security-rules.nix {
+    inherit lib;
+    expected = cfg.expectedSecurityChecks;
+  };
+  rules = pkgs.writeText "arbor-alert-rules.yml" (
+    builtins.toJSON {
+      groups = (import ./rules.nix).groups ++ lib.optional securityEnabled securityRules;
+    }
+  );
+  dashboards = import ./dashboards.nix {
+    inherit
+      lib
+      pkgs
+      datasourceUid
+      securityEnabled
+      ;
+  };
 in
 {
   options.arbor.observability.central = {
@@ -67,6 +83,11 @@ in
         peer = "100.64.0.2:9100";
       };
       description = "Node Exporter targets by host name, including the HTTP port.";
+    };
+    expectedSecurityChecks = mkOption {
+      type = types.attrsOf (types.listOf (types.strMatching "[a-z][a-z0-9-]*"));
+      default = { };
+      description = "Checks expected for each monitored node, including checks with no fresh result.";
     };
     probes = mkOption {
       default = [ ];
@@ -133,6 +154,12 @@ in
       {
         assertion = cfg.grafana.port > 0 && cfg.grafana.adminPasswordFile != cfg.grafana.secretKeyFile;
         message = "Arbor Grafana requires a nonzero port and separate password and encryption key files.";
+      }
+      {
+        assertion = lib.all (
+          host: cfg.nodeTargets ? ${host} && lib.allUnique cfg.expectedSecurityChecks.${host}
+        ) (builtins.attrNames cfg.expectedSecurityChecks);
+        message = "Expected Arbor security checks must be unique and attached to known node targets.";
       }
     ];
 
