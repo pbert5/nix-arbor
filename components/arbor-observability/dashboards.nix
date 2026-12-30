@@ -117,6 +117,10 @@ pkgs.linkFarm "arbor-observability-dashboards" (
                   text = "Healthy";
                   color = "green";
                 };
+                "2" = {
+                  text = "Awaiting result";
+                  color = "blue";
+                };
               };
             }
           ];

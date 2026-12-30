@@ -18,7 +18,7 @@ in
       record = "arbor_security_check_state";
       expr = ''
         max by(instance, check) (
-          arbor_security_check_success{job="node"}
+          arbor_security_check_result{job="node"}
           and on(instance, check) (time() - arbor_security_check_timestamp_seconds{job="node"} < 180)
           and on(instance, check) (time() - arbor_security_check_timestamp_seconds{job="node"} > -60)
           and on(instance, check) arbor_security_check_expected

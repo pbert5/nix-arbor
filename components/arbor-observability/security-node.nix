@@ -14,8 +14,9 @@ in
     default = { };
     description = ''
       Executable checks sampled locally by a root-owned systemd unit. Exit zero
-      for healthy, one for failing, and any other status for unknown. Only check
-      names, results and sample timestamps are exported.
+      for healthy, one for failing, three for awaiting a known expected result,
+      and any other status for unknown. Only check names, results and sample
+      timestamps are exported.
     '';
   };
 
@@ -51,12 +52,14 @@ in
           local label="$1" command="$2" result
           if timeout 5s "$command" >/dev/null 2>&1; then
             result=1
-          elif [[ $? -eq 1 ]]; then
-            result=0
           else
-            return 0
+            case $? in
+              1) result=0 ;;
+              3) result=2 ;;
+              *) return 0 ;;
+            esac
           fi
-          printf 'arbor_security_check_success{check="%s"} %s\n' "$label" "$result"
+          printf 'arbor_security_check_result{check="%s"} %s\n' "$label" "$result"
           printf 'arbor_security_check_timestamp_seconds{check="%s"} %s\n' "$label" "$(date +%s)"
         }
         {

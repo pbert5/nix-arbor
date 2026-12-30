@@ -32,8 +32,8 @@ require separate approval.
 2. Provision two independent random values on R640 using the approved secret
    manager. Use a strong password and an encryption key generated from at
    least 32 random bytes. Store both as printable ASCII, such as hex. Place each
-   value in its own file with mode `0600` and owner `root:root`. Store the files under the root-only
-   `/var/lib/arbor-observability` directory with mode `0700`. The default names
+   value in its own file with mode `0600` and owner `root:root`. Store the files
+   under the root-only `/var/lib/arbor-observability` directory with mode `0700`. The default names
    are `grafana-admin-password` and `grafana-secret-key`. Keep values out of
    Nix, shell arguments and Git. systemd delivers them to Grafana at startup.
    Missing credentials or an empty or default admin password prevent Grafana
@@ -70,8 +70,9 @@ curl -fsS http://127.0.0.1:9093/api/v2/alerts
 Verify from another allowed tailnet client that the Grafana hostname resolves,
 `/api/health` succeeds, and the **Host metrics**, **Service health**, and
 **Security controls** dashboards populate after login. From a tailnet client
-other than R640, confirm that `100.97.17.20:9100` refuses or drops connections. Confirm the backend ports
-cannot be reached directly over either host's LAN or Tailscale address.
+other than R640, confirm that `100.97.17.20:9100` refuses or drops connections.
+Confirm that both hosts' LAN and Tailscale addresses reject direct connections
+to the loopback backend ports.
 
 ## Security coverage
 
@@ -94,14 +95,16 @@ unavailable or more than three minutes old. `SecurityControlFailed` and
 | `clamav-staging-scan` | The daily scan timer is active and its latest completed invocation succeeded within 36 hours. Inspect `clamav-staging-scan.timer` and `clamav-staging-scan.service`. A failed use of `clamscan` requires local triage for detection or error. |
 | `node-exporter-ingress-guard` | T320's exporter guard unit is active and its chain contains a drop rule. Investigate `arbor-node-exporter-firewall.service` and repeat the allowed and denied client checks. |
 
-After boot, a running scheduled job or the absence of an observed completion
-reports Unknown until systemd supplies its result. To diagnose missing results,
+The ClamAV checks show **Awaiting result** while a job is in progress or while
+the newly active timer can still reach its first scheduled run in one hour for
+FreshClam or 24 hours for the staging scan. A job still running after that
+window is failing. A timer with no observed completion after the first window
+reports Unknown. To diagnose missing results,
 check the node scrape target and `arbor-security-observability.timer` on that
-host. The checks do not measure actual ban effectiveness, the contents of
-firewall policy, every SSH `Match` override, Tailscale grants, malware detection
-coverage, or signature age. The separate `host-security` build check covers the
-configured Nix dependency and CA mitigations and deployment settings for these
-controls.
+host. Ban effectiveness, full firewall policy, SSH `Match` overrides, Tailscale
+grants, malware detection coverage, and signature age require separate checks.
+The `host-security` build check covers the configured Nix dependency and CA
+mitigations and evaluates deployment settings for these controls.
 
 ## Interpreting results and rolling back
 
@@ -116,14 +119,13 @@ path. Blackbox uses Arbor's DNS servers locally without changing the host
 resolver. Checks on explicit health paths require a 2xx response. A service
 using `/` as its health path may return a redirect to indicate it is reachable.
 The probe records that status without following it. Probe status reflects
-R640's view of the service. A healthy probe does not verify user login,
-access from other clients, or application operations.
+R640's view of the service. User login, access from other clients, and
+application operations require separate checks.
 
 The initial alerts cover missing exporter data, failed HTTP checks, missing
 monitoring component metrics and low space on writable filesystems. Alertmanager
-displays received alerts locally and has no notification destination. The
-stack has one collector. An R640 outage also stops monitoring and alert
-delivery.
+displays received alerts locally. External notifications require a receiver.
+The stack has one collector. An R640 outage stops monitoring and alert delivery.
 
 For a rollback, restore the recorded NixOS generation on each affected host
 using the same release procedure. Keep the monitoring state and secrets in

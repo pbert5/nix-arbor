@@ -73,6 +73,7 @@ in
             expectedSecurityChecks.monitored = [
               "healthy"
               "failed"
+              "waiting"
               "unknown"
               "missing"
             ];
@@ -128,6 +129,7 @@ in
         securityChecks = {
           healthy = pkgs.writeShellScript "healthy" "exit 0";
           failed = pkgs.writeShellScript "failed" "exit 1";
+          waiting = pkgs.writeShellScript "waiting" "exit 3";
           unknown = pkgs.writeShellScript "unknown" "exit 2";
         };
         remote = {
@@ -273,7 +275,7 @@ in
         samples = "/run/arbor-security-observability/security.prom"
         monitored.wait_for_unit(timer)
         monitored.succeed(f"systemctl stop {timer}", f"systemctl start {sampler}")
-        for check, status in (("healthy", "1"), ("failed", "0"), ("missing", "-1"), ("unknown", "-1")):
+        for check, status in (("healthy", "1"), ("failed", "0"), ("waiting", "2"), ("missing", "-1"), ("unknown", "-1")):
             value(f'arbor_security_check_state{{instance="monitored",check="{check}"}}', status)
         monitored.succeed(f"sed -i '/^arbor_security_check_timestamp_seconds/s/ [0-9]*$/ 1/' {samples}")
         value('arbor_security_check_state{instance="monitored",check="healthy"}', "-1")
@@ -285,6 +287,7 @@ in
                 f"jq -e 'any(.data.alerts[]; .labels.alertname == \"{name}\" and .state == \"pending\")'",
                 timeout=30,
             )
+        central.succeed("curl -fsS http://127.0.0.1:9090/api/v1/alerts | jq -e 'all(.data.alerts[]; .labels.check != \"waiting\")'")
 
     with subtest("Monitoring backends have loopback listeners and Alertmanager has no cluster listener"):
         for port in (3200, 9090, 9093, 9100, 9115):

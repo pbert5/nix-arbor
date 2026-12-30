@@ -13,32 +13,51 @@ let
       ${lib.getExe pkgs.jq} -e 'any(.nftables[].rule?.expr[]?; has("drop"))' >/dev/null || exit 1
   '';
   recentOneshot =
-    unit: hours:
+    unit: intervalHours: freshnessHours:
     { pkgs, ... }:
     ''
+      export LC_ALL=C TZ=UTC
       ${active pkgs "${unit}.timer"}
+      date=${lib.getExe' pkgs.coreutils "date"}
+      age_at() {
+        local observed now
+        [[ -n "$1" ]] || return 2
+        observed="$("$date" --date="$1" +%s)" || return 2
+        now="$("$date" +%s)" || return 2
+        age=$(( now - observed ))
+        (( age >= 0 )) || return 2
+      }
       properties="$(
         ${systemctl pkgs} show ${unit}.service \
-          -p LoadState -p ActiveState -p Result -p ExecMainExitTimestampMonotonic
+          -p LoadState -p ActiveState -p Result -p ExecMainExitTimestamp -p StateChangeTimestamp
       )" || exit 2
       while IFS='=' read -r name value; do
         case "$name" in
           LoadState) load="$value" ;;
           ActiveState) state="$value" ;;
           Result) result="$value" ;;
-          ExecMainExitTimestampMonotonic) finished="$value" ;;
+          ExecMainExitTimestamp) finished="$value" ;;
+          StateChangeTimestamp) changed="$value" ;;
         esac
       done <<< "$properties"
       [[ "$load" == loaded ]] || exit 1
-      # While a scan or update is running, systemd resets its previous result.
+      # systemd clears the previous result when a new oneshot starts.
+      if [[ "$state" == activating ]]; then
+        age_at "$changed" || exit 2
+        (( age <= ${toString (intervalHours * 3600)} )) && exit 3
+        exit 1
+      fi
       [[ "$state" == inactive || "$state" == failed ]] || exit 2
       [[ -n "$result" ]] || exit 2
       [[ "$result" == success ]] || exit 1
-      [[ "$finished" =~ ^[1-9][0-9]*$ ]] || exit 2
-      read -r uptime _ </proc/uptime || exit 2
-      age=$(( ''${uptime%%.*} - finished / 1000000 ))
-      (( age >= 0 )) || exit 2
-      (( age <= ${toString (hours * 3600)} ))
+      if [[ -z "$finished" ]]; then
+        enabled="$(${systemctl pkgs} show ${unit}.timer -p ActiveEnterTimestamp --value)" || exit 2
+        age_at "$enabled" || exit 2
+        (( age <= ${toString (intervalHours * 3600)} )) && exit 3
+        exit 2
+      fi
+      age_at "$finished" || exit 2
+      (( age <= ${toString (freshnessHours * 3600)} ))
     '';
 in
 {
@@ -77,8 +96,8 @@ in
     ${lib.getExe pkgs.curl} -fsS --max-time 3 --output /dev/null \
       http://127.0.0.1:${toString config.services.crowdsec.settings.config.prometheus.listen_port}/metrics || exit 1
   '';
-  clamav-update = recentOneshot "clamav-freshclam" 4;
-  clamav-staging-scan = recentOneshot "clamav-staging-scan" 36;
+  clamav-update = recentOneshot "clamav-freshclam" 1 4;
+  clamav-staging-scan = recentOneshot "clamav-staging-scan" 24 36;
 }
 // lib.optionalAttrs remote {
   node-exporter-ingress-guard = { pkgs, ... }: ''

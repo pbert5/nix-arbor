@@ -41,7 +41,7 @@ notifications, set the native Alertmanager routing and receiver configuration.
 
 For optional security telemetry, set `node.securityChecks` to named executable
 checks. Each command runs locally and signals healthy with exit code 0, failing
-with 1, or unknown with any other code. List the expected check names per node
+with 1, awaiting a result with 3, or unknown with any other code. List the expected check names per node
 in `central.expectedSecurityChecks` to provision the security dashboard and
 alert on failed checks or missing results.
 

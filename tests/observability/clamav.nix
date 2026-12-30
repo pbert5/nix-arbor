@@ -4,10 +4,14 @@ let
     if [[ "$1" == "--quiet" ]]; then
       exit "$TIMER_STATUS"
     fi
-    read -r uptime _ </proc/uptime
-    finished=$(( ''${uptime%%.*} * 1000000 ))
+    now="$(${lib.getExe' pkgs.coreutils "date"} '+%a %Y-%m-%d %H:%M:%S %Z')"
+    if [[ "$2" == *.timer ]]; then
+      printf '%s\n' "${"$"}{TIMER_ENABLED-$now}"
+      exit
+    fi
     printf '%s\n' "LoadState=loaded" "ActiveState=$SCAN_STATE" \
-      "Result=$SCAN_RESULT" "ExecMainExitTimestampMonotonic=${"$"}{EXIT_TIMESTAMP:-$finished}"
+      "Result=$SCAN_RESULT" "ExecMainExitTimestamp=${"$"}{EXIT_TIMESTAMP-$now}" \
+      "StateChangeTimestamp=${"$"}{STATE_CHANGED-$now}"
   '';
   scripts = import ../../config/services/observability-security.nix {
     inherit lib;
@@ -36,8 +40,12 @@ pkgs.runCommand "arbor-observability-eval" { } ''
   for check in ${fixture "clamav-update"} ${fixture "clamav-staging-scan"}; do
     export TIMER_STATUS=0 SCAN_STATE=inactive SCAN_RESULT=success
     expected_exit 0 "$check"
-    EXIT_TIMESTAMP=0 expected_exit 2 "$check"
-    SCAN_STATE=activating expected_exit 2 "$check"
+    EXIT_TIMESTAMP="" expected_exit 3 "$check"
+    EXIT_TIMESTAMP="" TIMER_ENABLED='2000-01-01 00:00:00 UTC' expected_exit 2 "$check"
+    EXIT_TIMESTAMP='2099-01-01 00:00:00 UTC' expected_exit 2 "$check"
+    EXIT_TIMESTAMP='2000-01-01 00:00:00 UTC' expected_exit 1 "$check"
+    SCAN_STATE=activating expected_exit 3 "$check"
+    SCAN_STATE=activating STATE_CHANGED='2000-01-01 00:00:00 UTC' expected_exit 1 "$check"
     SCAN_STATE=failed SCAN_RESULT=exit-code expected_exit 1 "$check"
     TIMER_STATUS=3 expected_exit 1 "$check"
   done
