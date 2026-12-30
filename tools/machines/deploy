@@ -8,7 +8,7 @@ Machines: evolver, r640-0, t320-0 (space separated)
   --check   Evaluate the selected deployment profiles locally without SSH.
   Default   Verify hosts, ask for confirmation and build on hosts in parallel.
 
-Example: tools/machines/deploy evolver t320-0
+Example: tools/machines/deploy evolver r640-0
 USAGE
 }
 
@@ -41,6 +41,16 @@ done
 if $check; then
   exec nix path-info --derivation "${profiles[@]}"
 fi
+if [[ -v selected[t320-0] ]]; then
+  cat >&2 <<'NOTICE'
+Read config/machines/t320-0/README.md before activation.
+T320 must no longer need the legacy GameLibrary NFS export or annex listener.
+Confirm you verified this and completed the documented live checks.
+NOTICE
+  read -r -p 'Type t320-0 to confirm: ' answer
+  [[ $answer == t320-0 ]] || exit 1
+fi
+
 
 # Match the committed revision checked by the R640 storage preflight.
 if [[ -v selected[r640-0] ]]; then

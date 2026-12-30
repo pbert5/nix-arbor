@@ -32,14 +32,15 @@ reject evolver eVolver
 reject evolver unknown
 reject --targets
 reject desktoptoodle
+reject evolver t320-0 <<<no
 "$deploy" --check evolver t320-0
 [[ $(cat "$calls") == 'path-info --derivation .#deploy.nodes.eVolver.profiles.system.path .#deploy.nodes.t320-0.profiles.system.path' ]]
 : > "$calls"
-if HOST_RESULT=wrong "$deploy" t320-0 evolver; then exit 1; fi
+if HOST_RESULT=wrong "$deploy" t320-0 evolver <<<t320-0; then exit 1; fi
 ! grep -q '^run ' "$calls" || exit 1
 : > "$calls"
 result=0
-NIX_RESULT=17 "$deploy" evolver t320-0 || result=$?
+NIX_RESULT=17 "$deploy" evolver t320-0 <<<t320-0 || result=$?
 [[ $result == 17 && $(wc -l < "$calls") == 3 ]]
 grep -Fx 'run .#deploy-rs -- --interactive --targets .#eVolver .#t320-0' "$calls"
 
