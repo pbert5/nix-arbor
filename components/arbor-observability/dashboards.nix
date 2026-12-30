@@ -1,0 +1,72 @@
+{
+  lib,
+  pkgs,
+  datasourceUid,
+}:
+let
+  datasource = {
+    type = "prometheus";
+    uid = datasourceUid;
+  };
+  panel = title: unit: expr: legendFormat: {
+    inherit title datasource;
+    type = "timeseries";
+    fieldConfig.defaults = { inherit unit; };
+    targets = [
+      {
+        inherit datasource expr legendFormat;
+        refId = "A";
+      }
+    ];
+  };
+  dashboard =
+    uid: title: panels:
+    pkgs.writeText "${uid}.json" (
+      builtins.toJSON {
+        inherit uid title;
+        schemaVersion = 39;
+        refresh = "1m";
+        time = {
+          from = "now-6h";
+          to = "now";
+        };
+        panels = lib.imap0 (
+          i: entry:
+          entry
+          // {
+            id = i + 1;
+            gridPos = {
+              x = lib.mod i 2 * 12;
+              y = builtins.div i 2 * 8;
+              w = 12;
+              h = 8;
+            };
+          }
+        ) panels;
+      }
+    );
+in
+pkgs.linkFarm "arbor-observability-dashboards" {
+  "hosts.json" = dashboard "arbor-hosts" "Host metrics" [
+    (panel "CPU utilization" "percent" ''
+      100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])))
+    '' "{{instance}}")
+    (panel "Memory utilization" "percent" ''
+      100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
+    '' "{{instance}}")
+    (panel "Five-minute load" "short" ''node_load5{job="node"}'' "{{instance}}")
+    (panel "Available filesystem space" "bytes" ''
+      node_filesystem_avail_bytes{job="node",fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|autofs"}
+    '' "{{instance}} {{mountpoint}}")
+  ];
+  "services.json" = dashboard "arbor-http" "Service health" [
+    (panel "Probe success (1 = healthy)" "short" ''probe_success{job="http-probe"}''
+      "{{service}} ({{route}})"
+    )
+    (panel "HTTP status" "short" ''probe_http_status_code{job="http-probe"}'' "{{service}} ({{route}})")
+    (panel "HTTP probe duration" "s" ''probe_duration_seconds{job="http-probe"}''
+      "{{service}} ({{route}})"
+    )
+    (panel "Monitoring component health (1 = up)" "short" ''up{job="arbor-monitoring"}'' "{{instance}}")
+  ];
+}

@@ -1,0 +1,43 @@
+# Arbor Observability
+
+This standalone NixOS flake provides host metrics, HTTP probes, dashboards and
+local alert handling. It can use its own Nixpkgs lock or follow a consumer's
+Nixpkgs. Import `nixosModules.node` for a host that only exports metrics,
+`nixosModules.central` for the monitoring stack, or `nixosModules.default`
+for both. Each role has a separate opt-in switch.
+
+The following module runs the central stack and monitors the local host.
+Supply the two runtime Grafana credential files before starting it.
+
+```nix
+{
+  imports = [ arbor-observability.nixosModules.default ];
+  arbor.observability = {
+    node.enable = true;
+    central = {
+      enable = true;
+      nodeTargets.monitor = "127.0.0.1:9100";
+    };
+  };
+}
+```
+
+Use `node.remote.address` and `node.remote.collectorAddress` to allow a single
+remote collector through `tailscale0`. Supply that exporter's address and port
+in `central.nodeTargets`. Enable the host firewall and allow the connection in
+the tailnet policy. Populate `central.probes` with the HTTP health URL, service,
+host and route for each target. `central.probeNameservers` can give Blackbox
+Exporter its own resolver list. It inherits the host resolver by default.
+
+Prometheus, Blackbox Exporter, Alertmanager and Grafana listen on loopback.
+Configure `central.grafana.rootUrl` to match the canonical URL when setting up
+an authenticated ingress. Set Grafana's `adminPasswordFile` and
+`secretKeyFile` to separate runtime files readable by root, restricted to mode
+0600 and backed up securely. Grafana uses the password when creating its first
+admin account. Keep its encryption key stable across restarts and upgrades.
+Prometheus sends firing alerts to the local Alertmanager. To send external
+notifications, set the native Alertmanager routing and receiver configuration.
+
+Run the component's x86-64 NixOS VM check from this directory with
+`nix flake check`. The VM fixture models the Tailscale interface and addresses
+on an isolated virtual network.

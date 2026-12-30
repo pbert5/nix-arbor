@@ -1,0 +1,90 @@
+{
+  config,
+  lib,
+  pkgs,
+}:
+let
+  machines = config.flake.nixosConfigurations;
+  central = machines.r640-0.config;
+  monitored = machines.t320-0.config;
+  snapshot = config.flake.lib.serviceInventory;
+  grafana = snapshot.services.grafana;
+  inherit (snapshot) hosts infrastructure;
+  observability = central.arbor.observability.central;
+  monitoring = central.services.prometheus;
+  probeEntries = lib.findFirst (job: job.job_name == "http-probe") null monitoring.scrapeConfigs;
+  expected =
+    (lib.count (s: s.direct) (builtins.attrValues snapshot.services))
+    + (lib.count (s: s.dns.enable && s.proxy.enable) (builtins.attrValues snapshot.services));
+  probe =
+    service: route: url: allowRedirect:
+    lib.any (
+      target:
+      target.service == service
+      && target.route == route
+      && target.url == url
+      && target.allowRedirect == allowRedirect
+    ) observability.probes;
+  centralPorts = [
+    grafana.port
+    infrastructure.prometheus
+    infrastructure.alertmanager
+    infrastructure.blackbox
+    infrastructure.nodeExporter
+  ];
+  unexposed =
+    host: ports:
+    lib.all (
+      port:
+      !(lib.elem port host.networking.firewall.allowedTCPPorts)
+      && !(lib.elem port host.networking.firewall.interfaces.tailscale0.allowedTCPPorts)
+    ) ports;
+in
+assert lib.elem "observabilityCentral" central.arbor.machine.profiles;
+assert lib.elem "observabilityNode" monitored.arbor.machine.profiles;
+assert lib.all (
+  cfg: !cfg.config.services.grafana.enable && !cfg.config.services.prometheus.enable
+) (builtins.attrValues (removeAttrs machines [ "r640-0" ]));
+assert
+  observability.nodeTargets == {
+    r640-0 = "127.0.0.1:${toString infrastructure.nodeExporter}";
+    t320-0 = "${hosts.t320-0}:${toString infrastructure.nodeExporter}";
+  };
+assert
+  observability.probeNameservers == [
+    hosts.r640-0
+    hosts.t320-0
+  ];
+assert observability.grafana.rootUrl == grafana.url;
+assert central.services.grafana.settings.server.root_url == grafana.url;
+assert central.services.grafana.settings.server.http_addr == "127.0.0.1";
+assert central.services.grafana.settings."auth.anonymous".enabled == false;
+assert
+  central.systemd.services.grafana.serviceConfig.LoadCredential == [
+    "admin-password:/var/lib/arbor-observability/grafana-admin-password"
+    "secret-key:/var/lib/arbor-observability/grafana-secret-key"
+  ];
+assert
+  central.services.nginx.virtualHosts.${grafana.fqdn}.locations."/".proxyPass == grafana.upstreamUrl;
+assert snapshot.records.${grafana.fqdn} == [ hosts.r640-0 ];
+assert !grafana.direct && grafana.homepage.enable;
+assert unexposed central centralPorts;
+assert lib.all (service: service.enable && service.listenAddress == "127.0.0.1") [
+  monitoring
+  monitoring.alertmanager
+  monitoring.exporters.blackbox
+  monitoring.exporters.node
+];
+assert monitored.services.prometheus.exporters.node.enable;
+assert monitored.services.prometheus.exporters.node.listenAddress == hosts.t320-0;
+assert monitored.arbor.observability.node.remote.collectorAddress == hosts.r640-0;
+assert lib.elem infrastructure.nodeExporter
+  monitored.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
+assert !(lib.elem infrastructure.nodeExporter monitored.networking.firewall.allowedTCPPorts);
+assert lib.length observability.probes == expected;
+assert lib.length probeEntries.static_configs == expected;
+assert probe "grafana" "proxy" (grafana.url + grafana.healthPath) false;
+assert probe "romm" "direct" (snapshot.services.romm.directUrl + "/api/heartbeat") false;
+assert probe "romm" "proxy" (snapshot.services.romm.url + "/api/heartbeat") false;
+assert probe "launcher" "direct" (snapshot.services.launcher.directUrl + "/") true;
+pkgs.runCommand "arbor-observability-eval" { } "touch $out"

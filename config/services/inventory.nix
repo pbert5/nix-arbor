@@ -10,8 +10,29 @@
     http = 80;
     https = 443;
     homepage = 3080; # loopback only
+    nodeExporter = 9100;
+    prometheus = 9090; # loopback only
+    alertmanager = 9093; # loopback only
+    blackbox = 9115; # loopback only
   };
   services = {
+    grafana = {
+      enable = true;
+      host = "r640-0";
+      port = 3200;
+      healthPath = "/api/health";
+      networks = [ "tailscale" ];
+      dns.enable = true;
+      proxy.enable = true;
+      proxy.websockets = true;
+      homepage = {
+        enable = true;
+        name = "Grafana";
+        group = "Services";
+        icon = "mdi-chart-line";
+        description = "Host metrics and service health";
+      };
+    };
     romm = {
       enable = true;
       host = "t320-0";

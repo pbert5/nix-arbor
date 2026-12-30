@@ -1,0 +1,101 @@
+# Arbor observability rollout
+
+The `observabilityCentral` profile runs on R640 and provides Prometheus,
+Blackbox Exporter, Alertmanager, Grafana and a local Node Exporter. The
+`observabilityNode` profile runs on T320 and provides Node Exporter on
+`100.97.17.20:9100`. T320 accepts that connection through `tailscale0` from
+R640's `100.110.27.100` address. The nftables guard checks the interface and
+source before the normal Tailscale and container firewall rules, and the
+exporter depends on the guard starting successfully.
+
+The [Arbor service inventory](service-discovery.md) publishes
+[Grafana](http://grafana.arbor.home.arpa) through the existing private DNS,
+Nginx and Homepage. Grafana requires login. Its backend on port 3200,
+Prometheus on 9090, Blackbox Exporter on 9115, Alertmanager on 9093 and R640's
+Node Exporter on 9100 listen on loopback. The monitoring modules live in the
+[standalone Arbor Observability flake](../components/arbor-observability/README.md)
+inside this checkout pending publication.
+
+## Preflight and activation
+
+Build from the same reviewed revision for both hosts and preserve their current
+system generations. Follow the service discovery rollout and T320 migration
+preflight for the underlying services. Activation and tailnet policy changes
+require separate approval.
+
+1. Verify the expected Tailscale addresses with `tailscale ip -4` on each host.
+   Check that the new ports are available with `ss -lntup`. The tailnet policy
+   must allow R640 to reach T320 on TCP 9100, the existing DNS and ingress ports,
+   and the configured direct application ports. Restrict Grafana ingress to the
+   intended audience using the existing shared ingress policy and application
+   authentication. On this revision the browser uses HTTP inside Tailscale.
+2. Provision two independent random values on R640 using the approved secret
+   manager. Use a strong password for the first and an encryption key of at
+   least 32 random bytes for the second. Place each value in its own file with
+   mode `0600` and owner `root:root`. Store the files under the root-only
+   `/var/lib/arbor-observability` directory with mode `0700`. The default names
+   are `grafana-admin-password` and `grafana-secret-key`. Keep values out of
+   Nix, shell arguments and Git. systemd delivers them to Grafana at startup.
+   Missing credentials or an empty or default admin password prevent Grafana
+   from starting. After correcting credentials, run
+   `sudo systemctl reset-failed grafana` and `sudo systemctl start grafana`.
+3. Activate the approved T320 generation and verify its guard and exporter.
+   Then activate R640 with the reviewed release procedure. Preserve the Grafana
+   database in `/var/lib/grafana` and its encryption key. The admin password
+   file initializes a fresh database. Rotate an existing administrator's
+   password through Grafana. Keep the runtime password file provisioned for
+   service restarts and database recovery.
+
+## Verification
+
+From the checkout, evaluate both hosts and run the integration checks.
+
+```sh
+nix build --no-link .#checks.x86_64-linux.arbor-observability .#checks.x86_64-linux.arbor-observability-vm .#checks.x86_64-linux.arbor-services
+nix build --no-link .#nixosConfigurations.r640-0.config.system.build.toplevel .#nixosConfigurations.t320-0.config.system.build.toplevel
+nix flake check
+```
+
+After activation, on T320 use `systemctl status arbor-node-exporter-firewall
+prometheus-node-exporter` and `sudo nft list table inet arbor_node_exporter`.
+On R640 check the targets and alerts.
+
+```sh
+curl -fsS http://100.97.17.20:9100/metrics >/dev/null
+curl -fsS 'http://127.0.0.1:9090/api/v1/targets' |
+  jq '.data.activeTargets[] | {job: .labels.job, instance: .labels.instance, health, lastError}'
+curl -fsS http://127.0.0.1:9093/api/v2/alerts
+```
+
+Verify from another allowed tailnet client that the Grafana hostname resolves,
+`/api/health` succeeds, and both the **Host metrics** and **Service health**
+dashboards populate after login. From a tailnet client other than R640, confirm
+that `100.97.17.20:9100` refuses or drops connections. Confirm the backend ports
+cannot be reached directly over either host's LAN or Tailscale address.
+
+## Interpreting results and rolling back
+
+Prometheus scrapes every 30 seconds and retains metrics for up to 15 days or a
+10 GB retention target, whichever prunes old blocks first. The size setting
+governs block retention. Allow extra space for the write-ahead log and
+compaction. Prometheus state is stored under `/var/lib/prometheus2`.
+
+Blackbox probes come from the service snapshot. A direct check exercises the
+published IP and port. A proxy check uses its canonical DNS name and health
+path. Blackbox uses Arbor's DNS servers locally without changing the host
+resolver. Checks on explicit health paths require a 2xx response. A service
+using `/` as its health path may return a redirect to indicate it is reachable.
+The probe records that status without following it. Probe status reflects
+R640's view of the service. A healthy probe does not verify user login,
+access from other clients, or application operations.
+
+The initial alerts cover missing exporter data, failed HTTP checks, missing
+monitoring component metrics and low space on writable filesystems. Alertmanager
+displays received alerts locally and has no notification destination. The
+stack has one collector. An R640 outage also stops monitoring and alert
+delivery.
+
+For a rollback, restore the recorded NixOS generation on each affected host
+using the same release procedure. Keep the monitoring state and secrets in
+place for recovery. Confirm each host's active generation, SSH, DNS, existing
+service endpoints and TCP 9100 state after the rollback.

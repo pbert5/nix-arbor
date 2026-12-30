@@ -73,6 +73,22 @@
         "type": "github"
       }
     },
+    "arbor-observability": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "path": "./components/arbor-observability",
+        "type": "path"
+      },
+      "original": {
+        "path": "./components/arbor-observability",
+        "type": "path"
+      },
+      "parent": []
+    },
     "arbor-registry": {
       "inputs": {
         "nixpkgs": "nixpkgs_4",
@@ -472,6 +488,7 @@
       "inputs": {
         "arbor-manager": "arbor-manager",
         "arbor-network-manager": "arbor-network-manager_2",
+        "arbor-observability": "arbor-observability",
         "arbor-registry": "arbor-registry",
         "ashes-desktop-apps": "ashes-desktop-apps",
         "ashes-tools": "ashes-tools",

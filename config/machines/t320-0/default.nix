@@ -3,6 +3,7 @@
   hostname = "t320-0";
   profiles = [
     "server"
+    "observabilityNode"
     "cli"
     "vscodeRemote"
   ];

@@ -1,6 +1,16 @@
 { inputs, ... }:
 let
   networkPolicy = import ./networks.nix;
+  serviceSnapshot = import ./services/snapshot.nix {
+    inherit (inputs.nixpkgs) lib;
+    inventory = import ./services/inventory.nix;
+  };
+  observability = import ./services/observability.nix {
+    inherit (inputs.nixpkgs) lib;
+    inherit (machines) machines;
+    snapshot = serviceSnapshot;
+    component = inputs.arbor-observability;
+  };
   sshAgent = import ./modules/ssh-agent.nix;
   r640Users = import ./users;
   r640Env = import ./env.nix;
@@ -238,6 +248,7 @@ let
     ];
     profiles = {
       cli = [ serverTools ];
+      inherit (observability) observabilityCentral observabilityNode;
       inherit
         arborParticipant
         desktop
@@ -250,10 +261,7 @@ let
   };
 in
 {
-  flake.lib.serviceInventory = import ./services/snapshot.nix {
-    inherit (inputs.nixpkgs) lib;
-    inventory = import ./services/inventory.nix;
-  };
+  flake.lib.serviceInventory = serviceSnapshot;
   flake.nixosConfigurations = machines.configurations // {
     # Temporary test-only output for the captured eVolver generation 10 baseline.
     # See docs/registry-canary.md for mandatory access and state preflight.
