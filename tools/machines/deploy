@@ -6,7 +6,7 @@ usage() {
 Usage: tools/machines/deploy [--check] MACHINE [MACHINE ...]
 Machines: evolver, r640-0, t320-0 (space separated)
   --check   Evaluate the selected deployment profiles locally without SSH.
-  Default   Verify hosts, ask for confirmation and build on hosts in parallel.
+  Default   Verify hosts, confirm and build remote targets in parallel.
 
 Example: tools/machines/deploy evolver r640-0
 USAGE
@@ -22,6 +22,7 @@ esac
 cd -- "$(dirname -- "$0")/../.."
 declare -A selected=()
 targets=()
+names=()
 profiles=()
 for machine in "$@"; do
   case ${machine,,} in
@@ -34,13 +35,14 @@ for machine in "$@"; do
     exit 2
   fi
   selected[$name]=1
-  targets+=(".#$name")
+  names+=("$name")
   profiles+=(".#deploy.nodes.$name.profiles.system.path")
 done
 
 if $check; then
   exec nix path-info --derivation "${profiles[@]}"
 fi
+
 if [[ -v selected[t320-0] ]]; then
   cat >&2 <<'NOTICE'
 Read config/machines/t320-0/README.md before activation.
@@ -51,28 +53,51 @@ NOTICE
   [[ $answer == t320-0 ]] || exit 1
 fi
 
-
-# Match the committed revision checked by the R640 storage preflight.
+local_r640=false
+flake=.
 if [[ -v selected[r640-0] ]]; then
   revision=$(git rev-parse --verify HEAD)
   if ! git diff --quiet "$revision" --; then
     printf 'Commit tracked changes before deploying to r640-0.\n' >&2
     exit 1
   fi
-  tools/machines/r640-0/remote-check
+  origin=$(hostname -s)
+  if [[ $origin == r640-0 ]]; then
+    local_r640=true
+    tools/machines/r640-0/check --expected-head "$revision"
+  else
+    tools/machines/r640-0/remote-check
+  fi
   [[ $(git rev-parse --verify HEAD) == "$revision" ]] || exit 1
-  for i in "${!targets[@]}"; do
-    targets[i]="git+file://$PWD?rev=$revision${targets[i]#.}"
-  done
+  flake="git+file://$PWD?rev=$revision"
 fi
-for name in "${!selected[@]}"; do
+
+for name in "${names[@]}"; do
   case $name in
-    r640-0) continue ;;
+    r640-0)
+      if $local_r640; then continue; fi
+      targets+=("$flake#r640-0")
+      continue ;;
     eVolver) destination=root@root-evolver ;;
     t320-0) destination=ash@t320-0 ;;
   esac
   host=$(ssh "$destination" hostname -s)
   [[ $host == "$name" ]] || { printf 'Expected %s, found %s\n' "$name" "$host" >&2; exit 1; }
+  targets+=("$flake#$name")
 done
 
-exec nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
+if ! $local_r640; then
+  exec nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
+fi
+
+# deploy-rs uses SSH even for activation of locally built profiles.
+if (( ${#targets[@]} )); then
+  printf 'Remote deployments can finish even if the separate local R640 switch fails.\n' >&2
+fi
+read -r -p 'Activate r640-0 locally after any remote deployments succeed? [y/N] ' answer
+[[ ${answer,,} == y || ${answer,,} == yes ]] || exit 1
+if (( ${#targets[@]} )); then
+  nix build --no-link "$flake#nixosConfigurations.r640-0.config.system.build.toplevel"
+  nix run .#deploy-rs -- --interactive --targets "${targets[@]}"
+fi
+exec tools/machines/r640-0/switch --expected-head "$revision"

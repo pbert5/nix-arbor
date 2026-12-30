@@ -241,6 +241,20 @@ server profile. Legacy cluster state, dynamic enrollment, large media/storage
 services, NVIDIA tuning, and user-specific application lists are intentionally
 omitted.
 
+## Check the running system for known vulnerabilities
+
+Every Arbor host includes [vulnix](https://github.com/nix-community/vulnix/blob/master/doc/vulnix.1.md).
+After activation, run this as a regular user on the host you want to check.
+
+```sh
+vulnix --system
+```
+
+This scans the active system at `/run/current-system`. It downloads and caches
+NVD data on demand. Review matches against the package's applied patches and
+the services you actually use. Scans run manually so flake checks stay
+independent of the live vulnerability feed.
+
 ## Local CrowdSec detection
 
 See [Depot LAN protection](docs/depot-protection.md) for the separate relay integration.

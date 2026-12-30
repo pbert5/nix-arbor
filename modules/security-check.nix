@@ -18,6 +18,7 @@ let
       api = crowdsec.settings.config.api.server;
     in
     lib.any (p: (p.pname or "") == "git-annex") c.environment.systemPackages
+    && lib.any (p: (p.pname or "") == "vulnix") c.environment.systemPackages
     && c.services.clamav.updater.enable
     && !c.services.clamav.daemon.enable
     && c.systemd.timers.clamav-staging-scan.wantedBy == [ "timers.target" ]
