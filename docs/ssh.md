@@ -51,6 +51,7 @@ The current source-side private identity paths are:
 
 * `/home/ash/.ssh/deploy_rsa` for the operator/deployment identity;
 * `/home/ash/.ssh/r640-0` for the dedicated r640 machine identity;
+* `/home/ash/.ssh/arbor-r640-evolver-deployer` for T320 and eVolver from R640;
 * `/home/ash/.ssh/cluster-leader-ed25519` for the desktoptoodle leader identity;
 * `/home/ash/.ssh/bal-lab-glbrc-ed25519` for BAL Lab.
 
@@ -98,10 +99,11 @@ work should persist independently of the client connection.
 ## T320 static access
 
 The `t320-0` alias selects historical Tailscale endpoint `100.97.17.20` and
-the R640 identity `/home/ash/.ssh/r640-0`. Desktop uses `t320-0-desktop`
-with `/home/ash/.ssh/cluster-leader-ed25519`. T320 authorizes both existing
-public key sets for Ash. These routes use the shared static catalog without
-Registry; source identities and Tailscale reachability must already exist.
+the R640 Ed25519 key `/home/ash/.ssh/arbor-r640-evolver-deployer`.
+Desktop uses `t320-0-desktop` with `/home/ash/.ssh/cluster-leader-ed25519`.
+T320 authorizes both public keys for Ash.
+These routes use the shared static catalog without Registry. Source identities
+and Tailscale reachability must already exist.
 Laptop Toodle has no verified source identity/route in the inspected sources.
 See [the T320 migration notes](../config/machines/t320-0/README.md) for the
 unresolved laptop and historical NFS dependencies before activation.

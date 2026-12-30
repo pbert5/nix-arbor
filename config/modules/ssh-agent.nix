@@ -16,7 +16,7 @@ let
     "t320-0-desktop"
   ];
   expectedIdentityFiles = {
-    t320-0 = "/home/ash/.ssh/r640-0";
+    t320-0 = "/home/ash/.ssh/arbor-r640-evolver-deployer";
     t320-0-desktop = "/home/ash/.ssh/cluster-leader-ed25519";
     bal-lab = "/home/ash/.ssh/bal-lab-glbrc-ed25519";
     desktoptoodle = "/home/ash/.ssh/r640-0";

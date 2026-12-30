@@ -51,10 +51,11 @@ No runtime state or image cache was inspected during preparation.
 
 The static catalog uses the historical bootstrap Tailscale address
 `100.97.17.20`, without Registry or invented host fingerprints. From R640 use
-`t320-0` with `/home/ash/.ssh/r640-0`; from Desktop use `t320-0-desktop` with
-`/home/ash/.ssh/cluster-leader-ed25519`. T320 grants the existing public
-operator/deployment and R640 key sets to Ash. Private identities remain on
-the source machines. Routing and key possession have not been tested live.
+`t320-0` with `/home/ash/.ssh/arbor-r640-evolver-deployer`. From Desktop use
+`t320-0-desktop` with `/home/ash/.ssh/cluster-leader-ed25519`.
+T320 grants Ash the operator, deployment and R640 public keys.
+Private identities remain on the source machines. Use `ssh ash@t320-0`
+from R640. The Ash grant does not imply root access.
 No verified Laptop Toodle identity or routing was found; access from it
 remains blocked pending an operator-verified public key and source route.
 Do not assume canoodle or an unrelated operator key identifies that laptop.
