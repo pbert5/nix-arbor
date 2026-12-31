@@ -45,6 +45,25 @@ openssl x509 -in tls/fullchain.pem -checkend $((45 * 86400)) -noout
 test -f reloaded
 test ! -e tls/renewal/signed.pem
 
+# Media enrollment explicitly expands the T320 leaf. No other host, name
+# change or ordinary renewal may use this path.
+mkdir t320
+cp tls/ca.pem tls/key.pem t320/
+sed 's/r640-0/t320-0/g;s/auth\./romm./g' leaf.ext >t320.ext
+sign leaf.csr 90 t320.ext t320/fullchain.pem
+if bash "$renew" tls r640-0 plex; then exit 1; fi
+bash "$renew" t320 t320-0 plex whisparr
+stage=t320/media-enrollment
+grep -F 'DNS:romm.arbor.home.arpa, DNS:plex.arbor.home.arpa, DNS:whisparr.arbor.home.arpa' "$stage/extensions.cnf"
+sign "$stage/request.pem" 180 t320.ext "$stage/signed.pem"
+if bash "$renew" t320 t320-0 plex whisparr; then exit 1; fi
+sign "$stage/request.pem" 180 "$stage/extensions.cnf" "$stage/signed.pem"
+bash "$renew" t320 t320-0 plex whisparr
+openssl verify -CAfile t320/ca.pem -verify_hostname whisparr.arbor.home.arpa t320/fullchain.pem
+test ! -e "$stage/request.pem"
+bash "$renew" t320 t320-0
+test ! -e t320/renewal/request.pem
+
 export PGUSER=authentik PGDATABASE=authentik PGHOST="$root/run"
 initdb -D source-db --username=authentik --auth=trust --encoding=UTF8 --no-locale
 pg_ctl -D source-db -l source-db.log -o "-c listen_addresses='' -k '$PGHOST'" -w start

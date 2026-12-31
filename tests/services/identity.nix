@@ -29,7 +29,7 @@ let
         if host == "r640-0" then
           (builtins.elem fqdn sites."t320-0.${s.zone}".serverAliases) == enabled
         else
-          (sites ? ${fqdn}) == enabled
+          (sites ? ${fqdn}) == enabled && (c.systemd.sockets ? ${"arbor-media-" + name}) == enabled
       )
     ) mediaNames;
   annexSockets = c: lib.filter (lib.hasPrefix "arbor-annex") (builtins.attrNames c.systemd.sockets);
