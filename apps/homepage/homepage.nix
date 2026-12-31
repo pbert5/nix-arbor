@@ -84,7 +84,11 @@ let
 in
 {
   enable = true;
-  customJS = lib.optionalString secure (builtins.readFile ./account.js);
+  customJS = lib.optionalString secure (
+    builtins.replaceStrings [ "@authUrl@" ] [ snapshot.services.auth.url ] (
+      builtins.readFile ./account.js
+    )
+  );
   customCSS = builtins.readFile ./homepage.css;
   listenPort = snapshot.infrastructure.homepage;
   allowedHosts = lib.concatStringsSep "," dashboardHosts;

@@ -48,13 +48,38 @@
 }
 
 #arbor-account {
+  position: relative;
   align-self: center;
   color: #c4edff;
   background: #172638;
   border: 1px solid #38536c;
   border-radius: 1rem;
-  padding: .3rem .8rem;
   font-size: .875rem;
   overflow-wrap: anywhere;
   unicode-bidi: isolate;
+}
+#arbor-account summary {
+  cursor: pointer;
+  padding: .3rem .8rem;
+}
+#arbor-account > div {
+  position: absolute;
+  top: calc(100% + .4rem);
+  right: 0;
+  z-index: 50;
+  width: max-content;
+  padding: .25rem;
+  background: #172638;
+  border: 1px solid #38536c;
+  border-radius: .75rem;
+  box-shadow: 0 .5rem 1rem #0005;
+}
+#arbor-account a {
+  display: block;
+  padding: .6rem 1rem;
+  border-radius: .5rem;
+}
+#arbor-account a:is(:hover, :focus-visible) {
+  background: #38536c;
+  color: white;
 }
