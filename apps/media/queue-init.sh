@@ -14,6 +14,7 @@ else
       'download_dir = /data/downloads/incomplete' 'complete_dir = /data/downloads/complete' >"$file"
   fi
   sed -i -E '/^host_whitelist = /{ /sabnzbd\.arbor\.home\.arpa/!s/^host_whitelist = /host_whitelist = sabnzbd.arbor.home.arpa, /; }
+    s|^local_ranges = ,$|local_ranges = 100.64.0.0/10,|
     /^local_ranges = /{ /100\.64\.0\.0\/10/!s|^local_ranges = |local_ranges = 100.64.0.0/10, |; }
     s|^download_dir = Downloads/incomplete$|download_dir = /data/downloads/incomplete|
     s|^complete_dir = Downloads/complete$|complete_dir = /data/downloads/complete|' "$file"
