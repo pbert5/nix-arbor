@@ -121,6 +121,8 @@ in
       // lib.optionalAttrs identity {
         OIDC_ENABLED = "true";
         OIDC_PROVIDER = "authentik";
+        # Preserve existing local roles. New users receive Viewer.
+        OIDC_CLAIM_ROLES = "";
         OIDC_SERVER_APPLICATION_URL = "https://${authHost}/application/o/romm";
         OIDC_REDIRECT_URI = "${origin}/api/oauth/openid";
         OIDC_TLS_CACERTFILE = "/etc/arbor-ca.pem";
@@ -168,9 +170,10 @@ in
           set -eu
           test -s ${ca}
           test -f ${oidc}
+          test ! -L ${oidc}
           test "$(${pkgs.coreutils}/bin/stat -c '%u:%g:%a' ${oidc})" = 0:0:600
           ${pkgs.gawk}/bin/awk '
-            /^OIDC_CLIENT_ID=[^[:space:]]+$/ { id++; next }
+            /^OIDC_CLIENT_ID=arbor-romm$/ { id++; next }
             /^OIDC_CLIENT_SECRET=[^[:space:]]+$/ { secret++; next }
             { invalid = 1 }
             END { exit (invalid || id != 1 || secret != 1) }
