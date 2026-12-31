@@ -32,12 +32,20 @@ worker=$(docker run --pull=never --rm -d --network "$lab" --name "$lab" \
   -e AUTHENTIK_POSTGRESQL__HOST="$lab-db" -e AUTHENTIK_POSTGRESQL__PASSWORD=example \
   -e AUTHENTIK_POSTGRESQL__USER=authentik -e AUTHENTIK_POSTGRESQL__NAME=authentik \
   -e AUTHENTIK_WORKER__PROCESSES=1 "${mounts[@]}" "$(cat apps/authentik/image)" worker)
+# The stock source guards can finish importing after the brand appears.
 for ((trial=0; trial<120; trial++)); do
-  if [[ $(docker exec "$db" psql -U authentik -Atc 'select count(*) from authentik_brands_brand' 2>/dev/null) == 1 ]]; then
+  if [[ $(docker exec "$db" psql -U authentik -Atc "
+      SELECT count(*) FROM authentik_flows_flow
+      WHERE slug IN ('default-source-authentication', 'default-source-enrollment',
+                     'initial-setup', 'default-authentication-flow', 'default-user-settings-flow',
+                     'default-authenticator-totp-setup', 'default-authenticator-static-setup',
+                     'default-authenticator-webauthn-setup')
+      AND EXISTS (SELECT 1 FROM authentik_brands_brand)" 2>/dev/null) == 8 ]]; then
     break
   fi
   sleep 5
 done
+(( trial < 120 )) || { echo "Timed out importing default Authentik flows" >&2; exit 1; }
 {
   cat apps/authentik/{seed-users,passkeys,recovery,claims,oidc,authentik-homepage,account}.py
   echo 'bootstrap()'
