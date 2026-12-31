@@ -57,7 +57,7 @@ superusers may bypass provider policies and cannot serve as denial fixtures.
 | Homepage and R640 alias | Login redirect, API 401 | `arbor-homepage` opens account and certificate links | Without Homepage access both hosts deny entry | Check verified name on both hosts |
 | Depot, launcher and Munda | Login required | `arbor-warhammer` shows all three, local rules still apply | No cards, all three gateways deny data | Cards require the same group, verify app-local permissions |
 | Grafana, Registry and Coordination | Login required | `arbor-grafana` shows dashboards and aggregate counts, verify native Viewer login | No links, stats 403, direct gateway denied | Same card grant, check actual Grafana role |
-| Git-annex on R640 and T320 | Login required | `arbor-annex` shows both read-only indexes | No cards or index access | Same explicit group required |
+| Git-annex on R640 and T320 | Login required | `arbor-annex` shows both full webapps | No cards or webapp access | Same explicit group required |
 | RomM on T320 | Login required | `arbor-romm` shows library link, verify correct user, saves and role after login | No card, gateway denied | Same card grant, check native role separately |
 | Authentik administration, Hosts and CrowdSec | No cards, widget API 401 | Ordinary users have no admin tools | No links, alerts and bans 403 even for `arbor-administrators` alone | Exact `authentik Admins` membership shows tools and aggregate counts |
 

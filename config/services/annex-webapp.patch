@@ -9,7 +9,7 @@
 @@ -74,4 +75,5 @@
  	, remoteControl :: RemoteControl
  	, credPairCache :: CredPairCache
-+	, startAutomation :: MVar ()
++	, startAutomation :: MVar Bool
  	}
  
 @@ -93,4 +95,5 @@
@@ -20,13 +20,14 @@
  runAssistant :: AssistantData -> Assistant a -> IO a
 --- a/Assistant.hs
 +++ b/Assistant.hs
-@@ -11,4 +11,5 @@
+@@ -11,4 +11,6 @@
  module Assistant where
  
-+import Control.Concurrent.MVar (readMVar)
++import Control.Concurrent (forkIO, readMVar)
++import qualified System.Environment as Env
  import qualified Annex
  import Assistant.Common
-@@ -183,5 +184,12 @@
+@@ -183,5 +185,16 @@
  				]
  	
 -		mapM_ (startthread urlrenderer) threads
@@ -35,8 +36,12 @@
 +		if maybe False ("/annex/" `isPrefixOf`) listenhost && isNothing cannotrun
 +			then do
 +				mapM_ (startthread urlrenderer) webappthread
-+				liftIO . readMVar =<< getAssistant startAutomation
-+				mapM_ (startthread urlrenderer) (drop (length webappthread) threads)
++				void $ liftIO $ forkIO $ runAssistant d $ do
++					stored <- liftIO . readMVar =<< getAssistant startAutomation
++					when stored $ do
++						liftIO $ Env.unsetEnv "ARBOR_ANNEX_PRESENT"
++						liftAnnex $ Annex.changeState $ \s -> s { Annex.preferredcontentmap = Nothing }
++					mapM_ (startthread urlrenderer) (drop (length webappthread) threads)
 +			else mapM_ (startthread urlrenderer) threads
  		liftIO waitForTermination
  
@@ -105,7 +110,7 @@
  /noscript NoScriptR GET
 --- a/Assistant/WebApp/DashBoard.hs
 +++ b/Assistant/WebApp/DashBoard.hs
-@@ -75,8 +75,17 @@
+@@ -75,8 +75,18 @@
  dashboard :: Bool -> Widget
  dashboard warnNoScript = do
 +	app <- liftH getYesod
@@ -119,13 +124,14 @@
 +postStartAutomationR :: Handler ()
 +postStartAutomationR = do
 +	app <- getYesod
-+	void $ liftIO $ tryPutMVar (startAutomation $ assistantData app) ()
++	stored <- lookupPostParam "stored"
++	void $ liftIO $ tryPutMVar (startAutomation $ assistantData app) (stored == Just "yes")
 +	redirect DashboardR
  
  getDashboardR :: Handler Html
 --- a/templates/dashboard/main.hamlet
 +++ b/templates/dashboard/main.hamlet
-@@ -1,3 +1,14 @@
+@@ -1,3 +1,18 @@
  <div .col-sm-9>
 +  $if managed
 +    <div .alert .alert-info>
@@ -133,6 +139,10 @@
 +        <strong>Background automation is paused.
 +        <p>Starting the assistant can add files, merge changes and run scheduled jobs. Disk placement uses the present policy. Explicit actions still apply.
 +        <form method=post action="@{StartAutomationR}">
++          <div>
++            <label>
++              <input type=checkbox name=stored value=yes>
++              Use saved placement rules instead. This may download or drop files.
 +          <button .btn .btn-primary type=submit>Start background automation
 +      $else
 +        Background automation is active for this session.
@@ -160,3 +170,57 @@
 +	let pc' = M.unionWith combiner (M.union keep pc) rc
  	return (pc', rc)
    where
+--- a/Assistant/Restart.hs
++++ b/Assistant/Restart.hs
+@@ -26,4 +26,5 @@
+ 
+ import Control.Concurrent
++import qualified System.Environment as Env
+ #ifndef mingw32_HOST_OS
+ import System.Posix (signalProcess, sigTERM)
+@@ -73,6 +74,13 @@
+ newAssistantUrl :: OsPath -> IO URLString
+ newAssistantUrl repo = do
+-	startAssistant repo
+-	geturl
++	-- A managed restart returns via nginx and the same systemd socket.
++	-- Never spawn an unprotected assistant on a new TCP port.
++	selection <- Env.lookupEnv "ARBOR_ANNEX_SELECTION"
++	case selection of
++		Nothing -> startAssistant repo >> geturl
++		Just f -> do
++			writeFileString (toOsPath f) (fromOsPath repo ++ "\n")
++			void $ forkIO $ threadDelay 1000000 >> terminateSelf
++			return "/annex/"
+   where
+ 	geturl = do
+@@ -113,5 +121,5 @@
+  -}
+ startAssistant :: OsPath -> IO ()
+-startAssistant repo = void $ forkIO $ do
++startAssistant repo = unlessM (isJust <$> Env.lookupEnv "ARBOR_ANNEX_SELECTION") $ void $ forkIO $ do
+ 	program <- fromOsPath <$> programPath
+ 	let p = (proc program ["assistant"]) { cwd = Just (fromOsPath repo) }
+--- a/Assistant/WebApp/OtherRepos.hs
++++ b/Assistant/WebApp/OtherRepos.hs
+@@ -16,4 +16,5 @@
+ import Utility.Yesod
+ import Assistant.Restart
++import qualified System.Environment as Env
+ 
+ getRepositorySwitcherR :: Handler Html
+@@ -24,5 +25,6 @@
+ listOtherRepos :: IO [(String, String)]
+ listOtherRepos = do
+-	dirs <- readAutoStartFile
++	primary <- Env.lookupEnv "ARBOR_ANNEX_PRIMARY"
++	dirs <- nub . (map toOsPath (maybeToList primary) ++) <$> readAutoStartFile
+ 	pwd <- getCurrentDirectory
+ 	gooddirs <- filterM isrepo $
+@@ -35,4 +37,6 @@
+ getSwitchToRepositoryR :: FilePath -> Handler Html
+ getSwitchToRepositoryR repo = do
++	choices <- liftIO listOtherRepos
++	unless (repo `elem` map snd choices) notFound
+ 	let repo' = toOsPath repo
+ 	liftIO $ addAutoStartFile repo' -- make this the new default repo

@@ -4,6 +4,7 @@
   lib,
 }:
 let
+  annexSockets = c: lib.filter (lib.hasPrefix "arbor-annex") (builtins.attrNames c.systemd.sockets);
   stagedLogin =
     host: option:
     (config.flake.nixosConfigurations.${host}.extendModules {
@@ -33,7 +34,7 @@ let
       s = c.arbor.services.snapshot;
       tcp = c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
     in
-    assert !(c.systemd.sockets ? arbor-annex);
+    assert annexSockets c == [ ];
     assert builtins.elem 443 tcp;
     assert lib.all (port: !(builtins.elem port tcp)) [
       8095
@@ -76,7 +77,7 @@ let
         in
         assert c.arbor.services.identity.enable && c.arbor.services.identity.homepageOnly;
         assert builtins.elem 443 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
-        assert !(c.systemd.sockets ? arbor-annex);
+        assert annexSockets c == [ ];
         assert s.services.depot.port == 19096 && s.services.romm.direct;
         assert s.services.auth.url == "https://auth.arbor.home.arpa";
         assert s.services.romm.url == "http://romm.arbor.home.arpa";
@@ -101,10 +102,30 @@ let
         assert c.services.homepage-dashboard.enable == (host == "r640-0");
         assert c.services.coredns.enable && c.services.nginx.enable;
         assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
-        assert c.systemd.sockets.arbor-annex.socketConfig.SocketMode == "0600";
-        assert c.systemd.sockets.arbor-annex.socketConfig.SocketUser == c.services.nginx.user;
-        assert c.systemd.services.arbor-annex.serviceConfig.PrivateNetwork;
-        assert c.systemd.services.arbor-annex.serviceConfig.ProtectSystem == "strict";
+        assert
+          annexSockets c == (
+            if host == "r640-0" then
+              [ "arbor-annex-local" ]
+            else
+              [
+                "arbor-annex-big"
+                "arbor-annex-fast"
+              ]
+          );
+        assert lib.all (
+          unit:
+          let
+            sock = c.systemd.sockets.${unit}.socketConfig;
+            svc = c.systemd.services.${unit}.serviceConfig;
+          in
+          sock.SocketMode == "0600"
+          && sock.SocketUser == c.services.nginx.user
+          && svc.PrivateDevices
+          && svc.PrivatePIDs
+          && svc.NonBlocking
+          && svc.ProtectSystem == "strict"
+          && svc.RootDirectory == "/run/${unit}-root"
+        ) (annexSockets c);
         assert s.services.depot.upstreamUrl == "http://127.0.0.1:19099";
         assert s.infrastructure.depotLegacy == 19096 && !(c.systemd.services ? arbor-depot-key);
         assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
@@ -119,8 +140,9 @@ let
             && c.virtualisation.oci-containers.containers.romm.environment.DISABLE_USERPASS_LOGIN == "false"
           );
         {
-          annex = c.systemd.services.arbor-annex.serviceConfig.ExecStart;
-          gitDir = c.systemd.services.arbor-annex.environment.GIT_DIR;
+          annex = "${c.system.build.arborAnnex}/bin";
+          start = ../../config/services/annex-start.sh;
+          repos = (import ../../config/services/annex-inventory.nix).${host};
           nginx = c.environment.etc."nginx/nginx.conf".source;
           guard = c.environment.etc."arbor/services/ingress.nft".source;
           ip = s.hosts.${host};
@@ -177,6 +199,7 @@ pkgs.runCommand "arbor-identity"
       openssl
       diffutils
       git
+      lsof
       nginx
       python3
     ];

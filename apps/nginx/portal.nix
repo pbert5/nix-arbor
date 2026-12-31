@@ -6,6 +6,8 @@
   dashboards,
   webSSO,
   central,
+  pkgs,
+  host,
 }:
 let
   inherit (snapshot) services infrastructure;
@@ -48,7 +50,7 @@ let
         map
           (host: {
             name = "Git-annex · ${host}";
-            description = "Read-only repository index";
+            description = "Open the Git-annex webapp";
             href = "https://${host}.${snapshot.zone}/annex/";
           })
           [
@@ -127,6 +129,17 @@ let
       }
     ''
   );
+  annex = import ./annex.nix {
+    inherit
+      lib
+      pkgs
+      host
+      central
+      claims
+      grantMaps
+      grants
+      ;
+  };
 in
 {
   maps =
@@ -137,43 +150,8 @@ in
         ~^1:.+ @arbor_${name};
       }
     '') widgets;
-  annexMaps = lib.optionalString webSSO (
-    lib.optionalString (!central) (grantMaps {
-      inherit (grants) Annex;
-    })
-    + ''
-      map "$arbor_Annex:$arbor_username" $arbor_annex_route {
-        default @arbor_denied;
-        ~^1:.+ @arbor_annex;
-      }
-    ''
-  );
-  annexLocations = {
-    "= /annex/".extraConfig = ''
-      auth_request /outpost.goauthentik.io/auth/nginx;
-      error_page 401 = @annex_login;
-      ${claims}
-      auth_request_set $arbor_cookie $upstream_http_set_cookie;
-      root /dev/null;
-      try_files /absent $arbor_annex_route;
-    '';
-    "@annex_login".extraConfig = ''
-      internal;
-      add_header Set-Cookie $arbor_cookie always;
-      return 302 https://$host/outpost.goauthentik.io/start?rd=https://$host/annex/;
-    '';
-    "@arbor_annex".extraConfig = ''
-      internal;
-      proxy_pass_request_headers off;
-      proxy_pass_request_body off;
-      proxy_set_header Content-Length "";
-      proxy_pass http://unix:/run/arbor-annex.sock;
-      add_header Cache-Control "private, no-store" always;
-      add_header Set-Cookie $arbor_cookie always;
-      add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" always;
-      add_header Referrer-Policy no-referrer always;
-    '';
-  };
+  annexMaps = lib.optionalString webSSO annex.maps;
+  annexLocations = annex.locations;
   headers =
     claims
     + ''

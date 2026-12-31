@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   snapshot,
   host,
   dashboards,
@@ -21,6 +22,8 @@ let
       dashboards
       webSSO
       central
+      pkgs
+      host
       ;
   };
   addr = hosts.${host};
@@ -199,8 +202,14 @@ in
   commonHttpConfig = ''
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
-    map $remote_addr $arbor_original {
+    # Native webapp URLs carry a per-process token. Keep the query out
+    # of both the local and relayed outpost headers.
+    map $request_uri $arbor_forward_url {
+      ~^/annex/ https://$host/annex/;
       default https://$host$request_uri;
+    }
+    map $remote_addr $arbor_original {
+      default $arbor_forward_url;
       ${lib.optionalString central "${hosts.t320-0} $http_x_original_url;"}
     }
     map $uri $arbor_log_uri {

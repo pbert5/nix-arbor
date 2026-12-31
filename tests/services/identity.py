@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 
 hosts = json.loads(Path(sys.argv[1]).read_text())
 root = Path.cwd()
@@ -38,6 +39,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public")
         elif self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
+            assert "auth=" not in self.headers["X-Original-URL"]
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
             self.send_response({"annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
@@ -87,7 +89,7 @@ context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected, method="GET", origin=None):
+def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
@@ -97,7 +99,7 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
                                           "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
                                           "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
-        assert response.status == expected, (port, host, path, response.status)
+        assert response.status == expected, (port, host, urlsplit(path).path, response.status)
         if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/")):
             assert response.headers.get_all("X-Arbor-User") == ["verified-user"]
             assert "no-store" in response.headers["Cache-Control"]
@@ -105,15 +107,9 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
             assert "X-Arbor-User" not in response.headers
         if path.startswith("/annex/") and expected == 200:
             assert "no-store" in response.headers["Cache-Control"]
-            body = response.read()
-            assert name.encode() in body and b"Read only" in body
-            if path.endswith("?repo=Missing"):
-                assert b"Annex unavailable" in body and b"tracked&gt;" not in body
-            elif name == "t320-0":
-                assert b"&lt;tracked&gt;" in body and b"untracked" not in body
-                assert b"contents" not in body and not Path("fsmonitor-ran").exists()
-            else:
-                assert b"No repositories configured" in body
+            assert response.headers["Referrer-Policy"] == "no-referrer"
+            if contains:
+                assert contains in response.read(), urlsplit(path).path
         if expected == 308:
             assert response.headers["Location"] == "https://arbor.home.arpa" + path
         elif name == "auth" and path.startswith("/trust/") and expected == 200:
@@ -126,30 +122,76 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
         return response.headers
 
 
-def start_annex(host, cfg):
-    command = cfg["annex"].split()
-    if host == "t320-0":
-        repo = root / "sample"
-        subprocess.run(["git", "init", "-q", repo], check=True)
-        (repo / ".git/annex").mkdir()
-        (repo / "<tracked>").write_text("contents")
-        (repo / "untracked").write_text("contents")
+def start_annex(name, cfg):
+    home = root / name
+    home.mkdir()
+    repo = home / "archive"
+    env = dict(os.environ, PATH=cfg["annex"] + ":" + os.environ["PATH"], HOME=str(home),
+               GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.org",
+               GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.org")
+    uuid = cfg["repos"][name].get("uuid", "new")
+    if uuid != "new":
         def git(*args):
-            subprocess.run(["git", "-C", repo, *args], check=True)
-        git("add", "<tracked>")
-        git("config", "annex.uuid", "87654321-4321-4321-4321-123456789abc")
-        git("config", "core.fsmonitor", f"touch {root}/fsmonitor-ran; false")
-        command[-2] = str(root / "repositories.json")
-        Path(command[-2]).write_text(json.dumps({"Sample": str(repo), "Missing": str(root / "absent")}))
-    path = str(root / (host + ".sock"))
+            return subprocess.check_output(["git", "-C", repo, *args], env=env)
+        repo.mkdir()
+        git("init", "-q")
+        git("annex", "init", name)
+        git("config", "annex.uuid", uuid)
+        # Force opposite preferences on synthetic content. Both automatic
+        # operations should disappear without rewriting the saved rule.
+        (repo / "present").write_text("present")
+        (repo / "missing").write_text("missing")
+        git("annex", "add", "present", "missing")
+        git("commit", "-qm", "fixture")
+        git("annex", "drop", "--force", "missing")
+        git("annex", "wanted", ".", "include=missing")
+        get = ("annex", "find", "--want-get", "--not", "--in", ".")
+        drop = ("annex", "find", "--want-drop", "--in", ".")
+        assert git(*get).strip() == b"missing" and git(*drop).strip() == b"present"
+        env["ARBOR_ANNEX_PRESENT"] = uuid
+        assert not git(*get) and not git(*drop)
+        assert git("annex", "wanted", ".").strip() == b"include=missing"
+        git("config", "remote.test-tape.annex-externaltype", "ltfs")
+        git("config", "remote.test-tape.annex-ignore", "true")
+        git("config", "remote.test-tape.annex-sync", "false")
+        (repo / "untracked").write_text("untouched")
+    path = str(home / "app.sock")
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(path)
         listener.listen()
+        listener.setblocking(False)
         fd = listener.fileno()
         processes.append(subprocess.Popen(
-            ["bash", "-c", f'exec 3<&{fd}; exec "$@"', "viewer", *command],
-            pass_fds=[fd], env=dict(os.environ, GIT_DIR=cfg["gitDir"])))
+            ["bash", "-c", f'exec 3<&{fd}; export LISTEN_PID=$$ LISTEN_FDS=1; exec bash "$@"',
+             "webapp", cfg["start"], name, repo, uuid], pass_fds=[fd], env=env))
     return path
+
+
+def test_annex(port, host, cfg):
+    for route in ["/annex/", "/annex/source.tar.gz"]:
+        for cookie, status in [("", 302), ("yes", 403), ("no", 403), ("missing", 403),
+                               ("admin", 403), ("error", 500), ("annex", 200)]:
+            request(port, host, route, cookie, status, contains=host.encode() if route.endswith("/") else None)
+    for name in cfg["repos"]:
+        prefix = f"/annex/{name}/"
+        for cookie, status in [("", 302), ("yes", 403), ("admin", 403), ("missing", 403)]:
+            request(port, host, prefix + "config", cookie, status)
+        location = urlsplit(request(port, host, prefix, "annex", 303)["Location"])
+        assert location.path == prefix and location.query.startswith("auth=")
+        query = "?" + location.query
+        request(port, host, prefix + query, "annex", 200, contains=b"Background automation is paused")
+        request(port, host, prefix + "config" + query, "annex", 200, contains=prefix.encode())
+        request(port, host, prefix + "static/css/bootstrap.css", "annex", 200)
+        action = prefix + "start-automation"
+        request(port, host, action + query, "admin", 403, "POST")
+        request(port, host, action, "annex", 403, "POST")
+        request(port, host, prefix + query, "annex", 200, contains=b"Background automation is paused")
+        if name == "local":
+            request(port, host, action + query, "annex", 303, "POST")
+            request(port, host, prefix + query, "annex", 200, contains=b"Background automation is active")
+        else:
+            sentinel = root / name / "archive" / "untracked"
+            assert not sentinel.is_symlink() and sentinel.read_text() == "untouched"
 
 
 def test_recovery(port):
@@ -194,9 +236,10 @@ try:
         if not i and not staged:
             assert "19099" in guard
         conf = Path(cfg["nginx"]).read_text()
-        assert ("/run/arbor-annex.sock" in conf) == web
+        assert ("/run/arbor-annex-" in conf) == web
         if web:
-            conf = conf.replace("/run/arbor-annex.sock", start_annex(host, cfg))
+            for name in cfg["repos"]:
+                conf = conf.replace(f"/run/arbor-annex-{name}.sock", start_annex(name, cfg))
         assert ("127.0.0.1:3080" in conf) == (i == 0)
         if i and not staged:
             assert "proxy_cookie_flags ~ secure;" in conf
@@ -264,13 +307,7 @@ try:
                 assert response.read() == (root / "guide" / filename).read_bytes()
             connection.close()
         if web:
-            for cookie, status in [("", 302), ("yes", 403), ("no", 403), ("missing", 403),
-                                   ("admin", 403), ("error", 500), ("annex", 200)]:
-                request(port, host, "/annex/", cookie, status)
-            request(port, host, "/annex/", "annex", 501, "POST")
-            if i:
-                request(port, host, "/annex/?repo=Missing", "annex", 200)
-                assert not (root / "absent").exists()
+            test_annex(port, host, cfg)
         if not i and web:
             for name in ("", host):
                 for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),
@@ -341,4 +378,4 @@ finally:
 for log in (errors, root / "access.log"):
     contents = log.read_text()
     assert "/unrelated-log-control" in contents, log
-    assert canary not in contents, log
+    assert canary not in contents and "?auth=" not in contents, log

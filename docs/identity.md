@@ -34,7 +34,7 @@ and resets. Each person sets up MFA before their first session. For a lost
 administrator or R640 outage, use the [recovery runbook](identity-recovery.md).
 
 The default `arbor.services.identity.webSSO` profile puts Authentik in front of
-Homepage, the Git-annex viewers, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
+Homepage, the Git-annex webapps, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
 providers and restricts each application to its group. Assign users explicitly
 to `arbor-homepage`, `arbor-annex`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
 Grafana and RomM also support native Arbor sign-in with a verified address.
@@ -48,34 +48,44 @@ Non-browser clients without an Authentik session may fail. Setting
 `identity.homepageOnly = true` restores the earlier HTTP application routes
 and direct access. Treat rollback as reopening access.
 
-## Read-only Git-annex viewers
+## Git-annex webapps
 
-Switch R640 first so its Authentik worker can install the separate T320
-provider, then T320. Both use their existing certificates. Give approved
-viewers `arbor-homepage` and `arbor-annex` in Authentik, then sign in again.
-The Git-annex section links to [R640](https://r640-0.arbor.home.arpa/annex/)
-and [T320](https://t320-0.arbor.home.arpa/annex/). The group covers **all**
-listed filenames on both hosts. No memberships are added automatically.
+Switch R640 first to provision the T320 Authentik provider, then T320.
+Give only trusted operators `arbor-annex`. The group starts empty and
+administrator status alone grants no access. Members also need
+`arbor-homepage` to use Homepage and its R640 host alias. The cards open
+[R640](https://r640-0.arbor.home.arpa/annex/) and
+[T320](https://t320-0.arbor.home.arpa/annex/). Sign in again after a
+membership change. Members share full control of the listed repositories,
+including changing remotes, scheduling transfers and deleting data.
 
-Each list starts empty. To opt in an existing working tree, set this option
-in that host's NixOS configuration and switch it. Use a string path outside
-home directories, never a Nix path literal.
+The [inventory](../config/services/annex-inventory.nix) is explicit.
+R640 creates an empty, unpaired annex under
+`/var/lib/arbor-annex-local/archive` on first authorized open. It does
+not import the NAS archive. T320 opens the existing `/big/GameLibrary`
+and `/fast/GameLibrary` trees as their owner. Both mounts, repository
+formats and UUIDs must match. The service namespace exposes only the disk
+trees and private state for persistent writes. It excludes nested mounts,
+Ash's other files, tape lab, LTFS helper, IBM library devices and container
+socket. Existing LTFS remotes stay ignored with automatic sync disabled.
 
-```nix
-arbor.services.annex.repositories.Archive = "/srv/example-annex";
-```
+Each app uses the [patched Git-annex webapp](../config/services/annex-webapp.patch)
+on an nginx-only socket. The dashboard and configuration work immediately.
+Background scans, watchers, schedules and transfers start only after
+**Start background automation**. This affects all users of that repository
+until the process stops. Closing the browser does not stop it. Use the
+webapp shutdown control to end the session. A restart or repository switch
+returns to the host menu and the next session starts paused. Additional
+local repositories belong in that instance's private home directory.
 
-The dynamic service user needs traversal and read access to the existing
-`.git/config`, `.git/index` and the presence of `.git/annex`. Check permissions
-before opting in. Keep private repositories out of the list. No repository
-is initialized and no permissions are changed. Missing or unreadable annexes
-show as unavailable. The viewer shows the local annex UUID and tracked
-paths from a full, self-contained Git index, including ordinary Git files.
-Sparse and split indexes, bare repositories and linked worktrees are
-unsupported. The viewer does not check content availability.
-It never reads file contents from the working tree, serves downloads, runs
-the assistant or contacts peers. The built-in `git annex webapp` starts the
-assistant and is deliberately excluded.
+The default `present` rule keeps files where they are. R640 sets it in
+the new repository. The webapp applies it in memory for the managed disk
+UUIDs, preserving saved preferences including the SSD's custom rule.
+Required content still applies. **Use saved placement rules** opts back
+into the repositories' own preferences when starting automation. This
+can download or drop files. Even with `present`, starting automation can
+add files, merge changes, run jobs and sync peers. Explicit actions take
+effect immediately. Leave automation paused for initial inspection.
 
 ## Trust and files
 

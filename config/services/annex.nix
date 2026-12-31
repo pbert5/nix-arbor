@@ -5,59 +5,105 @@
   ...
 }:
 let
-  cfg = config.arbor.services;
-  inherit (cfg) identity;
+  inherit (config.arbor.services) identity;
   host = config.networking.hostName;
-  # ls-files can read an external index without loading the repository's
-  # hooks, remotes, fsmonitor command or other local Git configuration.
-  empty = pkgs.runCommand "arbor-annex-empty" { } ''
-    mkdir -p "$out"/{refs,objects}
-    echo 'ref: refs/heads/main' > "$out/HEAD"
-  '';
-  repos = pkgs.writeText "annex-repositories.json" (builtins.toJSON cfg.annex.repositories);
+  repos = (import ./annex-inventory.nix).${host};
+  package = pkgs.haskell.lib.appendPatch pkgs.git-annex ./annex-webapp.patch;
+  start = pkgs.writeShellScript "start-arbor-annex" (builtins.readFile ./annex-start.sh);
+  units = f: lib.mapAttrs' (name: repo: lib.nameValuePair "arbor-annex-${name}" (f name repo)) repos;
+  disks = lib.filterAttrs (_: r: r ? uuid) repos;
+  bind = path: "${path}:${path}:norbind";
 in
 {
-  options.arbor.services.annex.repositories = lib.mkOption {
-    type = lib.types.attrsOf (lib.types.strMatching "/[^\n]+");
-    default = { };
-    description = "Named existing Git-annex working trees to show on this host. No discovery.";
-  };
-
   config = lib.mkIf (identity.enable && identity.webSSO && !identity.homepageOnly) {
-    systemd.sockets.arbor-annex = {
-      description = "Private Git-annex index socket for nginx";
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = "/run/arbor-annex.sock";
-        SocketUser = config.services.nginx.user;
-        SocketMode = "0600";
-        RemoveOnStop = true;
-      };
-    };
-    systemd.services.arbor-annex = {
-      description = "Read-only Git-annex repository index";
-      requires = [ "arbor-annex.socket" ];
-      after = [ "arbor-annex.socket" ];
-      environment = {
-        GIT_DIR = "${empty}";
-        GIT_CONFIG_NOSYSTEM = "1";
-        GIT_CONFIG_GLOBAL = "/dev/null";
-        GIT_OPTIONAL_LOCKS = "0";
-        GIT_NO_LAZY_FETCH = "1";
-      };
-      path = [ pkgs.git ];
-      serviceConfig = {
-        ExecStart = "${pkgs.python3}/bin/python3 -I ${./annex.py} ${host} ${repos} ${pkgs.git-annex.version}";
-        DynamicUser = true;
-        NoNewPrivileges = true;
-        PrivateNetwork = true;
-        RestrictAddressFamilies = [ "AF_UNIX" ];
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateDevices = true;
-        MemoryMax = "512M";
-        UMask = "0077";
-      };
+    system.build.arborAnnex = package;
+    systemd.sockets = units (
+      name: _: {
+        description = "Git-annex ${name} webapp socket for nginx";
+        wantedBy = [ "sockets.target" ];
+        socketConfig = {
+          ListenStream = "/run/arbor-annex-${name}.sock";
+          SocketUser = config.services.nginx.user;
+          SocketMode = "0600";
+          RemoveOnStop = true;
+        };
+      }
+    );
+    systemd.services = units (
+      name: repo:
+      let
+        unit = "arbor-annex-${name}";
+        state = "/var/lib/${unit}";
+        peers = lib.mapAttrsToList (_: r: "${r.path} ${r.uuid}") (removeAttrs disks [ name ]);
+      in
+      {
+        description = "Git-annex webapp for ${repo.title}";
+        requires = [ "${unit}.socket" ];
+        after = [ "${unit}.socket" ];
+        unitConfig = lib.optionalAttrs (disks != { }) {
+          ConditionPathIsMountPoint = lib.mapAttrsToList (_: r: r.mount) disks;
+          ConditionPathIsDirectory = lib.mapAttrsToList (_: r: "${r.path}/.git/annex") disks;
+        };
+        environment = {
+          HOME = state;
+          GIT_AUTHOR_NAME = "Arbor Git-annex";
+          GIT_AUTHOR_EMAIL = "annex@${host}.arbor.home.arpa";
+          GIT_COMMITTER_NAME = "Arbor Git-annex";
+          GIT_COMMITTER_EMAIL = "annex@${host}.arbor.home.arpa";
+          ARBOR_ANNEX_PRESENT = lib.concatStringsSep " " (lib.mapAttrsToList (_: r: r.uuid) disks);
+        };
+        path = with pkgs; [
+          package
+          git
+          lsof
+          openssh
+          rsync
+          gnupg
+          magic-wormhole
+        ];
+        serviceConfig = {
+          ExecStart = "${start} ${name} ${repo.path} ${repo.uuid or "new"} ${lib.concatStringsSep " " peers}";
+          NonBlocking = true;
+          User = if repo.create or false then "arbor-annex" else "ash";
+          Group = if repo.create or false then "arbor-annex" else "home-share";
+          StateDirectory = unit;
+          StateDirectoryMode = "0700";
+          # Minimal filesystem with only the disk repositories and private
+          # service state writable. Never inherit nested mounts or Ash's home.
+          RootDirectory = "/run/${unit}-root";
+          BindReadOnlyPaths = [
+            "/nix/store"
+            "/bin/sh"
+            "/usr/bin/env"
+            "/etc/passwd"
+            "/etc/group"
+            "/etc/hosts"
+            "/etc/resolv.conf"
+            "/etc/ssl/certs"
+          ];
+          BindPaths =
+            lib.mapAttrsToList (_: r: bind r.path) disks
+            # big's existing fast_ssd remote uses this host alias.
+            ++ lib.optional (disks ? fast) "${disks.fast.path}:/home/ash/fast/GameLibrary:norbind";
+          PrivateDevices = true;
+          PrivatePIDs = true;
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          CapabilityBoundingSet = "";
+          RestrictNamespaces = true;
+          UMask = "0027";
+          StandardOutput = "null";
+        };
+      }
+    );
+    systemd.tmpfiles.rules = lib.mapAttrsToList (
+      name: _: "d /run/arbor-annex-${name}-root 0755 root root -"
+    ) repos;
+    users.groups.arbor-annex = lib.mkIf (host == "r640-0") { };
+    users.users.arbor-annex = lib.mkIf (host == "r640-0") {
+      isSystemUser = true;
+      group = "arbor-annex";
     };
   };
 }
