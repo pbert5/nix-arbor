@@ -74,7 +74,7 @@ assert
   ];
 assert check false false && check true false && check false true && check true true;
 pkgs.runCommand "arbor-media" { } ''
-  for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,release,verify,test-sockets}; do
+  for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,release,verify,test-sockets,queue-init.sh}; do
     ${pkgs.bash}/bin/bash -n "$script"
   done
   touch "$out"

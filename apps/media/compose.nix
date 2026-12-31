@@ -18,6 +18,11 @@ let
   };
   library = bind "${data}/public/library" "/data/library";
   shared = bind "${data}/public" "/data";
+  queueInit = [
+    "/bin/bash"
+    "-c"
+    (builtins.replaceStrings [ "$" ] [ "$$" ] (builtins.readFile ./queue-init.sh))
+  ];
   media = {
     plex = {
       environment = {
@@ -39,15 +44,18 @@ let
     prowlarr = { };
     bazarr.volumes = [ library ];
     qbittorrent = {
+      entrypoint = queueInit;
       environment.WEBUI_PORT = toString ports.qbittorrent;
       volumes = [ (bind "${data}/public/downloads" "/data/downloads") ];
     };
     privatequeue = {
+      entrypoint = queueInit;
       environment.WEBUI_PORT = toString ports.privatequeue;
       volumes = [ (bind "${data}/private/downloads" "/data/downloads") ];
     };
     tautulli = { };
     lidarr.volumes = [ shared ];
+    sabnzbd.entrypoint = queueInit;
     sabnzbd.volumes = [ (bind "${data}/public/downloads" "/data/downloads") ];
     jellyfin.volumes = [ library ];
     whisparr.volumes = [ (bind "${data}/private" "/data") ];

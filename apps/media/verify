@@ -31,8 +31,8 @@ check() {
   port=$(jq -r --arg app "$app" '.[$app] // empty' ports.json)
   if [[ -n $port ]]; then
     local code
-    code=$("${ns[@]}" curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$port/") || return 1
-    [[ $code =~ ^([23][0-9][0-9]|401|403)$ ]] || { echo "$app returned HTTP $code"; return 1; }
+    code=$("${ns[@]}" curl -H "Host: $app.arbor.home.arpa" -H 'X-Forwarded-Proto: https' --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$port/") || return 1
+    [[ $code =~ ^([23][0-9][0-9]|401)$ ]] || { echo "$app returned HTTP $code"; return 1; }
   fi
   echo "$app $mode OK"
 }
