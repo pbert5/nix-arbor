@@ -164,7 +164,7 @@ if (( EUID == 0 )); then
 elif [[ $(git -C "$repo_root" rev-parse HEAD) != "$head" ]]; then
   fail "system activated but Arbor HEAD changed. Skipping app reconciliation."
 else
-  if [[ -z $checkout_status || -n $expected_head ]]; then
+  if [[ -z $checkout_status ]]; then
     "$repo_root/tools/arbor/apps" reconcile homepage || fail "system activated, Homepage reconciliation incomplete"
   else
     echo "Local Arbor edits present. Skipping Homepage reconciliation." >&2

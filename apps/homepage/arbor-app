@@ -49,6 +49,36 @@ if [[ ! -r $base || ! -d $state ]]; then
 fi
 exec 9<"$state"
 flock -n 9 || fail 'another release is in progress'
+if [[ $action != status ]]; then
+  [[ -w $state && $EUID != 0 ]] || fail 'run as the R640 app operator'
+fi
+# Keep both selections until a restart has passed the HTTP probe. A killed
+# deploy can be resumed even when the service is down or has no active marker.
+journal=$state/pending
+if [[ -f $journal ]]; then
+  [[ $action != status ]] || fail 'interrupted activation, run reconcile homepage'
+  read -r old target < "$journal"
+  [[ $old =~ ^(base|releases/[a-f0-9]{40})$ && $target =~ ^releases/[a-f0-9]{40}$ ]] ||
+    fail 'invalid activation record'
+  selected=base
+  if [[ -L $state/current ]]; then selected=$(readlink "$state/current"); fi
+  [[ $selected == "$target" || $selected == "$old" ]] || fail 'unexpected selection during recovery'
+  if [[ $selected == "$target" && $(cat "$active" 2>/dev/null) == "$(realpath -e "$state/$target")" ]] && healthy; then
+    echo 'Confirmed healthy interrupted release.'
+  else
+    if [[ $old == base ]]; then
+      if [[ -L $state/current ]]; then unlink "$state/current"; fi
+      read -r _ restored < "$base"
+    else
+      select_release "$old"
+      restored=$(realpath -e "$state/$old")
+    fi
+    restart "$restored" || fail 'recovery failed, previous selection retained'
+    unlink "$journal"
+    fail 'restored previous dashboard after interruption, inspect before retrying'
+  fi
+  unlink "$journal"
+fi
 previous=
 if [[ -L $state/current ]]; then
   previous=$(readlink "$state/current")
@@ -64,7 +94,6 @@ echo "Selected $revision ($bundle)"
 [[ $(cat "$active") == "$bundle" ]] || fail 'running release differs from selection'
 healthy || fail 'existing dashboard is unhealthy'
 if [[ $action == status ]]; then echo 'Homepage healthy'; exit 0; fi
-[[ -w $state && $EUID != 0 ]] || fail 'run as the R640 app operator'
 if ! git merge-base --is-ancestor "$revision" "$candidate"; then
   if [[ $action == reconcile ]] && git merge-base --is-ancestor "$candidate" "$revision"; then
     echo 'Keeping newer Homepage release.'
@@ -84,11 +113,15 @@ next=$(nix build --out-link "$state/$target" --print-out-paths "git+file://$root
   fail 'incomplete dashboard bundle'
 [[ $(git rev-parse HEAD) == "$candidate" && $(cat "$active") == "$bundle" ]] ||
   fail 'checkout or running release changed during build'
+printf '%s %s\n' "${previous:-base}" "$target" > "$journal.$$"
+mv -T "$journal.$$" "$journal"
 select_release "$target"
 if [[ $next != "$bundle" ]] && ! restart "$next"; then
   echo 'Activation failed, restoring the previous selection.' >&2
   if [[ -n $previous ]]; then select_release "$previous"; else unlink "$state/current"; fi
   restart "$bundle" || fail 'recovery needs operator attention'
+  unlink "$journal"
   fail 'previous dashboard restored'
 fi
+unlink "$journal"
 echo "Homepage ready at $candidate ($next)"

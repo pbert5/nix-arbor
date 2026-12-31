@@ -61,7 +61,9 @@ The release link in /var/lib/arbor-homepage selects a Nix store bundle.
 The app resolves it once per start. A lock serializes releases. Unchanged
 bundles need no restart. If the new service fails its health check the
 tool selects the previous bundle and restarts it. Check status before
-retrying. Keep the per-revision links in releases/ as Nix GC roots.
+retrying. After an interrupted rollout, reconcile confirms a healthy
+selection or restores the previous one and stops for inspection.
+Keep the per-revision links in releases/ as Nix GC roots.
 
 The operator switch reconciles Homepage separately from Docker. Older
 switches keep newer releases, divergent histories stop, and dirty local

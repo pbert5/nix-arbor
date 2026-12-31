@@ -65,5 +65,17 @@ git commit -qm failed --allow-empty
 release=broken reject deploy
 [[ $(cat "$tmp/active") == "$tmp/two" && $(readlink "$tmp/state/current") == "releases/$second" ]]
 [[ $(wc -l < "$tmp/restarts") == 3 ]]
+# Simulate loss of the deploy process after selection but before restart.
+failed=$(git rev-parse HEAD)
+echo "releases/$second releases/$failed" > "$tmp/state/pending"
+ln -sfn "releases/$failed" "$tmp/state/current"
+reject status
+reject reconcile
+[[ ! -e $tmp/state/pending && $(readlink "$tmp/state/current") == "releases/$second" ]]
+# A successful, interrupted restart is confirmed without going backwards.
+echo "releases/$first releases/$second" > "$tmp/state/pending"
+git switch -q --detach "$first"
+"$app" reconcile
+[[ ! -e $tmp/state/pending && $(cat "$tmp/active") == "$tmp/two" ]]
 flock "$tmp/state" -c 'if apps/homepage/arbor-app deploy; then exit 1; fi'
 echo 'Homepage deployment tests passed'
