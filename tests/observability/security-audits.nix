@@ -32,7 +32,13 @@ pkgs.testers.runNixOSTest {
             test "$1 $2" = "--system --json" || exit 3
             case "$(cat /run/result)" in
               empty) echo '[]' ;;
-              match) echo '[{"affected_by":["CVE-fixture"]}]'; exit 2 ;;
+              match)
+                echo '[
+                  {"affected_by":["CVE-fixture","B","C","D","E"],
+                   "cvssv3_basescore":{"CVE-fixture":9,"B":7,"C":4,"D":3.9,"masked":10}},
+                  {"affected_by":["CVE-fixture"],"cvssv3_basescore":{"CVE-fixture":6}}
+                ]'
+                exit 2 ;;
               *) echo 'invalid'; exit 2 ;;
             esac
           '';
@@ -54,11 +60,34 @@ pkgs.testers.runNixOSTest {
     scan = "systemctl start arbor-vulnix"
     report = "/var/lib/arbor-vulnix/report"
     machine.succeed("echo empty >/run/result && " + scan + " && grep -Fx '[]' " + report)
+    collect = "RUNTIME_DIRECTORY=/run audit-counts"
+    def samples():
+        return set(machine.succeed(collect + " && cat /run/audits.prom").splitlines())
+
+    assert 'arbor_vulnix_cves{check="vulnix"} 0' in samples()
     machine.succeed("echo match >/run/result && " + scan + " && grep CVE-fixture " + report)
-    machine.succeed("check-vulnix && RUNTIME_DIRECTORY=/run audit-counts")
-    machine.succeed("""grep -Fx 'arbor_audit_findings{check="vulnix"} 1' /run/audits.prom""")
-    machine.succeed("test $(wc -l </run/audits.prom) -eq 2")
-    machine.fail("grep CVE /run/audits.prom")
+    machine.succeed("check-vulnix")
+    metrics = samples()
+    assert len(metrics) == 13, metrics
+    assert 'arbor_audit_findings{check="vulnix"} 2' in metrics
+    assert 'arbor_vulnix_cves{check="vulnix"} 5' in metrics
+    for band in ["critical", "high", "medium", "low", "unknown"]:
+        assert f'arbor_vulnix_cves_by_severity{{check="vulnix",severity="{band}"}} 1' in metrics
+    for scanner in ["lynis", "vulnix"]:
+        mtime = machine.succeed(f"stat -c %Y /var/lib/arbor-{scanner}/report").strip()
+        assert f'arbor_audit_report_timestamp_seconds{{check="{scanner}"}} {mtime}' in metrics
+    lynis = machine.succeed("cat /var/lib/arbor-lynis/report").splitlines()
+    for metric, field in [("tests", "tests_executed"), ("hardening_index", "hardening_index")]:
+        value = next(line.split("=")[1] for line in lynis if line.startswith(field + "="))
+        assert f'arbor_lynis_{metric}{{check="lynis"}} {int(value)}' in metrics
+    suggestions = sum(line.startswith("suggestion[]=") for line in lynis)
+    assert f'arbor_lynis_suggestions{{check="lynis"}} {suggestions}' in metrics
+    machine.fail("grep -E 'CVE|masked|/nix/store' /run/audits.prom")
+    for file in ["report", "count"]:
+        path = "/var/lib/arbor-vulnix/" + file
+        machine.succeed(f"mv {path} {path}.saved && ln -s {path}.saved {path}")
+        assert not any("vulnix" in metric for metric in samples())
+        machine.succeed(f"mv -Tf {path}.saved {path}")
     machine.succeed("touch -d '9 days ago' " + report)
     machine.fail("check-vulnix")
     machine.succeed("touch " + report)

@@ -71,10 +71,20 @@ in
       export PATH="/run/current-system/sw/bin:$PATH"
       cd "$STATE_DIRECTORY"
       touch incomplete
-      rm -f report.new
+      rm -f report.new count.new
       ${pkgs.lynis}/bin/lynis audit system --cronjob --log-file "$PWD/lynis.log" --report-file "$PWD/report.new"
       grep -q '^report_datetime_end=.' report.new
-      ${pkgs.gawk}/bin/awk '/^warning\[\]=/ { n++ } END { print n+0 }' report.new > count.new
+      # Keep findings on line one for existing consumers.
+      ${pkgs.gawk}/bin/awk -F= '
+        /^warning\[\]=/ { warnings++ }
+        /^suggestion\[\]=/ { suggestions++ }
+        /^hardening_index=[0-9]+$/ { hardening=$2 }
+        /^tests_executed=[0-9]+$/ { tests=$2 }
+        END {
+          if (hardening == "" || hardening > 100 || tests == "") exit 1
+          print warnings+0
+          print hardening+0, tests+0, suggestions+0
+        }' report.new > count.new
       mv -f report.new report
       mv -f count.new count
       rm incomplete
@@ -96,6 +106,7 @@ in
     script = ''
       cd "$STATE_DIRECTORY"
       touch incomplete
+      rm -f report.new count.new
       status=0
       ${pkgs.vulnix}/bin/vulnix --system --json --cache-dir "$CACHE_DIRECTORY" > report.new || status=$?
       # 2 can mean either findings or an error. Publish only a complete result.
@@ -105,7 +116,23 @@ in
            else $status == 2 and length > 0 and
              all(.[]; .affected_by | type == "array" and length > 0)
            end))' report.new
-      ${lib.getExe pkgs.jq} 'length' report.new > count.new
+      # The score map includes masked CVEs. Only count affected IDs, once
+      # per host, using their highest available CVSS v3 score.
+      ${lib.getExe pkgs.jq} -er '
+        length,
+        ([.[] | .affected_by[] as $id |
+          if ($id | type != "string" or length == 0) then error("invalid affected ID") end |
+          {id: $id, score: (.cvssv3_basescore[$id] // 0)}]
+         | group_by(.id)
+         | map(map(.score | select(type == "number" and . > 0 and . <= 10)) | max
+             | if . >= 9 then "critical"
+               elif . >= 7 then "high"
+               elif . >= 4 then "medium"
+               elif . > 0 then "low"
+               else "unknown" end)
+         | [length, (group_by(.) | map({key: .[0], value: length}) | from_entries
+             | .critical, .high, .medium, .low, .unknown)]
+         | map(. // 0) | join(" "))' report.new > count.new
       mv -f report.new report
       mv -f count.new count
       rm incomplete
