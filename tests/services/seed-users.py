@@ -33,8 +33,7 @@ oauth = MagicMock()
 app = MagicMock()
 email = MagicMock()
 namespace = dict(json=json, environ=os.environ, Application=app, Group=MagicMock(),
-                 PolicyBinding=MagicMock(), seed=MagicMock(), configure_passkeys=MagicMock(),
-                 configure_recovery=MagicMock())
+                 PolicyBinding=MagicMock(), seed=MagicMock())
 with patch.dict(sys.modules, {"authentik.providers.oauth2.models": oauth,
                               "authentik.crypto.models": MagicMock()}):
     funcs = runpy.run_path(sys.argv[2], init_globals=namespace)
@@ -46,7 +45,7 @@ mapping = oauth.ScopeMapping.objects
 mapping.filter.return_value.first.side_effect = [None, email, email]
 mapping.create.return_value = email
 provider = oauth.OAuth2Provider.objects.get.return_value
-provider._redirect_uris = []
+provider.property_mappings.values_list.return_value = [email.pk, mapping.get.return_value.pk]
 def client(**kwargs):
     slug = kwargs["client_id"].removeprefix("arbor-")
     path = "/api/oauth/openid" if slug == "romm" else "/login/generic_oauth"
@@ -57,8 +56,6 @@ oauth.OAuth2Provider.objects.get.side_effect = client
 bootstrap()
 bootstrap()
 namespace["seed"].assert_called_once_with({"ash": "Ash", "madeline": "Madeline"})
-namespace["configure_passkeys"].assert_called_once()
-namespace["configure_recovery"].assert_called_once()
 create.assert_called_once()
 assert mapping.create.call_args.kwargs["expression"] == 'return {"email_verified": False}'
 provider.signing_key_id = None

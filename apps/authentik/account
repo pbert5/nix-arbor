@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# The only output channel for a recovery URL is a private controlling terminal.
+set +x
+set -euo pipefail
+cd "$(dirname "$0")"
+case ${1:-} in
+  status|invite|verify-email|revoke-email) ;;
+  *) echo 'Usage: apps/authentik/account {status|invite|verify-email|revoke-email} USERNAME' >&2; exit 2 ;;
+esac
+[[ $# == 2 && -n $2 ]] || exit 2
+[[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+if [[ $1 == invite ]]; then
+  [[ -t 1 && -t 2 && -t 0 ]] || { echo 'Use a private interactive terminal' >&2; exit 1; }
+  exec >/dev/tty 2>/dev/tty
+fi
+export ARBOR_ACTION=$1 ARBOR_USERNAME=$2
+# No URL in arguments, shell variables, files, or daemon container logs.
+cat seed-users.py passkeys.py recovery.py claims.py account.py |
+  docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell 2>/dev/null |
+  sed -n 's/^ARBOR: //p' || { echo 'Account operation failed. Check user, flow and bootstrap readiness.' >&2; exit 1; }

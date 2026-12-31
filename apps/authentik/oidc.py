@@ -12,22 +12,26 @@ def bootstrap_accounts():
                 client_id__in=["arbor-" + slug for slug in clients]).exists():
             raise RuntimeError("Review incomplete Arbor OIDC configuration")
         seed(json.loads(environ["ARBOR_USERS"]))
-        configure_passkeys()
-        configure_recovery()
         # Never infer mailbox ownership from an editable user attribute.
         email = ScopeMapping.objects.create(
             name=mapping_name, scope_name="email", expression='return {"email_verified": False}')
         create_clients(clients, email)
 
+    scopes = {ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-" + scope).pk
+              for scope in ("openid", "profile")}
     for slug, path in clients.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
         PolicyBinding.objects.get(target=app, group__name="arbor-" + slug, enabled=True,
-                                  negate=False, dry_run=False, failure_result=False)
+                                  negate=False, dry_run=False, failure_result=False, expiring=False,
+                                  group__is_superuser=False)
         provider = OAuth2Provider.objects.get(
             pk=app.provider_id, name="Arbor OIDC " + slug, client_id="arbor-" + slug,
-            client_type="confidential", grant_types=["authorization_code"])
+            client_type="confidential", grant_types=["authorization_code"],
+            authorization_flow__slug="default-provider-authorization-implicit-consent",
+            invalidation_flow__slug="default-provider-invalidation-flow")
         if (provider._redirect_uris != [redirect(slug, path)] or not provider.signing_key_id
-                or not provider.property_mappings.filter(pk=email.pk).exists()):
+                or not provider.client_secret
+                or set(provider.property_mappings.values_list("pk", flat=True)) != scopes | {email.pk}):
             raise RuntimeError("Review Arbor OIDC redirect, signing key and email scope")
 
 

@@ -31,6 +31,7 @@ let
       ./seed-users.py
       ./passkeys.py
       ./recovery.py
+      ./claims.py
       ./oidc.py
       ./authentik-homepage.py
     ]
