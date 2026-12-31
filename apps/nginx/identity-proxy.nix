@@ -71,6 +71,14 @@ let
       '';
     };
   };
+  # Match both sides of slash redirects. The recovery UI passes flow_token
+  # to the executor as an encoded query. Nginx errors include the request line.
+  recovery = "~ ^/(recovery/use-token|if/flow/arbor-recovery|api/v3/flows/executor/arbor-recovery)(/|$)";
+  privateRecovery = ''
+    error_log /dev/null;
+    add_header Cache-Control "no-store" always;
+    add_header Referrer-Policy "no-referrer" always;
+  '';
   guide = {
     "/trust/".extraConfig = ''
       alias ${root}/public/;
@@ -156,15 +164,16 @@ let
         guide
         // {
           "/if/flow/initial-setup".return = 404;
-          "^~ /recovery/use-token/" = {
+          ${recovery} = {
             proxyPass = upstream;
             recommendedProxySettings = false;
             extraConfig = ''
               ${headers}
-              error_log /dev/null;
+              ${privateRecovery}
               proxy_hide_header Cache-Control;
-              add_header Cache-Control "no-store" always;
-              add_header Referrer-Policy "no-referrer" always;
+              proxy_hide_header Referrer-Policy;
+              proxy_buffering off;
+              proxy_request_buffering off;
             '';
           };
         }
@@ -267,6 +276,10 @@ in
         serverName = services.auth.fqdn;
         locations = guide // {
           "/".return = redirect services.auth.fqdn;
+          ${recovery} = {
+            return = redirect services.auth.fqdn;
+            extraConfig = privateRecovery;
+          };
         };
       };
       "t320-0.${zone}" = tls // {

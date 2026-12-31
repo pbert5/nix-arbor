@@ -15,11 +15,27 @@ root = Path.cwd()
 staged = "homepage-only" in sys.argv
 web = "web" in sys.argv
 calls = []
+recovery_requests = []
+canary = "fixture-secret-never-log"
+errors = root / "nginx-errors.log"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.server is auth:
+        if self.server is auth and self.path.startswith((
+                "/if/flow/arbor-recovery", "/api/v3/flows/executor/arbor-recovery",
+                "/recovery/use-token/", "/unrelated-log-control")):
+            recovery_requests.append((self.command, self.path))
+            if self.headers["Cookie"] == "disconnect":
+                self.close_connection = True
+                return
+            path, _, query = self.path.partition("?")
+            self.send_response(200 if path.endswith("/") else 301)
+            if not path.endswith("/"):
+                self.send_header("Location", path + "/?" + query)
+            self.send_header("Referrer-Policy", "unsafe-url")
+            self.send_header("Cache-Control", "public")
+        elif self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
             self.send_response({"admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
@@ -45,6 +61,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
     do_HEAD = do_GET
+    do_POST = do_GET
+
+    def log_message(self, *args):
+        pass  # The synthetic Authentik fixture receives the raw query by design.
+
 
 def backend():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -75,7 +96,7 @@ def request(port, name, path, cookie, expected, method="GET"):
             assert "X-Arbor-User" not in response.headers
         if expected == 308:
             assert response.headers["Location"] == "https://arbor.home.arpa" + path
-        elif name == "auth" and expected == 200:
+        elif name == "auth" and path.startswith("/trust/") and expected == 200:
             assert b"Trust Arbor on this device" in response.read()
         elif expected == 302 and name == "grafana" and path.startswith("/arbor/"):
             assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
@@ -83,6 +104,38 @@ def request(port, name, path, cookie, expected, method="GET"):
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
         return response.headers
+
+
+def test_recovery(port):
+    def private(headers):
+        assert headers.get_all("Cache-Control") == ["no-store"]
+        assert headers.get_all("Referrer-Policy") == ["no-referrer"]
+
+    for route, query in [
+        ("/if/flow/arbor-recovery", "?flow_token=" + canary),
+        ("/api/v3/flows/executor/arbor-recovery", "?query=flow_token%3D" + canary),
+        ("/recovery/use-token/" + canary, "?fixture=1"),
+    ]:
+        for slash in ("", "/"):
+            path = route + slash + query
+            connection = http.client.HTTPConnection("127.0.0.1", 23080, timeout=4)
+            connection.request("GET", path, headers={"Host": "auth.arbor.home.arpa"})
+            response = connection.getresponse()
+            assert response.status == 308
+            assert response.headers["Location"] == "https://auth.arbor.home.arpa" + path
+            private(response.headers)
+            connection.close()
+            headers = request(port, "auth", path, "", 200 if slash else 301)
+            private(headers)
+            assert recovery_requests[-1] == ("GET", path)
+            if not slash:
+                assert headers["Location"] == route + "/" + query
+            private(request(port, "auth", path, "disconnect", 502))
+    path = "/api/v3/flows/executor/arbor-recovery/?query=flow_token%3D" + canary
+    private(request(port, "auth", path, "", 200, method="POST"))
+    assert recovery_requests[-1] == ("POST", path)
+    # Positive control proves the harness captures ordinary upstream failures.
+    request(port, "auth", "/unrelated-log-control", "disconnect", 502)
 
 
 try:
@@ -121,7 +174,8 @@ try:
         conf = conf.replace("allow 127.0.0.1;", "allow 127.0.0.2;")
         file = root / f"{host}.conf"
         file.write_text(conf)
-        proc = subprocess.Popen(["nginx", "-e", "stderr", "-c", str(file)])
+        with errors.open("ab") as stderr:
+            proc = subprocess.Popen(["nginx", "-e", "stderr", "-c", str(file)], stderr=stderr)
         processes.append(proc)
         for _ in range(100):
             assert proc.poll() is None
@@ -139,6 +193,7 @@ try:
         request(port, "home", "/?a=1", "", 308)
         if not i:
             request(port, "auth", "/trust/", "", 200)
+            test_recovery(port)
             request(port, "", "/", "yes", 200, method="HEAD")
             request(port, host, "/", "", 302, method="HEAD")
             connection = http.client.HTTPConnection("127.0.0.1", 23080, timeout=4)
@@ -213,3 +268,8 @@ finally:
     for proc in processes:
         proc.terminate()
         proc.wait(timeout=5)
+
+for log in (errors, root / "access.log"):
+    contents = log.read_text()
+    assert "/unrelated-log-control" in contents, log
+    assert canary not in contents, log
