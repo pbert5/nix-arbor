@@ -13,7 +13,8 @@ p = OAuth2Provider.objects.get(name="Arbor OIDC grafana", client_id="arbor-grafa
 print("ARBOR_SECRET=" + p.client_secret)
 ' | sed -n 's/^ARBOR_SECRET=//p' > "$tmp"
 awk 'END {exit !(NR == 1 && length($0) >= 32 && $0 !~ /[[:space:]]/)}' "$tmp"
-if [[ -e grafana-oidc-secret ]]; then
+if [[ -e grafana-oidc-secret || -L grafana-oidc-secret ]]; then
+  [[ -f grafana-oidc-secret && ! -L grafana-oidc-secret && $(stat -c %u:%g:%a grafana-oidc-secret) == 0:0:600 ]]
   cmp -s "$tmp" grafana-oidc-secret || { echo 'Review existing Grafana secret.' >&2; exit 1; }
 else
   ln -T "$tmp" grafana-oidc-secret
