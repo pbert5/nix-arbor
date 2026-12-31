@@ -1,0 +1,177 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  state = "/var/lib/arbor-identity/authentik";
+  network = "arbor-authentik";
+  serverImage = "ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d";
+  zone = config.arbor.services.snapshot.zone;
+  applications = {
+    home = "homepage";
+    r640-0 = "homepage";
+    t320-0 = "homepage";
+    depot = "warhammer";
+    launcher = "warhammer";
+    munda = "warhammer";
+  };
+  # Deliberately leave outpost attachment and user membership to the operator.
+  # Adding an app must never overwrite the outpost's existing provider list.
+  blueprint = pkgs.writeText "arbor.yaml" ''
+    version: 1
+    metadata:
+      name: Arbor applications
+      labels:
+        blueprints.goauthentik.io/instantiate: "false"
+    entries:
+    - model: authentik_flows.flow
+      id: passkey-flow
+      identifiers:
+        slug: arbor-passkey
+      attrs:
+        name: Arbor passkey
+        title: Sign in to Arbor
+        designation: authentication
+        authentication: require_unauthenticated
+    - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+      id: passkey-validation
+      identifiers:
+        name: arbor-passkey-validation
+      attrs:
+        device_classes: [webauthn]
+        not_configured_action: deny
+        webauthn_user_verification: required
+        last_auth_threshold: seconds=0
+    - model: authentik_flows.flowstagebinding
+      identifiers:
+        target: !KeyOf passkey-flow
+        stage: !KeyOf passkey-validation
+        order: 10
+    - model: authentik_flows.flowstagebinding
+      identifiers:
+        target: !KeyOf passkey-flow
+        stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+        order: 20
+    ${lib.concatMapStrings
+      (group: ''
+        - model: authentik_core.group
+          id: group-${group}
+          identifiers:
+            name: arbor-${group}
+          state: created
+      '')
+      [
+        "homepage"
+        "warhammer"
+        "romm"
+      ]
+    }
+    ${lib.concatStrings (
+      lib.mapAttrsToList (name: group: ''
+        - model: authentik_providers_proxy.proxyprovider
+          id: provider-${name}
+          identifiers:
+            name: arbor-${name}
+          attrs:
+            authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+            invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+            mode: forward_single
+            external_host: https://${name}.${zone}
+            intercept_header_auth: false
+            skip_path_regex: ""
+        - model: authentik_core.application
+          id: app-${name}
+          identifiers:
+            slug: arbor-${name}
+          attrs:
+            name: Arbor ${name}
+            provider: !KeyOf provider-${name}
+            policy_engine_mode: all
+        - model: authentik_policies.policybinding
+          identifiers:
+            target: !KeyOf app-${name}
+            group: !KeyOf group-${group}
+            order: 0
+          attrs:
+            enabled: true
+            negate: false
+      '') applications
+    )}
+  '';
+  shared = {
+    image = serverImage;
+    environment = {
+      AUTHENTIK_WEB__BASE_URL = "https://auth.${zone}";
+      AUTHENTIK_POSTGRESQL__HOST = "arbor-authentik-db";
+      AUTHENTIK_POSTGRESQL__NAME = "authentik";
+      AUTHENTIK_POSTGRESQL__USER = "authentik";
+    };
+    environmentFiles = [ "${state}/authentik.env" ];
+    networks = [ network ];
+    volumes = [ "${state}/data:/data" ];
+    extraOptions = [
+      "--shm-size=512m"
+      "--security-opt=no-new-privileges:true"
+    ];
+    dependsOn = [ "arbor-authentik-db" ];
+  };
+in
+{
+  config =
+    lib.mkIf (config.arbor.services.identity.enable && config.networking.hostName == "r640-0")
+      {
+        virtualisation.oci-containers = {
+          backend = "docker";
+          containers = {
+            arbor-authentik-db = {
+              image = "docker.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93";
+              networks = [ network ];
+              environment = {
+                POSTGRES_DB = "authentik";
+                POSTGRES_USER = "authentik";
+              };
+              environmentFiles = [ "${state}/postgres.env" ];
+              volumes = [ "${state}/postgres:/var/lib/postgresql/data" ];
+            };
+            arbor-authentik-worker = shared // {
+              cmd = [ "worker" ];
+              environmentFiles = shared.environmentFiles ++ [ "${state}/bootstrap.env" ];
+              volumes = shared.volumes ++ [ "${blueprint}:/blueprints/arbor.yaml:ro" ];
+            };
+            arbor-authentik-server = shared // {
+              cmd = [ "server" ];
+              dependsOn = shared.dependsOn ++ [ "arbor-authentik-worker" ];
+              ports = [ "127.0.0.1:9000:9000" ];
+            };
+          };
+        };
+        systemd.services.docker-arbor-authentik-db = {
+          requires = [ "docker.service" ];
+          unitConfig.RequiresMountsFor = [ state ];
+          path = [
+            pkgs.coreutils
+            pkgs.gnugrep
+          ];
+          preStart = ''
+            set -euo pipefail
+            cd ${state}
+            test "$(stat -c '%u:%a' .)" = 0:700
+            for file in postgres.env authentik.env bootstrap.env; do
+              test "$(stat -c '%u:%a' "$file")" = 0:600
+            done
+            grep -q '^POSTGRES_PASSWORD=.' postgres.env
+            grep -q '^AUTHENTIK_POSTGRESQL__PASSWORD=.' authentik.env
+            grep -q '^AUTHENTIK_SECRET_KEY=.' authentik.env
+            test -d data
+            test -d postgres
+            if ! test -s postgres/PG_VERSION; then
+              test -f first-install
+              grep -q '^AUTHENTIK_BOOTSTRAP_PASSWORD=.' bootstrap.env
+            fi
+            docker network inspect ${network} >/dev/null || docker network create ${network}
+          '';
+        };
+      };
+}

@@ -1,0 +1,112 @@
+# Arbor sign-in
+
+Only R640 runs the identity provider. The [module](../config/services/authentik.nix)
+pins Authentik 2026.11.1 and PostgreSQL 16 by image digest. The server binds
+127.0.0.1:9000. PostgreSQL and the worker have no published ports. The embedded
+outpost needs no Docker socket. Anyone controlling Docker can read container
+environments and must already be a trusted system administrator.
+
+## First install
+
+Schedule a maintenance window. Keep SSH and an independent administrator
+session available. Verify trusted HTTPS, private DNS and the app-specific
+recovery plans first. Restrict access to the operator during provisioning.
+Do not invite users until each application has a verified group restriction.
+Activation and account changes require explicit authorization.
+
+Run once in a private root Bash session on R640 with tracing disabled. Use a
+unique temporary password from a password manager (at least 32 alphanumeric
+characters). The new directory must not exist. An existing installation
+requires recovery from its own files and database.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  cd /var/lib/arbor-identity
+  mkdir -m 700 authentik
+  cd authentik
+  mkdir postgres
+  install -d -m 700 -o 1000 -g 1000 data
+  db=$(openssl rand -hex 32)
+  key=$(openssl rand -hex 64)
+  read -rsp 'Temporary akadmin password: ' admin
+  echo
+  [[ $admin =~ ^[a-zA-Z0-9]{32,}$ ]]
+  printf 'POSTGRES_PASSWORD=%s\n' "$db" > postgres.env
+  printf 'AUTHENTIK_POSTGRESQL__PASSWORD=%s\nAUTHENTIK_SECRET_KEY=%s\n' "$db" "$key" > authentik.env
+  printf 'AUTHENTIK_BOOTSTRAP_PASSWORD=%s\n' "$admin" > bootstrap.env
+  touch first-install
+)
+```
+
+After activating R640, check the three `docker-arbor-authentik-{db,worker,server}`
+units and `https://auth.arbor.home.arpa/-/health/ready/`. Sign in as
+`akadmin` at that HTTPS origin. Change the password, configure a recovery
+address, enroll a second factor and verify sign-in in a new browser session.
+Then retire the one-use worker secret and restart the application containers.
+
+```bash
+cd /var/lib/arbor-identity/authentik && test -s postgres/PG_VERSION &&
+  rm first-install && truncate -s 0 bootstrap.env &&
+  systemctl restart docker-arbor-authentik-worker docker-arbor-authentik-server
+```
+
+## Applications and passkeys
+
+Review any existing names beginning with `arbor-` before applying the
+blueprint. It manages those application, provider and binding records.
+Wait for the default flows to finish importing. Check the dry run before
+applying and inspect the resulting records in the admin interface.
+
+```bash
+docker exec arbor-authentik-worker ak apply_blueprint --dry-run arbor.yaml
+docker exec arbor-authentik-worker ak apply_blueprint arbor.yaml
+```
+
+* Check that the three Homepage entries (`home`, `r640-0`, `t320-0`) require
+  `arbor-homepage`. The Depot, launcher and Munda entries require
+  `arbor-warhammer`. Each uses a separate single-application provider with
+  no unauthenticated paths. Add all six to the embedded outpost, retaining
+  existing entries. Set its Authentik host to `https://auth.arbor.home.arpa`.
+* Create a confidential OAuth2/OIDC provider and application with slug
+  `romm`, a signing key, openid, email and profile scopes, and only the
+  strict redirect URI `https://romm.arbor.home.arpa/api/oauth/openid`.
+  Require `arbor-romm` on the application. Transfer the client credentials
+  to T320 through the operator's secret channel. Keep RomM's existing
+  administrator until account ownership and saves have been verified.
+* In the WebAuthn setup stage require resident keys and user verification.
+  Enroll two independent authenticators from user settings and keep
+  recovery codes offline. Test the imported `/if/flow/arbor-passkey/`
+  in a signed-out browser. Set the identification stage's **Passwordless
+  flow** to **Arbor passkey** and customize the brand title to **Arbor**.
+  Keep the existing authentication flow available for recovery. Limit
+  registration to operator-created accounts.
+* Use ordinary users with and without each group. Verify anonymous requests
+  cannot retrieve Homepage APIs or widgets, a permitted user gets SSO,
+  a denied user sees no protected content, and session revocation takes
+  effect. Check both hosts and verify the applications fail closed during
+  an outpost outage. Confirm Depot profile mappings before granting access.
+
+## Backup and recovery
+
+Before upgrades or policy changes, pause application writes and use a
+protected root session with `umask 077` in an encrypted backup directory.
+Use `docker exec arbor-authentik-db pg_dump -U authentik -Fc authentik > authentik.dump`
+and check the exit status. Verify the archive with
+`docker exec -i arbor-authentik-db pg_restore --list < authentik.dump`.
+Back up `data/`, both nonempty environment files and the empty
+`bootstrap.env` together. Retain the pinned image references. Test a restore
+on an isolated host before proceeding.
+
+Restore files with their original permissions. Start only the database
+against a fresh isolated PostgreSQL 16 instance, restore into an empty
+`authentik` database with `pg_restore --exit-on-error --no-owner -U authentik -d authentik`
+and validate ownership before starting the worker and server. Never generate
+a replacement secret key or run first install over a failed database.
+Roll back the database and image versions together. If identity is unavailable,
+recover through SSH while keeping application ingress closed.
+
+See the [upstream bootstrap options](https://docs.goauthentik.io/install-config/automated-install/),
+[forward authentication](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_nginx)
+and [passkey flow guidance](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/authenticator_validate).
