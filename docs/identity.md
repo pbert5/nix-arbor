@@ -36,7 +36,7 @@ administrator or R640 outage, use the [recovery runbook](identity-recovery.md).
 The default `arbor.services.identity.webSSO` profile puts Authentik in front of
 Homepage, the Git-annex viewers, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
 providers and restricts each application to its group. Assign users explicitly
-to `arbor-homepage`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
+to `arbor-homepage`, `arbor-annex`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
 Grafana and RomM also support native Arbor sign-in with a verified address.
 Both retain local login behind the gateway. Other application logins still apply. Depot profiles remain shared within
 the permitted group. Review access before adding anyone. Munda's independent
@@ -146,8 +146,9 @@ release process. Before any future migration, verify trusted subject ownership
 for each Depot profile, explicit sharing, Munda user UUIDs and database row
 policies. Keep direct upstream ports closed and test unauthorized API calls.
 
+Build the R640 system first so the Authentik blueprints are in the Nix store.
 Run `tests/services/authentik-mfa.sh` with the pinned images cached to check
-the actual Authentik policies for all seven gateway applications and both
+the actual Authentik policies for all eight gateway applications and both
 OIDC clients. It uses disposable containers and synthetic accounts. It checks
 single-group grants, unrelated groups, inherited access and its removal.
 The test does not exercise live browser callbacks or application-local roles.
