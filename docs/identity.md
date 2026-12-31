@@ -80,9 +80,10 @@ trust rollout.
 
 ## Homepage and account switching
 
-Open the account menu for security settings and active sessions. The shared
-Homepage configuration contains only the account card. Nginx uses the
-outpost's authenticated username and groups to select additional links.
+Open the [Homepage account menu](portal.md) for security settings and active
+sessions. The shared Homepage configuration contains only Authentik account
+and certificate links. Nginx uses the outpost's authenticated username and
+groups to select additional links.
 `arbor-homepage` alone opens no other application. The `authentik Admins`
 group controls the administration links and CrowdSec counts. The similarly
 named `arbor-administrators` cohort grants neither. An app's gateway still
