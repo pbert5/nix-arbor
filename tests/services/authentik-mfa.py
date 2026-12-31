@@ -86,6 +86,29 @@ def test_flows():
     print("PASS MFA enrollment, challenge, session revocation, link rotation, replay and claims")
 
 
+def test_invitation():
+    new = User.objects.create_user(username="local-invitation", name="New person")
+    link = account("invite", new.username)
+    client = Client()
+    slug = "arbor-recovery"
+    challenge = request(client, slug, query=urlsplit(link).query)
+    assert len(challenge["configuration_stages"]) == 2
+    stage = AuthenticatorTOTPStage.objects.get(name="default-authenticator-totp-setup")
+    setup = request(client, slug, {"selected_stage": str(stage.pk)})
+    key = b32decode(parse_qs(urlsplit(setup["config_url"]).query)["secret"][0])
+    prompt = request(client, slug, {"code": f"{totp(key):06d}"})
+    assert prompt["component"] == "ak-stage-prompt"
+    password = token_urlsafe(30)
+    request(client, slug, {"password": password, "password_repeat": password})
+    new.refresh_from_db()
+    assert new.check_password(password)
+    assert not AuthenticatedSession.objects.filter(user=new).exists()
+    _, answer = login(new, password)
+    assert answer["device_challenges"] and not answer["configuration_stages"]
+    print("PASS local invitation enrolls MFA and sets password without a session")
+
+
 with transaction.atomic():
     test_flows()
+    test_invitation()
     transaction.set_rollback(True)

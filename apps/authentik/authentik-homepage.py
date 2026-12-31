@@ -57,6 +57,9 @@ def bootstrap():
             mode="forward_single", skip_path_regex="", intercept_header_auth=False,
         ))
     if web:
+        if any(group.roles.exists() or group.parents.exists()
+               for group in Group.objects.filter(name__in=set(groups.values()))):
+            raise RuntimeError("Review nested or privileged application groups")
         configure_recovery(*configure_passkeys())
         for group in ("family", "friends", "gaming", "administrators"):
             cohort, _ = Group.objects.get_or_create(name="arbor-" + group)
