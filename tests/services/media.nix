@@ -77,5 +77,22 @@ pkgs.runCommand "arbor-media" { } ''
   for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,release,verify,test-sockets,queue-init.sh}; do
     ${pkgs.bash}/bin/bash -n "$script"
   done
+  # Replay first start and upgrade using only disposable app directories.
+  sed -e "s|/config/|$PWD/config/|g; s|/defaults/|$PWD/defaults/|g; /^exec \/init/d" ${../../apps/media/queue-init.sh} > queue
+  mkdir config defaults
+  printf '%s\n' '[misc]' 'local_ranges = ,' 'host_whitelist = old,' 'inet_exposure = 0' \
+    'download_dir = Downloads/incomplete' 'complete_dir = Downloads/complete' >config/sabnzbd.ini
+  bash queue
+  cp config/sabnzbd.ini first
+  bash queue
+  cmp first config/sabnzbd.ini
+  grep -Fx 'local_ranges = 100.64.0.0/10,' first
+  grep -Fx 'host_whitelist = sabnzbd.arbor.home.arpa, old,' first
+  grep -Fx 'inet_exposure = 0' first
+  grep -Fx 'complete_dir = /data/downloads/complete' first
+  printf '%s\n' '[Preferences]' 'Downloads\SavePath=/downloads/' 'Downloads\TempPath=/downloads/incomplete/' >defaults/qBittorrent.conf
+  bash queue
+  grep -Fx 'Downloads\SavePath=/data/downloads/' config/qBittorrent/qBittorrent.conf
+  grep -Fx 'Downloads\TempPath=/data/downloads/incomplete/' config/qBittorrent/qBittorrent.conf
   touch "$out"
 ''
