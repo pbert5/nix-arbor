@@ -10,7 +10,7 @@ esac
 [[ $# == 2 && -n $2 ]] || exit 2
 [[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
 if [[ $1 == invite || $1 == enroll-admin ]]; then
-  [[ -t 1 && -t 2 && -t 0 ]] || { echo 'Use a private interactive terminal' >&2; exit 1; }
+  [[ -t 1 && -t 2 && -t 0 ]] || { echo 'Run directly in a private R640 terminal without pipes or redirection' >&2; exit 1; }
   exec >/dev/tty 2>/dev/tty
 fi
 export ARBOR_ACTION=$1 ARBOR_USERNAME=$2

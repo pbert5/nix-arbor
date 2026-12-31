@@ -153,6 +153,9 @@ fi
     if [[ $before == "$after" || -z $after || $after == 0 ]]; then
       systemctl restart "$unit"
     fi
+    if [[ -x /run/current-system/sw/bin/arbor-enroll ]]; then
+      /run/current-system/sw/bin/arbor-enroll --status
+    fi
   fi
 ' bash "$rollback_file" "$rollback_details" "$flake_ref"
 

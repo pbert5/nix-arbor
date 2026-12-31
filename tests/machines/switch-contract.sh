@@ -32,6 +32,12 @@ sed -e 's|/home/ash/documents/nix-arbor|$MOCK_PRIMARY|g' \
   -e 's|/var/lib/nix-arbor-r640-switch/$timestamp.txt|$MOCK_ROLLBACK|g' \
   -e 's|EUID != 0|${MOCK_EUID:-1000} != 0|g' \
   "$root/tools/r640/switch" > "$MOCK_PRIMARY/tools/r640/switch"
+cat > "$MOCK_PRIMARY/current-system/bin/arbor-enroll" <<'MOCK'
+#!/usr/bin/env bash
+[[ $# == 1 && $1 == --status ]] || exit 1
+echo "enrollment<$1>" >> "$MOCK_CALLS"
+MOCK
+chmod +x "$MOCK_PRIMARY/current-system/bin/arbor-enroll"
 cat > "$MOCK_PRIMARY/current-system/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
 [[ $* == --version ]]
@@ -288,6 +294,7 @@ called 'ssh<-t><r640-0>'
 [[ $(grep -c '^sudo<' "$MOCK_CALLS") == 1 ]]
 called "nixos-rebuild<switch><--flake><$r640_pin#r640-0>"
 called "systemctl<restart><arbor-authentik-homepage.service>"
+called "enrollment<--status>"
 grep -Fxq "head=$MOCK_HEAD" "$MOCK_ROLLBACK"
 grep -Fxq "flake=$r640_pin#r640-0" "$MOCK_ROLLBACK"
 grep -Fxq "rollback_command=sudo nixos-rebuild switch --rollback --flake $MOCK_PRIMARY#r640-0" "$MOCK_ROLLBACK"

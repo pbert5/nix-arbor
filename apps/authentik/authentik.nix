@@ -26,16 +26,35 @@ let
   users = lib.filterAttrs (_: user: user.isNormalUser) config.users.users;
   # ak shell accepts one stdin script. Keep the initial account setup and the
   # existing provider bootstrap inside the same locked database transaction.
-  worker = pkgs.writeText "arbor-authentik.py" (
-    lib.concatMapStringsSep "\n" builtins.readFile [
-      ./seed-users.py
-      ./passkeys.py
-      ./recovery.py
-      ./claims.py
-      ./oidc.py
-      ./authentik-homepage.py
-    ]
-  );
+  workerFor =
+    name: files:
+    pkgs.writeText name (
+      lib.concatMapStringsSep "\n" builtins.readFile (
+        [
+          ./seed-users.py
+          ./passkeys.py
+          ./recovery.py
+          ./claims.py
+        ]
+        ++ files
+      )
+    );
+  worker = workerFor "arbor-authentik.py" [
+    ./oidc.py
+    ./authentik-homepage.py
+  ];
+  accountWorker = workerFor "arbor-account.py" [ ./account.py ];
+  enroll = pkgs.writeShellScriptBin "arbor-enroll" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.hostname
+        pkgs.docker
+        pkgs.gnused
+      ]
+    }
+    exec ${pkgs.bash}/bin/bash ${./enroll} ${accountWorker} "$@"
+  '';
   provision = pkgs.writeShellScript "arbor-authentik-bootstrap" ''
     export PATH=${
       lib.makeBinPath [
@@ -49,7 +68,9 @@ let
         builtins.toJSON (lib.mapAttrs' (_: user: lib.nameValuePair user.name user.description) users)
       )
     }
-    exec ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${worker}
+    set -e
+    ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${worker}
+    ${lib.optionalString webSSO "${enroll}/bin/arbor-enroll --status"}
   '';
   grafanaOIDC = webSSO && config.arbor.services.identity.grafanaOIDC;
   blueprintFor =
@@ -196,6 +217,8 @@ in
             };
           };
         };
+        environment.systemPackages = lib.optional webSSO enroll;
+        system.build.arborEnrollment = lib.mkIf webSSO enroll;
         system.build.arborAuthentikBootstrap = lib.mkIf webSSO provision;
         systemd.services.arbor-authentik-homepage = lib.mkIf (homepageOnly || webSSO) {
           description = "Bootstrap Arbor accounts, sign-in and application providers";

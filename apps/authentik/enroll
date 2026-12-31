@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Called by the Nix package with its immutable account worker as argument one.
+set +x
+set -euo pipefail
+worker=$1
+shift
+[[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+if [[ $# == 1 && $1 == --status ]]; then
+  export ARBOR_ACTION=readiness ARBOR_USERNAME=
+elif [[ $# == 0 ]]; then
+  [[ -t 0 && -t 1 && -t 2 ]] || { echo 'Use a private interactive terminal' >&2; exit 1; }
+  [[ $(id -ru) == "$(id -u)" ]] || exit 1
+  # These UID/name pairs are asserted by config/users/default.nix.
+  case "$(id -ru):$(id -run)" in
+    1000:ash) export ARBOR_USERNAME=ash ;;
+    1001:madeline) export ARBOR_USERNAME=madeline ;;
+    *) echo 'Use your own R640 login for household enrollment' >&2; exit 1 ;;
+  esac
+  export ARBOR_ACTION=enroll-self
+  exec >/dev/tty 2>/dev/tty
+else
+  echo 'Usage: arbor-enroll [--status]' >&2
+  exit 2
+fi
+docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell < "$worker" 2>/dev/null |
+  sed -n 's/^ARBOR: //p' || { echo 'Enrollment unavailable. Check arbor-enroll --status or contact the operator.' >&2; exit 1; }

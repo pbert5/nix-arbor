@@ -29,8 +29,50 @@ def issue_link(user, flow, origin):
     return f"{origin}/if/flow/{flow.slug}/?flow_token={token.key}"
 
 
+HOUSEHOLD = ("ash", "madeline")
+
+
+class EnrollmentError(RuntimeError):
+    """Fixed, non-sensitive diagnostics safe for the operator terminal."""
+
+
+def enrollment_blocker(user, verified, *, lock=False):
+    if not user or not user.is_active or user.type != "internal":
+        return "Expected an active internal account."
+    if user.username.casefold() == "akadmin":
+        return "Use the separate emergency administrator procedure for akadmin."
+    if (not user.email or verified.get(user.uid) != user.email
+            or User.objects.filter(email__iexact=user.email).count() != 1):
+        return "Review the approved identity and unique address with the operator."
+    if (user.last_login or hasattr(user, "password_device")
+            or AuthenticatedSession.objects.filter(user=user).exists()
+            or any(devices_for_user(user, confirmed=None, for_verify=lock))):
+        return "Existing sign-in or enrollment found. Use normal sign-in or supervised recovery."
+    if FlowToken.objects.filter(user=user).exists():
+        return "An enrollment or recovery link is pending. Review it before retrying."
+    return None
+
+
+def readiness():
+    _, verified = read_claims()
+    summary = []
+    for name in HOUSEHOLD:
+        user = User.objects.filter(username=name, type="internal", is_active=True).first()
+        state = "operator review"
+        if not enrollment_blocker(user, verified):
+            state = "pending (run arbor-enroll from your own private R640 terminal)"
+        elif user and (WebAuthnDevice.objects.filter(user=user, confirmed=True).exists()
+                       or (user.has_usable_password() and not user.password_device.locked_at
+                           and TOTPDevice.objects.filter(user=user, confirmed=True).exists())):
+            state = "enrolled"
+        summary.append(f"{name} {state}")
+    return "Arbor enrollment — " + ", ".join(summary)
+
+
 @transaction.atomic
 def account(action, username):
+    if action == "readiness":
+        return readiness()
     if action == "status":
         user = User.objects.get(username=username)
         return " ".join(f"{key}={bool(value)}" for key, value in {
@@ -41,23 +83,30 @@ def account(action, username):
             "codes": StaticToken.objects.filter(device__user=user, device__confirmed=True).exists(),
         }.items())
     settings = SystemSettings.objects.select_for_update().get(pk=True)
-    user = User.objects.select_for_update().get(username=username, type="internal")
-    if action in ("invite", "enroll-admin"):
+    user = User.objects.select_for_update().filter(username=username, type="internal").first()
+    if not user:
+        raise EnrollmentError("No matching internal account. Review Directory → Users.")
+    if action in ("invite", "enroll-admin", "enroll-self"):
         origin = settings.base_url.rstrip("/")
-        if (origin != "https://auth.arbor.home.arpa" or not user.is_active
-                or user.username.casefold() == "akadmin"
-                or user.is_superuser != (action == "enroll-admin")
+        if (origin != "https://auth.arbor.home.arpa"
                 or not Brand.objects.filter(flow_recovery__slug="arbor-recovery").exists()):
-            raise RuntimeError("Check account or recovery flow")
-        if action == "enroll-admin":
+            raise EnrollmentError("Check the Arbor recovery flow and run the R640 bootstrap.")
+        if not user.is_active or user.username.casefold() == "akadmin":
+            raise EnrollmentError("Inactive and emergency accounts cannot receive invitations.")
+        if action == "enroll-self" and username not in HOUSEHOLD:
+            raise EnrollmentError("Use your own household account.")
+        if action == "enroll-admin" and not user.is_superuser:
+            raise EnrollmentError("Use the ordinary invite command for non-administrators.")
+        if user.is_superuser or action == "enroll-self":
             _, verified = read_claims()
-            if (not user.email or verified.get(user.uid) != user.email
-                    or User.objects.filter(email__iexact=user.email).count() != 1
-                    or user.last_login or hasattr(user, "password_device")
-                    or AuthenticatedSession.objects.filter(user=user).exists()
-                    or FlowToken.objects.filter(user=user).exists()
-                    or any(devices_for_user(user, confirmed=None, for_verify=True))):
-                raise RuntimeError("Expected an unused, independently verified personal administrator")
+            blocker = enrollment_blocker(user, verified, lock=True)
+            if blocker:
+                raise EnrollmentError(blocker)
+            if action == "invite":
+                target = username if username in HOUSEHOLD else "USERNAME"
+                raise EnrollmentError(
+                    f"Verified personal administrator. Use apps/authentik/account enroll-admin {target} "
+                    "in a private terminal for first enrollment.")
         flow = configure_recovery(*configure_passkeys())
         return issue_link(user, flow, origin)
     if action not in ("verify-email", "revoke-email"):
@@ -67,4 +116,8 @@ def account(action, username):
 
 
 if "ARBOR_ACTION" in environ:
-    print("ARBOR:", account(environ["ARBOR_ACTION"], environ["ARBOR_USERNAME"]))
+    try:
+        print("ARBOR:", account(environ["ARBOR_ACTION"], environ["ARBOR_USERNAME"]))
+    except EnrollmentError as error:
+        print("ARBOR:", error)
+        raise SystemExit(1) from None
