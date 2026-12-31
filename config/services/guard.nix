@@ -10,8 +10,8 @@ let
   drop =
     protocol: list:
     lib.optionalString (list != [ ]) ''
-      ip daddr { 100.64.0.0/10, 127.0.0.0/8 } ${protocol} dport { ${ports list} } drop
-      ip6 daddr { fd7a:115c:a1e0::/48, ::1 } ${protocol} dport { ${ports list} } drop
+      ip daddr { 100.64.0.0/10, 127.0.0.0/8 } ${protocol} dport { ${ports list} } counter drop
+      ip6 daddr { fd7a:115c:a1e0::/48, ::1 } ${protocol} dport { ${ports list} } counter drop
     '';
 in
 ''
