@@ -165,7 +165,6 @@ try:
                             if "X-Arbor-" + key in headers] == expected, headers
                     if cookie == "viewer":
                         cards = json.loads(headers["X-Arbor-Grafana"])
-                        assert any(c["href"] == "https://grafana.arbor.home.arpa/d/arbor-identity" for c in cards)
                         for page in ("registry", "coordination"):
                             assert any(c["href"] == "https://grafana.arbor.home.arpa/arbor/" + page for c in cards)
                 for widget, role in [("stats", "viewer"), ("alerts", "admin"), ("bans", "admin")]:

@@ -18,8 +18,9 @@ inside this checkout pending publication.
 
 With the full [web gateway](identity.md), users with `arbor-grafana`
 see **Monitoring** on Homepage. It links to **Host metrics**, **Service
-health**, **Security controls**, **Sign-in and recovery** and **Registry &
-coordination**. See the [recovery runbook](identity-recovery.md) for backup,
+health**, **Security controls** and **Registry & coordination**. After the
+host switch provisions resilience monitoring, open **Sign-in and recovery**
+from the dashboard links inside Grafana. See the [recovery runbook](identity-recovery.md) for backup,
 restore drill, authentication and certificate checks.
 Each Grafana dashboard links to the other dashboards and to the inventory DNS
 name for Homepage on R640. The **Probe success** panel links to the

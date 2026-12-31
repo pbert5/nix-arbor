@@ -68,7 +68,6 @@ let
               hosts
               dashboards.services
               security
-              identity
               registry
             ]
           )
