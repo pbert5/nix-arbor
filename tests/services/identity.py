@@ -48,6 +48,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "viewer": "arbor-homepage|arbor-grafana",
                 "missing": "arbor-grafana|authentik Admins",
             }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-grafana-extra|xauthentik Admins"))
+        elif self.path.startswith("/api/profiles/") and self.command == "POST":
+            # Warhammer derives the API scheme from the listener, even if
+            # the outer gateway sets X-Forwarded-Proto on both ports.
+            scheme = "https" if self.server is depot_https else "http"
+            expected = scheme + "://" + self.headers["Host"]
+            self.send_response(200 if self.headers["Origin"] == expected else 403)
         elif self.path == "/api/dashboards/uid/arbor-registry":
             # Homepage's outpost cookie alone must never grant dashboard access.
             self.send_response({"viewer": 200, "denied": 403}.get(self.headers["Cookie"], 401))
@@ -73,18 +79,19 @@ def backend():
     return server
 
 
-auth, app = backend(), backend()
+auth, app, depot_https = backend(), backend(), backend()
 processes = []
 context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected, method="GET"):
+def request(port, name, path, cookie, expected, method="GET", origin=None):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
         conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
+                                          **({"Origin": origin} if origin else {}),
                                           "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
                                           "X-Authentik-Groups": "arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
@@ -145,6 +152,8 @@ try:
         if not staged:
             assert guard.index("fib daddr type local tcp dport") < guard.index('iifname { "lo", "tailscale0" }')
         assert ("19096" if not i else "8095") in guard
+        if not i and not staged:
+            assert "19099" in guard
         conf = Path(cfg["nginx"]).read_text()
         assert ("127.0.0.1:3080" in conf) == (i == 0)
         if i and not staged:
@@ -164,7 +173,8 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
-        for upstream in (3080, 3081, 3082, 3200, 19099, 19095, 19097, 19096, 8095):
+        conf = conf.replace("127.0.0.1:19099", f"127.0.0.1:{depot_https.server_port}")
+        for upstream in (3080, 3081, 3082, 3200, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
         # On the primary, simulate a distinct peer address for local browser requests.
         if not i:
@@ -264,6 +274,12 @@ try:
                 assert calls[-1].get_all("X-Arbor-Subject") == (None if web else ["verified"])
                 assert calls[-1].get_all("X-Arbor-Proxy-Key") == (None if web else ["fixture"])
                 request(port, name, "/api/depot-lan-access", "yes", 404)
+                select = "/api/profiles/00000000-0000-0000-0000-000000000003/select"
+                origin = "https://depot.arbor.home.arpa"
+                request(port, name, select, "", 401, "POST", origin)
+                request(port, name, select, "no", 403, "POST", origin)
+                request(port, name, select, "yes", 200, "POST", origin)
+                request(port, name, select, "yes", 403, "POST", "https://other.invalid")
 finally:
     for proc in processes:
         proc.terminate()

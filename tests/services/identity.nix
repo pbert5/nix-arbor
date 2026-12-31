@@ -99,7 +99,8 @@ let
         assert c.services.homepage-dashboard.enable == (host == "r640-0");
         assert c.services.coredns.enable && c.services.nginx.enable;
         assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
-        assert s.services.depot.port == 19096 && !(c.systemd.services ? arbor-depot-key);
+        assert s.services.depot.upstreamUrl == "http://127.0.0.1:19099";
+        assert s.infrastructure.depotLegacy == 19096 && !(c.systemd.services ? arbor-depot-key);
         assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
           builtins.attrValues s.services
         );

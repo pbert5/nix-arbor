@@ -96,6 +96,20 @@ cleared their own cookies. On shared devices use a separate browser profile
 or a fresh private session per person. Close all private windows at handoff.
 If sign-out fails, keep the browser private and revoke sessions separately.
 
+## Switching Depot profiles
+
+After signing in with Arbor, open [Depot settings](https://depot.arbor.home.arpa/settings).
+Under **Profile**, choose **Main** and select your existing profile. Check
+**Current profile** again after reloading. A fresh browser can start on
+Local because Depot remembers the selection in a browser cookie. Switching
+profiles leaves saved work with its original profile. Authentik controls
+group access and does not assign ownership of a Depot profile.
+
+If selection returns 403, check that the HTTPS gateway uses the loopback
+listener on port 19099. Warhammer's HTTP listener on 19096 reports an HTTP
+origin to the API, which rejects HTTPS writes even when reads work.
+Preserve the browser's Origin header and keep both direct ports closed.
+
 ## Access verification
 
 Keep the full web gateway enabled. Do not switch to the separate native

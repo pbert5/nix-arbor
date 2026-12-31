@@ -17,12 +17,7 @@ let
     inventory =
       if secure then
         import ./identity-inventory.nix {
-          inherit
-            lib
-            inventory
-            homepageOnly
-            webSSO
-            ;
+          inherit lib inventory homepageOnly;
         }
       else
         inventory;
@@ -61,7 +56,7 @@ let
           lib.filterAttrs (_: s: s.host == host && (s.direct or false)) inventory.services
         )
         ++ lib.optionals (host == services.depot.host) [
-          (if webSSO then 19099 else services.depot.port)
+          services.depot.port
           services.auth.port
         ]
       );
