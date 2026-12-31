@@ -183,6 +183,9 @@ assert probe "romm" "direct" (snapshot.services.romm.directUrl + "/api/heartbeat
 assert probe "romm" "proxy" (snapshot.services.romm.url + "/api/heartbeat") false;
 assert probe "launcher" "direct" (snapshot.services.launcher.directUrl + "/") true;
 assert lib.all (
-  host: probe "homepage-${host}" "proxy" (snapshot.homepages.${host}.url + "/") false
+  host:
+  probe "homepage-${host}" "proxy" (
+    snapshot.homepages.${host}.url + "/"
+  ) central.arbor.services.identity.enable
 ) (builtins.attrNames snapshot.homepages);
 import ./clamav.nix { inherit lib pkgs; }

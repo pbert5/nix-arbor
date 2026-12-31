@@ -2,7 +2,14 @@ host:
 let
   cfg =
     (host.extendModules {
-      modules = [ { arbor.services.identity.enable = true; } ];
+      modules = [
+        {
+          arbor.services.identity = {
+            enable = true;
+            homepageOnly = false;
+          };
+        }
+      ];
     }).config;
   inherit (cfg.virtualisation.oci-containers.containers) romm romm-db;
   env = romm.environment;

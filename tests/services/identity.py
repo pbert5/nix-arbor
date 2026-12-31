@@ -12,6 +12,7 @@ import time
 
 hosts = json.loads(Path(sys.argv[1]).read_text())
 root = Path.cwd()
+staged = len(sys.argv) == 3
 calls = []
 
 
@@ -44,7 +45,7 @@ Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
 def request(port, name, path, cookie, expected):
-    host = name + ".arbor.home.arpa"
+    host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
@@ -52,7 +53,11 @@ def request(port, name, path, cookie, expected):
                                           "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, path, response.status)
-        if expected == 302 and name == "grafana":
+        if expected == 308:
+            assert response.headers["Location"] == "https://arbor.home.arpa" + path
+        elif name == "auth" and expected == 200:
+            assert b"Trust Arbor on this device" in response.read()
+        elif expected == 302 and name == "grafana":
             assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
         elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
@@ -63,10 +68,11 @@ try:
     for i, (host, cfg) in enumerate(hosts.items()):
         port = 23443 + i
         guard = Path(cfg["guard"]).read_text()
-        assert guard.index("fib daddr type local tcp dport") < guard.index('iifname { "lo", "tailscale0" }')
+        if not staged:
+            assert guard.index("fib daddr type local tcp dport") < guard.index('iifname { "lo", "tailscale0" }')
         assert ("19096" if not i else "8095") in guard
         conf = Path(cfg["nginx"]).read_text()
-        if i:
+        if i and not staged:
             assert "proxy_cookie_flags ~ secure;" in conf
         assert all(line.strip().startswith("listen " + cfg["ip"] + ":")
                    for line in conf.splitlines() if line.strip().startswith("listen "))
@@ -82,7 +88,7 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
-        for upstream in (3080, 3200, 19099, 19095, 19097):
+        for upstream in (3080, 3200, 19099, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
         # On the primary, simulate a distinct peer address for local browser requests.
         if not i:
@@ -90,6 +96,9 @@ try:
         else:
             conf = conf.replace("proxy_ssl_verify on;", "proxy_bind 127.0.0.2; proxy_ssl_verify on;")
         conf = conf.replace("allow 127.0.0.1;", "allow 127.0.0.2;")
+        public = root / "pki" / host / "public"
+        public.mkdir(exist_ok=True)
+        (public / "index.html").write_bytes((root / "guide/index.html").read_bytes())
         file = root / f"{host}.conf"
         file.write_text(conf)
         proc = subprocess.Popen(["nginx", "-e", "stderr", "-c", str(file)])
@@ -101,12 +110,26 @@ try:
                     break
             except OSError:
                 time.sleep(0.05)
+        for domain in ["arbor.home.arpa", "home.arbor.home.arpa"]:
+            connection = http.client.HTTPConnection("127.0.0.1", 23080+i, timeout=4)
+            connection.request("GET", "/?a=1", headers={"Host":domain})
+            response = connection.getresponse()
+            assert response.status == 308 and response.headers["Location"] == "https://arbor.home.arpa/?a=1"
+            connection.close()
+        request(port, "home", "/?a=1", "", 308)
         if not i:
+            request(port, "auth", "/trust/", "", 200)
+            connection = http.client.HTTPConnection("127.0.0.1", 23080, timeout=4)
+            connection.request("GET", "/trust/", headers={"Host":"auth.arbor.home.arpa"})
+            response = connection.getresponse()
+            assert response.status == 200 and b"Trust Arbor on this device" in response.read()
+            connection.close()
+        if not i and not staged:
             for path in ["/arbor/registry", "/arbor/coordination"]:
                 request(port, "grafana", path, "yes", 302)
                 request(port, "grafana", path, "denied", 403)
                 request(port, "grafana", path, "viewer", 200)
-        for name in ["home", host] + ([] if i else ["depot", "launcher", "munda"]):
+        for name in ["", host] + ([] if i or staged else ["depot", "launcher", "munda"]):
             before = len(calls)
             request(port, name, "/", "", 302)
             request(port, name, "/api/services", "", 401)

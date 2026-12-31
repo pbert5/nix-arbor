@@ -69,7 +69,11 @@ hostname and storage and builds R640 locally before starting remote
 deployments. After the remote machines succeed, the local switch saves
 rollback details and activates R640 in one sudo call if needed. Remote
 machines may already be active if the local switch fails.
-Desktop recovery and canary configurations are excluded.
+When deploying R640 and T320 together from R640 with private Homepage
+enabled, the [identity bootstrap](../docs/identity.md) reverses that order.
+It stages the T320 TLS files, switches R640 locally and checks the
+sign-in redirect before activating the remote machines. If a remote fails,
+R640 may already be active. Desktop recovery and canary configurations are excluded.
 
 ## Machine rebuilds
 

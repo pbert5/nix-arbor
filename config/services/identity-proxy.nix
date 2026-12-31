@@ -2,6 +2,7 @@
   lib,
   snapshot,
   host,
+  homepageOnly ? false,
 }:
 let
   inherit (snapshot)
@@ -57,6 +58,15 @@ let
       '';
     };
   };
+  guide = {
+    "/trust/".extraConfig = ''
+      alias ${root}/public/;
+      default_type text/html;
+      add_header Cache-Control "no-store";
+      add_header X-Content-Type-Options nosniff;
+    '';
+    "= /trust".return = "302 /trust/";
+  };
   protected = {
     "@arbor_login".extraConfig = ''
       internal;
@@ -108,16 +118,24 @@ let
         };
       }
       // lib.optionalAttrs gated protected
-      // lib.optionalAttrs (name == "auth") { "/if/flow/initial-setup".return = 404; }
+      // lib.optionalAttrs (name == "auth") (guide // { "/if/flow/initial-setup".return = 404; })
       // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
     };
   home = site "home" "http://127.0.0.1:${toString infrastructure.homepage}" { };
-  apps = lib.filterAttrs (_: s: s.host == host && s.proxy.enable) services;
+  apps = lib.filterAttrs (
+    name: s: s.host == host && s.proxy.enable && (!homepageOnly || name == "auth")
+  ) services;
+  legacy = import ./proxy.nix {
+    inherit lib snapshot host;
+    proxy = true;
+    homepage = false;
+    dashboardHosts = [ ];
+  };
   redirect = destination: "308 https://${destination}$request_uri";
 in
 {
   enable = true;
-  enableReload = true;
+  enableReload = false;
   commonHttpConfig = ''
     map $remote_addr $arbor_original {
       default https://$host$request_uri;
@@ -127,16 +145,22 @@ in
     access_log /var/log/nginx/access.log arbor_private;
   '';
   virtualHosts =
-    lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) apps
+    lib.optionalAttrs homepageOnly (
+      removeAttrs legacy.virtualHosts [
+        "_"
+        services.auth.fqdn
+      ]
+    )
+    // lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) apps
     // {
       "_" = tls // {
         default = true;
         locations."/".return = 404;
       };
-      "${zone}" = tls // {
-        locations."/".return = redirect "home.${zone}";
+      "${zone}" = home;
+      "home.${zone}" = tls // {
+        locations."/".return = redirect zone;
       };
-      "home.${zone}" = home;
       "${host}.${zone}" = home;
       "arbor-http" = {
         listen = [
@@ -158,14 +182,37 @@ in
         ];
         serverName = zone;
         serverAliases = [
-          "home.${zone}"
           "${host}.${zone}"
         ]
-        ++ lib.mapAttrsToList (_: s: s.proxyHost) apps;
+        ++ lib.mapAttrsToList (_: s: s.proxyHost) (removeAttrs apps [ "auth" ]);
         locations."/".return = redirect "$host";
       };
     }
+    // {
+      "home-http" = {
+        listen = [
+          {
+            inherit addr;
+            port = infrastructure.http;
+          }
+        ];
+        serverName = "home.${zone}";
+        locations."/".return = redirect zone;
+      };
+    }
     // lib.optionalAttrs central {
+      "auth-http" = {
+        listen = [
+          {
+            inherit addr;
+            port = infrastructure.http;
+          }
+        ];
+        serverName = services.auth.fqdn;
+        locations = guide // {
+          "/".return = redirect services.auth.fqdn;
+        };
+      };
       "t320-0.${zone}" = tls // {
         locations = outpost // {
           "/".return = 404;

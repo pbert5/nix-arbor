@@ -3,6 +3,7 @@
   lib,
   inventory,
   secure ? false,
+  homepageOnly ? false,
   network ? "tailscale",
 }:
 let
@@ -86,12 +87,13 @@ let
   published = mapAttrs (
     name: s:
     let
+      appScheme = if homepageOnly && name != "auth" then "http" else scheme;
       fqdn = "${s.dns.label}.${zone}";
       endpoint = address: "${s.protocol}://${address}:${toString s.port}";
       directUrl = endpoint hosts.${s.host};
       url =
         if s.dns.enable && s.proxy.enable then
-          "${scheme}://${fqdn}"
+          "${appScheme}://${fqdn}"
         else if s.dns.enable then
           endpoint fqdn
         else
@@ -100,10 +102,11 @@ let
     s
     // {
       inherit name url;
+      appScheme = if homepageOnly && name != "auth" then "http" else scheme;
       fqdn = if s.dns.enable then fqdn else null;
       proxyHost = if s.proxy.enable then fqdn else null;
       directUrl = if s.direct then directUrl else null;
-      healthUrl = (if s.direct then directUrl else "${scheme}://${fqdn}") + s.healthPath;
+      healthUrl = (if s.direct then directUrl else "${appScheme}://${fqdn}") + s.healthPath;
       upstreamUrl = endpoint s.upstream;
     }
   ) eligible;

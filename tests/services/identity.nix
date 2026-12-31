@@ -7,7 +7,14 @@ let
   secure =
     host:
     (config.flake.nixosConfigurations.${host}.extendModules {
-      modules = [ { arbor.services.identity.enable = true; } ];
+      modules = [
+        {
+          arbor.services.identity = {
+            enable = true;
+            homepageOnly = false;
+          };
+        }
+      ];
     }).config;
   fixture =
     host:
@@ -51,6 +58,29 @@ let
       guard = c.environment.etc."arbor/services/ingress.nft".source;
       ip = s.hosts.${host};
     };
+  staged = pkgs.writeText "homepage-only.json" (
+    builtins.toJSON (
+      lib.genAttrs [ "r640-0" "t320-0" ] (
+        host:
+        let
+          c = config.flake.nixosConfigurations.${host}.config;
+          s = c.arbor.services.snapshot;
+        in
+        assert c.arbor.services.identity.enable && c.arbor.services.identity.homepageOnly;
+        assert builtins.elem 443 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
+        assert s.services.depot.port == 19096 && s.services.romm.direct;
+        assert s.services.auth.url == "https://auth.arbor.home.arpa";
+        assert s.services.romm.url == "http://romm.arbor.home.arpa";
+        assert !(c.systemd.services ? arbor-depot-key);
+        assert host != "t320-0" || (c.systemd.sockets ? romm-direct);
+        {
+          nginx = c.environment.etc."nginx/nginx.conf".source;
+          guard = c.environment.etc."arbor/services/ingress.nft".source;
+          ip = s.hosts.${host};
+        }
+      )
+    )
+  );
   fixtures = pkgs.writeText "identity.json" (
     builtins.toJSON (lib.genAttrs [ "r640-0" "t320-0" ] fixture)
   );
@@ -61,13 +91,30 @@ pkgs.runCommand "arbor-identity"
     nativeBuildInputs = with pkgs; [
       bash
       openssl
+      diffutils
       nginx
       python3
     ];
   }
   ''
     bash ${../../scripts/arbor-identity-ca} "$PWD/pki"
+    bootstrap() {
+      bash ${../../config/services/identity-bootstrap.sh} "$PWD/$1" "$2" "$PWD/pki" ${../../tools/arbor}/trust-ca "$(id -un)"
+    }
+    bootstrap central r640-0
+    bootstrap remote t320-0
+    test -s central/public/index.html
+    test ! -e remote/authentik
+    test "$(stat -c %a central/authentik/bootstrap.env)" = 600
+    sha256sum central/authentik/*.env central/key.pem > before
+    bootstrap central r640-0
+    sha256sum --check before
+    mv central/authentik/postgres.env saved
+    if bootstrap central r640-0; then exit 1; fi
+    mv saved central/authentik/postgres.env
+    sha256sum --check before
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
+    python3 ${./identity.py} ${staged} homepage-only
     touch "$out"
   ''

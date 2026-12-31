@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Seed a fresh T320 over its deployment SSH connection. No signing key leaves R640.
+set -euo pipefail
+if [[ ${1-} == --help ]]; then
+  echo "Usage: tools/machines/t320-0/stage-https (normally called by tools/machines/deploy on R640)"
+  exit 0
+fi
+[[ $# == 0 && $(hostname -s) == r640-0 ]] || exit 2
+options=(-o BatchMode=yes -o StrictHostKeyChecking=yes)
+remote=root@t320-0
+seed=$HOME/.arbor-identity
+stage=$(ssh "${options[@]}" "$remote" 'set -eu
+  test "$(hostname -s)" = t320-0
+  if test -s /var/lib/arbor-identity/key.pem || test -s /var/lib/arbor-identity-seed/t320-0/key.pem; then exit 0; fi
+  test ! -e /var/lib/arbor-identity-seed
+  umask 077
+  dir=$(mktemp -d /var/lib/.arbor-tls.XXXXXXXX)
+  mkdir "$dir/t320-0"
+  echo "$dir"')
+[[ -n $stage ]] || exit 0
+[[ $stage =~ ^/var/lib/\.arbor-tls\.[[:alnum:]]{8}$ ]] || exit 1
+scp "${options[@]}" "$seed/ca.pem" "$remote:$stage/"
+scp "${options[@]}" "$seed/t320-0/fullchain.pem" "$seed/t320-0/key.pem" "$remote:$stage/t320-0/"
+ssh "${options[@]}" "$remote" "set -eu
+  chmod 0600 $stage/t320-0/key.pem
+  mv -Tn $stage /var/lib/arbor-identity-seed
+  test ! -e $stage"

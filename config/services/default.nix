@@ -8,12 +8,16 @@
 let
   cfg = config.arbor.services;
   secure = cfg.identity.enable;
+  homepageOnly = secure && cfg.identity.homepageOnly;
   inventory = import ./inventory.nix;
   snapshot = import ./snapshot.nix {
     inherit lib;
-    inherit secure;
+    inherit secure homepageOnly;
     inventory =
-      if secure then import ./identity-inventory.nix { inherit lib inventory; } else inventory;
+      if secure then
+        import ./identity-inventory.nix { inherit lib inventory homepageOnly; }
+      else
+        inventory;
   };
   inherit (snapshot)
     services
@@ -51,7 +55,7 @@ let
   guard = pkgs.writeText "arbor-services.nft" (
     import ./guard.nix {
       inherit lib tcp udp;
-      blocked = lib.optionals secure (
+      blocked = lib.optionals (secure && !homepageOnly) (
         lib.mapAttrsToList (_: s: s.port) (
           lib.filterAttrs (_: s: s.host == host && (s.direct or false)) inventory.services
         )
@@ -149,7 +153,14 @@ in
     };
     services.nginx = lib.mkIf ingress (
       if secure then
-        import ./identity-proxy.nix { inherit lib snapshot host; }
+        import ./identity-proxy.nix {
+          inherit
+            lib
+            snapshot
+            host
+            homepageOnly
+            ;
+        }
       else
         import ./proxy.nix {
           inherit

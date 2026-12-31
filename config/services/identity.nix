@@ -1,9 +1,23 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.arbor.services;
-  central = config.networking.hostName == "r640-0";
+  host = config.networking.hostName;
+  central = host == "r640-0";
+  seed = if central then "/home/ash/.arbor-identity" else "/var/lib/arbor-identity-seed";
+  bootstrap = "arbor-identity-bootstrap.service";
+  dependencies = [
+    bootstrap
+  ]
+  ++ lib.optional (central && !cfg.identity.homepageOnly) "arbor-depot-key.service";
 in
 {
+  options.arbor.services.identity.homepageOnly =
+    lib.mkEnableOption "stage Homepage sign-in before migrating applications";
   options.arbor.services.identity.enable =
     lib.mkEnableOption "private HTTPS and Arbor single sign-on";
   config = lib.mkIf cfg.identity.enable {
@@ -14,11 +28,32 @@ in
       }
     ];
     # Do not interpolate secrets in a store path or a unit environment.
-    systemd.services.nginx = lib.mkIf central {
-      requires = [ "arbor-depot-key.service" ];
-      after = [ "arbor-depot-key.service" ];
+    systemd.services.arbor-identity-bootstrap = {
+      description = "Prepare private HTTPS and first-install credentials";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      path = with pkgs; [
+        coreutils
+        diffutils
+        util-linux
+        openssl
+        python3
+      ];
+      script = ''
+        exec ${pkgs.bash}/bin/bash ${./identity-bootstrap.sh} /var/lib/arbor-identity ${host} ${seed} ${../../tools/arbor}/trust-ca ${config.services.nginx.user}
+      '';
     };
-    systemd.services.arbor-depot-key = lib.mkIf central {
+    systemd.services.nginx = {
+      requires = dependencies;
+      after = dependencies;
+    };
+    systemd.services.docker-arbor-authentik-db = lib.mkIf central {
+      requires = [ bootstrap ];
+      after = [ bootstrap ];
+    };
+    systemd.services.arbor-depot-key = lib.mkIf (central && !cfg.identity.homepageOnly) {
       description = "Prepare nginx credentials for the private Depot upstream";
       serviceConfig = {
         Type = "oneshot";

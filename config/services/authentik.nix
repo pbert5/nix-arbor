@@ -153,14 +153,18 @@ in
         systemd.services.arbor-authentik-homepage = lib.mkIf homepageOnly {
           description = "Provision Arbor Homepage providers and the public trust guide link";
           wantedBy = [ "multi-user.target" ];
-          after = [ "docker-arbor-authentik-worker.service" ];
+          after = [
+            "arbor-identity-bootstrap.service"
+            "docker-arbor-authentik-worker.service"
+          ];
           wants = [ "docker-arbor-authentik-worker.service" ];
+          requires = [ "arbor-identity-bootstrap.service" ];
           unitConfig.ConditionPathExists = [
             "${state}/first-install"
             "!${state}/homepage-installed"
           ];
           serviceConfig = {
-            Type = "oneshot";
+            Type = "simple";
             Restart = "on-failure";
             RestartSec = "30s";
           };

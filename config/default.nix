@@ -266,7 +266,7 @@ let
   };
 in
 {
-  flake.lib.serviceInventory = serviceSnapshot;
+  flake.lib.serviceInventory = machines.configurations.r640-0.config.arbor.services.snapshot;
   flake.nixosConfigurations = machines.configurations // {
     # Temporary test-only output for the captured eVolver generation 10 baseline.
     # See docs/registry-canary.md for mandatory access and state preflight.

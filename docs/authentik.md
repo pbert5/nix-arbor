@@ -15,31 +15,15 @@ a client. Never enter a password through a certificate warning. Restrict access 
 Do not invite users until each application has a verified group restriction.
 Activation and account changes require explicit authorization.
 
-Run once in a private root Bash session on R640 with tracing disabled. Use a
-unique temporary password from a password manager (at least 32 alphanumeric
-characters). The new directory must not exist. An existing installation
-requires recovery from its own files and database.
+The normal R640 switch starts `arbor-identity-bootstrap.service` before
+nginx and the database. It creates random secrets in the root-only
+`/var/lib/arbor-identity/authentik` directory on the first run. It refuses
+to repair a partial installation by generating replacement secrets. Recover
+the original files from backup in that case.
 
-```bash
-(
-  set -euo pipefail
-  umask 077
-  cd /var/lib/arbor-identity
-  mkdir -m 700 authentik
-  cd authentik
-  mkdir postgres
-  install -d -m 700 -o 1000 -g 1000 data
-  db=$(openssl rand -hex 32)
-  key=$(openssl rand -hex 64)
-  read -rsp 'Temporary akadmin password: ' admin
-  echo
-  [[ $admin =~ ^[a-zA-Z0-9]{32,}$ ]]
-  printf 'POSTGRES_PASSWORD=%s\n' "$db" > postgres.env
-  printf 'AUTHENTIK_POSTGRESQL__PASSWORD=%s\nAUTHENTIK_SECRET_KEY=%s\n' "$db" "$key" > authentik.env
-  printf 'AUTHENTIK_BOOTSTRAP_PASSWORD=%s\n' "$admin" > bootstrap.env
-  touch first-install
-)
-```
+Retrieve the initial `akadmin` credential only in a private R640 terminal
+with `sudo cat /var/lib/arbor-identity/authentik/bootstrap.env`. Do not
+paste the output into logs or chat. Use the value after the equals sign.
 
 With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
 both enabled, the first install also starts `arbor-authentik-homepage.service`.
@@ -49,7 +33,9 @@ Homepage applications with group policies, attaches them to the embedded
 outpost, and adds **Trust Arbor on this device** to the sign-in footer.
 The public guide lives at `https://auth.arbor.home.arpa/trust/`. Browsers
 that do not trust the root yet can show a warning before rendering that
-page. Keep the [offline setup folder](identity.md#device-setup) available.
+page. Use the [offline setup folder](identity.md#device-setup) or the instructions at
+`http://auth.arbor.home.arpa/trust/`. Compare the certificate fingerprint
+through an independent trusted channel before installing it.
 
 Check for `/var/lib/arbor-identity/authentik/homepage-installed` before
 retiring the first-install marker in this mode. If it does not appear,

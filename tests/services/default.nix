@@ -4,11 +4,17 @@
   pkgs,
 }:
 let
-  snapshot = config.flake.lib.serviceInventory;
+  # Keep exercising the original HTTP-only recovery profile.
+  legacy =
+    host:
+    (config.flake.nixosConfigurations.${host}.extendModules {
+      modules = [ { arbor.services.identity.enable = false; } ];
+    }).config;
+  snapshot = (legacy "r640-0").arbor.services.snapshot;
   fixture =
     host: ip:
     let
-      c = config.flake.nixosConfigurations.${host}.config;
+      c = legacy host;
       firewall = c.networking.firewall;
       tail = firewall.interfaces.tailscale0;
       direct = lib.filterAttrs (_: s: s.host == host && s.direct) snapshot.services;
@@ -65,14 +71,14 @@ let
         name: entry: lib.nameValuePair (lib.removePrefix "homepage-dashboard/" name) entry.source
       ) (lib.filterAttrs (name: _: lib.hasPrefix "homepage-dashboard/" name) etc);
     };
-  t320 = config.flake.nixosConfigurations.t320-0.config;
+  t320 = legacy "t320-0";
   romm = t320.virtualisation.oci-containers.containers.romm;
   fixtures = pkgs.writeText "arbor-fixtures.json" (
     builtins.toJSON {
       inherit snapshot;
       hosts = lib.mapAttrs fixture snapshot.hosts;
       grafanaDashboards =
-        (builtins.head config.flake.nixosConfigurations.r640-0.config.services.grafana.provision.dashboards.settings.providers)
+        (builtins.head (legacy "r640-0").services.grafana.provision.dashboards.settings.providers)
         .options.path;
     }
   );
@@ -84,7 +90,7 @@ assert t320.systemd.sockets.romm-direct.socketConfig.FreeBind;
 assert lib.hasSuffix " 127.0.0.1:8095" t320.systemd.services.romm-direct.serviceConfig.ExecStart;
 assert romm.environment.ROMM_BASE_URL == snapshot.services.romm.url;
 assert
-  config.flake.nixosConfigurations.r640-0.config.systemd.services.arbor-homepage-grafana-widget.serviceConfig.LoadCredential
+  (legacy "r640-0").systemd.services.arbor-homepage-grafana-widget.serviceConfig.LoadCredential
   == "grafana-token:/var/lib/arbor-observability/homepage-grafana-token";
 assert !(t320.systemd.services ? arbor-homepage-grafana-widget);
 pkgs.runCommand "arbor-services"
