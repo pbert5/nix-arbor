@@ -1,0 +1,14 @@
+# Initial scheduler configuration. Add actual Plex libraries and credentials
+# only after claiming Plex and selecting a VPN. Never commit live tokens.
+libraries: {}
+settings:
+  run_order:
+    - operations
+    - metadata
+    - collections
+    - overlays
+plex:
+  url: http://127.0.0.1:32400
+  token:
+tmdb:
+  apikey:

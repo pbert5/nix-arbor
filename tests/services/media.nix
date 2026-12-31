@@ -31,7 +31,8 @@ let
           v:
           v.bind.create_host_path == false
           && (
-            lib.hasPrefix "${settings.state}/" v.source
+            (name == "recyclarr" && v.source == "/var/lib/arbor-media/recyclarr-secrets" && v.read_only)
+            || lib.hasPrefix "${settings.state}/" v.source
             || lib.hasPrefix "${settings.data}/${if private then "private" else "public"}" v.source
           )
         ) app.volumes
@@ -67,7 +68,7 @@ assert
   grants.whisparr == "whisparr" && lib.count (x: x == "whisparr") (builtins.attrValues grants) == 1;
 assert check false false && check true false && check false true && check true true;
 pkgs.runCommand "arbor-media" { } ''
-  for script in ${../../apps/media}/{arbor-app,release,verify}; do
+  for script in ${../../apps/media}/{arbor-app,init-recyclarr,release,verify}; do
     ${pkgs.bash}/bin/bash -n "$script"
   done
   touch "$out"

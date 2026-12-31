@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# One-time authorized initialization only. Existing secrets are never replaced.
+set -euo pipefail
+[[ $(hostname -s) == t320-0 && $EUID == 0 ]]
+umask 077
+dir=/var/lib/arbor-media
+install -d -m 0700 "$dir"
+cd "$dir"
+exec 9>lock
+flock -n 9
+[[ ! -e recyclarr-secrets && ! -L recyclarr-secrets ]] || { echo 'Existing credentials, refusing initialization' >&2; exit 1; }
+new=$(mktemp -d ./recyclarr.XXXXXXXX)
+for key in api password; do
+  head -c 36 /dev/urandom | base64 >"$new/$key"
+  chown 34760:34760 "$new/$key"
+  chmod 0400 "$new/$key"
+done
+chown 34760:34760 "$new"
+mv -T "$new" recyclarr-secrets

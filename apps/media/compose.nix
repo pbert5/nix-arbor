@@ -47,7 +47,17 @@ let
     sabnzbd.volumes = [ (bind "${data}/public/downloads" "/data/downloads") ];
     jellyfin.volumes = [ library ];
     whisparr.volumes = [ (bind "${data}/private" "/data") ];
-    recyclarr.user = "34760:34760";
+    recyclarr = {
+      user = "34760:34760";
+      environment = {
+        RECYCLARR_AUTH_USERNAME = "admin";
+        RECYCLARR_API_KEY_FILE = "/run/secrets/api";
+        RECYCLARR_AUTH_PASSWORD_FILE = "/run/secrets/password";
+      };
+      volumes = [
+        ((bind "/var/lib/arbor-media/recyclarr-secrets" "/run/secrets") // { read_only = true; })
+      ];
+    };
     kometa.user = "34760:34760";
     tdarr = {
       configPath = "/app/configs";
