@@ -176,7 +176,7 @@ in
         }
     );
     services.homepage-dashboard = lib.mkIf cfg.homepage.enable (
-      import ./homepage.nix {
+      import ../../apps/homepage/homepage.nix {
         inherit secure;
         inherit
           lib

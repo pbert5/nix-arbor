@@ -130,3 +130,5 @@ Run `tools/arbor/trust-ca --help` with Python 3 and OpenSSL 3 available.
 The [offline guide generator](../../docs/identity.md#device-setup) checks the
 public root against the supplied fingerprint and creates a new directory.
 It never modifies a trust store.
+
+See [application releases](../../apps/README.md) for `tools/arbor/apps`.

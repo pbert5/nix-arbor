@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+cd "$root"
+usage() {
+  echo 'Usage: tools/arbor/apps {status|build|deploy|reconcile} [warhammer|depot|munda|launcher|homepage|romm]'
+  echo 'Default target is Warhammer. Homepage and RomM support status and build only.'
+}
+fail() { echo "arbor apps: $*" >&2; exit 1; }
+if (( $# > 2 )); then usage >&2; exit 2; fi
+action=${1:-status}
+target=${2:-warhammer}
+case $action in
+  -h|--help) usage; exit ;;
+  status|build|deploy|reconcile) ;;
+  *) usage >&2; exit 2 ;;
+esac
+case $target in
+  homepage|romm)
+    if [[ $target == homepage ]]; then
+      host=r640-0
+      output='environment.etc."homepage-dashboard/services.yaml".source'
+      unit=homepage-dashboard
+    else
+      host=t320-0
+      output='systemd.units."podman-romm.service".unit'
+      unit=podman-romm
+    fi
+    case $action in
+      status)
+        echo "$target is system-managed on $host"
+        if [[ $(hostname -s) == "$host" ]]; then systemctl is-active "$unit"; fi
+        exit ;;
+      build) exec nix build --no-link --print-out-paths ".#nixosConfigurations.$host.config.$output" ;;
+      *) fail "$target activation requires a $host system switch" ;;
+    esac ;;
+  warhammer|depot|munda|launcher) ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+# Never check out a pin over the live bind mounts or copy private runtime files.
+live=/mypool/code/warhammer
+[[ $(hostname -s) == r640-0 && -x $live/tools/arbor-app ]] ||
+  fail "run on r640-0 with the managed checkout at $live"
+pin=$(git rev-parse --verify HEAD:apps/warhammer)
+actual=$(git -C "$live" rev-parse --verify HEAD)
+echo "warhammer Arbor pin=$pin shared checkout=$actual"
+if [[ $action == reconcile && $actual != "$pin" ]]; then
+  if git -C "$live" merge-base --is-ancestor "$pin" "$actual"; then
+    echo 'Keeping newer shared checkout. No containers changed.'
+    exit 0
+  fi
+  fail 'shared checkout is behind, divergent or missing history. Stage the reviewed release there first.'
+fi
+if [[ $action != status ]]; then
+  (( EUID != 0 )) || fail 'run as the Docker operator without sudo'
+  git -C "$live" merge-base --is-ancestor "$pin" "$actual" ||
+    fail 'cannot establish that the shared checkout includes the Arbor pin'
+  export ARBOR_EXPECTED_WARHAMMER=$actual
+fi
+exec "$live/tools/arbor-app" "$action" "$target"

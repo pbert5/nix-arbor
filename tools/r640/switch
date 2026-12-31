@@ -159,4 +159,11 @@ after_codex_switch=$(readlink -f "$system_codex_switch")
   fail "activated codex-switch resolves to $after_codex_switch, expected $expected_codex_switch_path/bin/codex-switch"
 printf 'codex-switch after: %s (%s)\n' "$after_codex_switch" "$expected_codex_switch_version"
 printf 'Rollback details: %s\n' "$rollback_file"
+if (( EUID == 0 )); then
+  echo "System activated as root. Run tools/arbor/apps reconcile as the Docker operator." >&2
+elif [[ $(git -C "$repo_root" rev-parse HEAD) != "$head" ]]; then
+  fail "system activated but Arbor HEAD changed. Skipping app reconciliation."
+else
+  "$repo_root/tools/arbor/apps" reconcile || fail "system activated, app reconciliation incomplete. Inspect tools/arbor/apps status."
+fi
 printf 'Switch completed. Recovery command: %s\n' "$recovery_command"

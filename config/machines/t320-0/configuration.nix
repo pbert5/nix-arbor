@@ -7,7 +7,7 @@
     ../../users/default.nix
     inputs.sops-nix.nixosModules.sops
     ./storage.nix
-    ./romm.nix
+    ../../../apps/romm/romm.nix
     ./natalie.nix
     ./annex-tools.nix
   ];

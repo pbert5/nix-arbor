@@ -204,3 +204,11 @@ This is the standard for new worktrees, not permission to relocate or delete
 existing worktrees. Preserve active, dirty, and unpublished work in place;
 migration or cleanup requires separate coordination.
 
+
+## Application releases
+
+Read [apps/README.md](apps/README.md). Use `tools/arbor/apps status` and
+the guarded build/deploy commands on R640. Preserve the shared checkout
+and its runtime data. Never force a submodule checkout over live sources
+or bypass ancestry checks with raw Docker. The private app gitlink is
+optional for flake evaluation. Read each child repository's guidance.

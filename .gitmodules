@@ -22,3 +22,7 @@
 	path = packages/arbor-registry
 	url = https://github.com/pbert5/arbor-registry.git
 	branch = main
+[submodule "apps/warhammer"]
+	path = apps/warhammer
+	url = https://github.com/pbert5/warhammer-depot.git
+	update = none
