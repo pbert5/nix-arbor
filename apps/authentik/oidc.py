@@ -30,9 +30,11 @@ def bootstrap_accounts():
             authorization_flow__slug="default-provider-authorization-implicit-consent",
             invalidation_flow__slug="default-provider-invalidation-flow")
         if (provider._redirect_uris != [redirect(slug, path)] or not provider.signing_key_id
+                or not provider.include_claims_in_id_token
                 or not provider.client_secret
                 or set(provider.property_mappings.values_list("pk", flat=True)) != scopes | {email.pk}):
             raise RuntimeError("Review Arbor OIDC redirect, signing key and email scope")
+        require_verified_identity(app)
 
 
 def redirect(slug, path):
@@ -59,3 +61,28 @@ def create_clients(clients, email):
         app = Application.objects.create(name=provider.name, slug=slug, provider=provider,
                                          policy_engine_mode="all", meta_hide=True)
         PolicyBinding.objects.create(target=app, group=group, order=0)
+
+
+def require_verified_identity(app):
+    # Only native clients need an approved email. Keep forward auth and the
+    # local password login available to the emergency administrator.
+    # Evaluate the actual mapping so approval and revocation take effect
+    # without a second list of addresses or another system switch.
+    name = "Arbor native sign-in requires a verified email"
+    expression = """from authentik.providers.oauth2.models import ScopeMapping
+mapping = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
+claim = mapping.evaluate(request.user, request.http_request)
+if (request.user.is_active and not request.user.is_superuser and request.user.email
+        and claim.get("email_verified") is True and claim.get("email") == request.user.email):
+    return True
+ak_message("This app needs a verified personal account. Open the app in a private window "
+           "and sign in with your personal Arbor account. If you need setup or email "
+           "verification, contact your Arbor administrator.")
+return False"""
+    policy, _ = ExpressionPolicy.objects.get_or_create(name=name, defaults={"expression": expression})
+    if policy.expression != expression:
+        raise RuntimeError("Review native sign-in policy")
+    binding, _ = PolicyBinding.objects.get_or_create(target=app, policy=policy, defaults={"order": 10})
+    if (not binding.enabled or binding.negate or binding.failure_result or binding.dry_run
+            or binding.expiring or binding.group_id or binding.user_id):
+        raise RuntimeError("Review native sign-in policy binding")
