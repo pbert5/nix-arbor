@@ -62,11 +62,12 @@ for resets. Keep links out of chat and logs. There is no SMTP delivery.
 The recipient opens the link in a signed-out browser, enrolls or confirms
 a factor, sets a password and signs in separately.
 
-Every fresh login requires a password and a second factor. A new user must
-enroll a user-verified passkey or authenticator app before a session opens.
-Keep another device and offline recovery codes. The legacy passkey URL also
-requires a password. Leave passwordless sign-in disabled. Existing sessions
-survive bootstrap, so review them separately.
+Choose the passwordless link on the sign-in page to use a
+[discoverable passkey](https://auth.arbor.home.arpa/if/flow/arbor-passkey/).
+The device must verify the user with a PIN or biometrics. Password sign-in
+still requires a second factor and prompts new users to enroll one before
+opening a session. Keep another device and offline recovery codes. Existing
+sessions survive bootstrap, so review them separately.
 
 ## Backup and recovery
 

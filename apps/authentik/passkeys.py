@@ -127,22 +127,35 @@ return akadmin is None or not akadmin.has_usable_password()
         setup.save(update_fields=["resident_key_requirement", "user_verification"])
     enforce_factor(validation, setup, totp)
 
-    # Direct access by slug still works after unlinking a passwordless flow.
-    # Keep old bookmarks safe by requiring identification and password first.
+    # A separate, userless WebAuthn challenge requires a discoverable credential
+    # and verified PIN/biometrics. The password flow retains both mandatory stages.
     flow = Flow.objects.get(slug="arbor-passkey", designation="authentication",
                             authentication="require_unauthenticated")
     key = AuthenticatorValidateStage.objects.get(
         name="arbor-passkey-validation", device_classes=["webauthn"],
         last_auth_threshold="seconds=0", webauthn_additional_accepted_origins=[],
         not_configured_action="deny", webauthn_user_verification="required")
-    if stages(flow) == [key.name, finish.name]:
-        FlowStageBinding.objects.create(target=flow, stage=login, order=0)
-        FlowStageBinding.objects.create(target=flow, stage=password, order=5)
-    if stages(flow) != [login.name, password.name, key.name, finish.name]:
+    if login.passwordless_flow_id not in (None, flow.pk):
+        raise RuntimeError("Review custom passwordless sign-in")
+    if key.configuration_stages.exists() or key.webauthn_allowed_device_types.exists():
+        raise RuntimeError("Review custom passkey validation settings")
+    # Retire only the two prefix bindings inserted by the prior Arbor policy.
+    # Leave shared stage objects and existing sessions intact.
+    if stages(flow) == [login.name, password.name, key.name, finish.name]:
+        for stage, order in ((login, 0), (password, 5)):
+            binding = FlowStageBinding.objects.get(target=flow, stage=stage, order=order)
+            if binding.bindings.exists():
+                raise RuntimeError("Review custom passkey stage policies")
+            binding.delete()
+    if stages(flow) != [key.name, finish.name]:
         raise RuntimeError("Review the Arbor passkey stages")
-    if login.passwordless_flow_id:
-        if login.passwordless_flow_id != flow.pk:
-            raise RuntimeError("Review custom passwordless sign-in")
-        login.passwordless_flow = None
+    if not login.passwordless_flow_id:
+        login.passwordless_flow = flow
         login.save(update_fields=["passwordless_flow"])
+    if brand.flow_authentication.title == "Welcome to authentik!":
+        brand.flow_authentication.title = "Sign in to Arbor with a passkey or password"
+        brand.flow_authentication.save(update_fields=["title"])
+    if flow.title == "Sign in to Arbor":
+        flow.title = "Use your Arbor passkey"
+        flow.save(update_fields=["title"])
     return setup, totp

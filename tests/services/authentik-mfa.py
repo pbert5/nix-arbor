@@ -36,7 +36,6 @@ def test_flows():
     user = User.objects.get(username="synthetic")
     password = token_urlsafe(30)
     PasswordDevice.set_password(user, password)
-    login(user, password, "arbor-passkey")
     client, answer = login(user, password)
     slug = "default-authentication-flow"
     assert answer["component"] == "ak-stage-authenticator-validate"
@@ -120,6 +119,10 @@ def test_access():
                     for slug in sorted(set.union(*grants.values()))]
 
     def check(user, expected):
+        if expected & {"romm", "grafana"}:
+            user.email = f"{user.username}@example.invalid"
+            user.save(update_fields=["email"])
+            edit_claim(user, True)
         user = User.objects.get(pk=user.pk)
         allowed = {app.slug for app in applications if PolicyEngine(app, user).build().passing}
         assert allowed == expected, (user.username, allowed, expected)
@@ -149,8 +152,67 @@ def test_access():
     print("PASS all seven gateways and two OIDC clients, direct and inherited grants and removal")
 
 
+def test_passkey():
+    from hashlib import sha256
+    from webauthn.helpers.base64url_to_bytes import base64url_to_bytes
+    from webauthn.helpers.bytes_to_base64url import bytes_to_base64url
+    from webauthn.helpers.cose import COSEAlgorithmIdentifier
+    from authentik.stages.authenticator_webauthn.tests.credentials import SoftwareCredential
+
+    slug = "arbor-passkey"
+    flow = Flow.objects.get(slug=slug)
+    login_stage = IdentificationStage.objects.get(name="default-authentication-identification")
+    assert login_stage.passwordless_flow_id == flow.pk
+    # Reconstruct the previous deployment and upgrade twice.
+    login_stage.passwordless_flow = None
+    login_stage.save()
+    FlowStageBinding.objects.create(target=flow, stage=login_stage, order=0)
+    FlowStageBinding.objects.create(target=flow, stage=PasswordStage.objects.get(
+        name="default-authentication-password"), order=5)
+    bootstrap()
+    bootstrap()
+    assert stages(flow) == ["arbor-passkey-validation", "default-authentication-login"]
+    initial = request(Client(), "default-authentication-flow")
+    assert "/if/flow/arbor-passkey/" in initial["passwordless_url"]
+    assert "passkey" in initial["flow_info"]["title"].lower()
+
+    user = User.objects.create_user(username="key-only", name="Passkey test")
+    assert not user.has_usable_password()
+    credential = SoftwareCredential("testserver", "http://testserver", COSEAlgorithmIdentifier.EDDSA)
+    WebAuthnDevice.objects.create(
+        user=user, confirmed=True, sign_count=0, rp_id="testserver",
+        public_key=bytes_to_base64url(credential.cose_public_key),
+        credential_id=bytes_to_base64url(credential.credential_id))
+    for verified in (False, True):
+        client = Client()
+        start = request(client, slug)
+        assert start["component"] == "ak-stage-authenticator-validate"
+        assert not start["configuration_stages"]
+        device, = start["device_challenges"]
+        options = device["challenge"]
+        assert device["device_class"] == "webauthn"
+        assert not options.get("allowCredentials") and options["userVerification"] == "required"
+        assertion = credential.assertion_response(base64url_to_bytes(options["challenge"]))
+        if not verified:
+            # Sign a presence-only response with the same valid test key.
+            response = assertion["response"]
+            data = bytearray(base64url_to_bytes(response["authenticatorData"]))
+            data[32] = 1
+            digest = sha256(base64url_to_bytes(response["clientDataJSON"])).digest()
+            response["authenticatorData"] = bytes_to_base64url(bytes(data))
+            response["signature"] = bytes_to_base64url(credential.private_key.sign(bytes(data) + digest))
+        reply = request(client, slug, {"webauthn": assertion})
+        assert AuthenticatedSession.objects.filter(user=user).exists() == verified
+        if not verified:
+            assert reply["component"] == "ak-stage-authenticator-validate"
+        else:
+            assert client.get("/api/v3/core/users/me/").json()["user"]["username"] == user.username
+    print("PASS discoverable passkey login, verified assertion required, strict mode upgraded twice")
+
+
 with transaction.atomic():
     test_access()
     test_flows()
     test_invitation()
+    test_passkey()
     transaction.set_rollback(True)

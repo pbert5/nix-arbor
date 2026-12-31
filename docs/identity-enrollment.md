@@ -9,14 +9,26 @@ It needs neither a container release nor sudo. It leaves existing sessions
 intact and enforces MFA at the next sign-in. Examine old sessions and outstanding
 reset links before a migration. Revoke suspicious access explicitly.
 
-Every run checks the stock login and source guards, the direct legacy
+Every run checks the stock login and source guards, the direct
 `arbor-passkey` URL, the administrator-issued recovery flow, providers and
 verified email scope. Customizations outside the known migration stop the
-transaction for review. The login form requires a password and either a
-user-verified passkey, an authenticator app code or a single-use offline code.
-Without a factor, the user must finish passkey or TOTP enrollment before a
-session opens. Old passkey bookmarks require identification, password and
-an existing verified passkey. Use the normal login form for recovery codes.
+transaction for review.
+
+## Sign in with a passkey
+
+On the sign-in page choose the passwordless link, or open
+[Use your Arbor passkey](https://auth.arbor.home.arpa/if/flow/arbor-passkey/).
+Select the enrolled passkey and verify with the device PIN or biometrics.
+This works for ordinary users and `akadmin`. The device must support discoverable
+credentials and user verification. Touch alone is insufficient. No machine
+password or PAM integration is involved.
+
+If the device does not offer the expected key, use your Authentik password
+with a verified passkey, authenticator app code or single-use offline code.
+Without a factor, password sign-in requires completing passkey or TOTP
+enrollment before opening a session. In My Account, enroll an additional
+discoverable passkey and test it from a signed-out browser before retiring
+an old device.
 
 ## Invite a person
 
@@ -39,7 +51,9 @@ an existing verified passkey. Use the normal login form for recovery codes.
    No SMTP, temporary password or public registration is required.
 3. The recipient opens the link in a signed-out browser. They register a
    passkey or authenticator app if needed, then set their own password.
-   The link itself does not sign them in. They sign in with both factors.
+   The link itself does not sign them in. Keep this independent
+   Authentik password for fallback. A verified passkey alone suffices for
+   subsequent sign-in.
 4. In [My Account](https://auth.arbor.home.arpa/if/user/settings) register a
    second independent device and generate recovery codes. Store codes offline,
    separately from the password. Test each device from a clean browser.
