@@ -154,6 +154,7 @@ assert
   central.systemd.services.grafana.serviceConfig.LoadCredential == [
     "admin-password:/var/lib/arbor-observability/grafana-admin-password"
     "secret-key:/var/lib/arbor-observability/grafana-secret-key"
+    "oidc-secret:/var/lib/arbor-observability/grafana-oidc-secret"
   ];
 assert
   central.services.nginx.virtualHosts.${grafana.fqdn}.locations."/".proxyPass == grafana.upstreamUrl;

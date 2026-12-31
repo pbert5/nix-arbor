@@ -1,4 +1,5 @@
 """Exercise the worker script without accessing a real database."""
+import json
 import os
 import runpy
 import sys
@@ -12,15 +13,58 @@ db = MagicMock()
 db.transaction.atomic.side_effect = lambda function: function
 os.environ["ARBOR_USERS"] = '{"ash":"Ash","madeline":"Madeline"}'
 with patch.dict(sys.modules, {"django.db": db, "authentik.core.models": models}):
+    seed = runpy.run_path(sys.argv[1])["seed"]
     users.filter.return_value.exists.side_effect = [True, False, True, True]
-    runpy.run_path(sys.argv[1])
-    runpy.run_path(sys.argv[1])
+    seed(json.loads(os.environ["ARBOR_USERS"]))
+    seed(json.loads(os.environ["ARBOR_USERS"]))
     users.create_user.assert_called_once_with(username="madeline", name="Madeline")
     users.create_user.return_value.groups.add.assert_called_once_with(group)
     group.roles.exists.return_value = True
     try:
-        runpy.run_path(sys.argv[1])
+        seed(json.loads(os.environ["ARBOR_USERS"]))
     except RuntimeError as error:
         assert "privileges" in str(error)
     else:
         raise AssertionError("Accepted elevated Homepage privileges")
+
+# Fresh installations create the whole account batch. An existing OIDC
+# mapping (including a manual migration) never triggers another user seed.
+oauth = MagicMock()
+app = MagicMock()
+email = MagicMock()
+namespace = dict(json=json, environ=os.environ, Application=app, Group=MagicMock(),
+                 PolicyBinding=MagicMock(), seed=MagicMock(), configure_passkeys=MagicMock(),
+                 configure_recovery=MagicMock())
+with patch.dict(sys.modules, {"authentik.providers.oauth2.models": oauth,
+                              "authentik.crypto.models": MagicMock()}):
+    funcs = runpy.run_path(sys.argv[2], init_globals=namespace)
+bootstrap = funcs["bootstrap_accounts"]
+bootstrap.__globals__["create_clients"] = create = MagicMock()
+app.objects.filter.return_value.exists.return_value = False
+oauth.OAuth2Provider.objects.filter.return_value.exists.return_value = False
+mapping = oauth.ScopeMapping.objects
+mapping.filter.return_value.first.side_effect = [None, email, email]
+mapping.create.return_value = email
+provider = oauth.OAuth2Provider.objects.get.return_value
+provider._redirect_uris = []
+def client(**kwargs):
+    slug = kwargs["client_id"].removeprefix("arbor-")
+    path = "/api/oauth/openid" if slug == "romm" else "/login/generic_oauth"
+    provider._redirect_uris = [funcs["redirect"](slug, path)]
+    return provider
+
+oauth.OAuth2Provider.objects.get.side_effect = client
+bootstrap()
+bootstrap()
+namespace["seed"].assert_called_once_with({"ash": "Ash", "madeline": "Madeline"})
+namespace["configure_passkeys"].assert_called_once()
+namespace["configure_recovery"].assert_called_once()
+create.assert_called_once()
+assert mapping.create.call_args.kwargs["expression"] == 'return {"email_verified": False}'
+provider.signing_key_id = None
+try:
+    bootstrap()
+except RuntimeError as error:
+    assert "signing key" in str(error)
+else:
+    raise AssertionError("Accepted broken client")

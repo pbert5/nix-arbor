@@ -1,5 +1,5 @@
-"""Run in the pinned worker with ak shell. Check by default, enable explicitly."""
-from os import environ
+"""Run in the pinned worker with ak shell. Apply only at first setup."""
+
 
 from django.db import transaction
 from authentik.brands.models import Brand
@@ -21,7 +21,7 @@ def stages(flow):
 
 
 @transaction.atomic
-def configure():
+def configure_passkeys():
     brand = Brand.objects.get(domain="authentik-default",
                               flow_authentication__slug="default-authentication-flow",
                               flow_user_settings__slug="default-user-settings-flow")
@@ -49,15 +49,9 @@ def configure():
         if (not stage.configure_flow or stage.configure_flow.authentication != "require_authenticated"
                 or stages(stage.configure_flow) != [stage.name]):
             raise RuntimeError("Review the authenticator enrollment flows")
-    if environ.get("ARBOR_ENABLE_PASSKEYS") == "1":
-        if (setup.resident_key_requirement, setup.user_verification) != ("required", "required"):
-            setup.resident_key_requirement = setup.user_verification = "required"
-            setup.save(update_fields=["resident_key_requirement", "user_verification"])
-        if not login.passwordless_flow_id:
-            login.passwordless_flow = flow
-            login.save(update_fields=["passwordless_flow"])
-    return (login.passwordless_flow_id == flow.pk, setup.resident_key_requirement,
-            setup.user_verification)
-
-
-print("Arbor passkeys (linked, resident key, verification):", configure())
+    if (setup.resident_key_requirement, setup.user_verification) != ("required", "required"):
+        setup.resident_key_requirement = setup.user_verification = "required"
+        setup.save(update_fields=["resident_key_requirement", "user_verification"])
+    if not login.passwordless_flow_id:
+        login.passwordless_flow = flow
+        login.save(update_fields=["passwordless_flow"])

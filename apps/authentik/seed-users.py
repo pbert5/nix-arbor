@@ -19,6 +19,3 @@ def seed(people):
         user.groups.add(homepage)
         created.append(username)
     return created
-
-
-print("Created Homepage users:", seed(json.loads(environ["ARBOR_USERS"])))

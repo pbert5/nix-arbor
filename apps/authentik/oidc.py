@@ -1,43 +1,45 @@
-"""One-time confidential clients. Only run after verifying both account emails."""
-from os import environ
-
-from django.core.validators import validate_email
-from django.db import transaction
-
-from authentik.core.models import Application, Group, User
-from authentik.crypto.models import CertificateKeyPair
-from authentik.flows.models import Flow
-from authentik.policies.models import PolicyBinding
+"""Initialize the local account graph once, then validate the OIDC bindings."""
 from authentik.providers.oauth2.models import OAuth2Provider, ScopeMapping
+from authentik.crypto.models import CertificateKeyPair
 
 
-@transaction.atomic
-def configure():
-    # Freeze verified claims against immutable identities. Never trust an
-    # edited address or another account that later reuses a username.
-    verified = {}
-    for name in ("ash", "madeline"):
-        user = User.objects.select_for_update().get(username=name, type="internal", is_active=True)
-        validate_email(user.email)
-        if User.objects.filter(email__iexact=user.email).count() != 1:
-            raise RuntimeError("Review duplicate account addresses")
-        verified[user.uid] = user.email
+def bootstrap_accounts():
+    clients = {"romm": "/api/oauth/openid", "grafana": "/login/generic_oauth"}
     mapping_name = "Arbor verified household email"
-    if ScopeMapping.objects.filter(name=mapping_name).exists():
-        raise RuntimeError("Review existing Arbor OIDC configuration")
-    email = ScopeMapping.objects.create(
-        name=mapping_name, scope_name="email",
-        expression=f"""address = {verified!r}.get(request.user.uid)
-if not address or address != request.user.email:
-    return {{"email_verified": False}}
-return {{"email": address, "email_verified": True}}""")
-    for user in User.objects.filter(username__in=["ash", "madeline", "akadmin"]):
-        claim = email.evaluate(user, None)
-        if claim.get("email_verified") != (user.uid in verified) or claim.get("email") != verified.get(user.uid):
-            raise RuntimeError("Unexpected email claim")
+    email = ScopeMapping.objects.filter(name=mapping_name, scope_name="email").first()
+    if email is None:
+        if Application.objects.filter(slug__in=clients).exists() or OAuth2Provider.objects.filter(
+                client_id__in=["arbor-" + slug for slug in clients]).exists():
+            raise RuntimeError("Review incomplete Arbor OIDC configuration")
+        seed(json.loads(environ["ARBOR_USERS"]))
+        configure_passkeys()
+        configure_recovery()
+        # Never infer mailbox ownership from an editable user attribute.
+        email = ScopeMapping.objects.create(
+            name=mapping_name, scope_name="email", expression='return {"email_verified": False}')
+        create_clients(clients, email)
+
+    for slug, path in clients.items():
+        app = Application.objects.get(slug=slug, policy_engine_mode="all")
+        PolicyBinding.objects.get(target=app, group__name="arbor-" + slug, enabled=True,
+                                  negate=False, dry_run=False, failure_result=False)
+        provider = OAuth2Provider.objects.get(
+            pk=app.provider_id, name="Arbor OIDC " + slug, client_id="arbor-" + slug,
+            client_type="confidential", grant_types=["authorization_code"])
+        if (provider._redirect_uris != [redirect(slug, path)] or not provider.signing_key_id
+                or not provider.property_mappings.filter(pk=email.pk).exists()):
+            raise RuntimeError("Review Arbor OIDC redirect, signing key and email scope")
+
+
+def redirect(slug, path):
+    return {"matching_mode": "strict", "redirect_uri_type": "authorization",
+            "url": f"https://{slug}.arbor.home.arpa{path}"}
+
+
+def create_clients(clients, email):
     scopes = [ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-" + scope)
               for scope in ("openid", "profile")]
-    for slug, path in (("romm", "/api/oauth/openid"), ("grafana", "/login/generic_oauth")):
+    for slug, path in clients.items():
         group = Group.objects.get(name="arbor-" + slug, is_superuser=False)
         provider = OAuth2Provider.objects.create(
             name="Arbor OIDC " + slug, client_id="arbor-" + slug, client_type="confidential",
@@ -45,8 +47,7 @@ return {{"email": address, "email_verified": True}}""")
             authorization_flow=Flow.objects.get(slug="default-provider-authorization-implicit-consent"),
             invalidation_flow=Flow.objects.get(slug="default-provider-invalidation-flow"),
             signing_key=CertificateKeyPair.objects.get(name="authentik Self-signed Certificate"),
-            _redirect_uris=[{"matching_mode": "strict", "redirect_uri_type": "authorization",
-                             "url": f"https://{slug}.arbor.home.arpa{path}"}],
+            _redirect_uris=[redirect(slug, path)],
         )
         if not provider.client_secret:
             raise RuntimeError("Expected a generated client secret")
@@ -54,10 +55,3 @@ return {{"email": address, "email_verified": True}}""")
         app = Application.objects.create(name=provider.name, slug=slug, provider=provider,
                                          policy_engine_mode="all", meta_hide=True)
         PolicyBinding.objects.create(target=app, group=group, order=0)
-    if environ.get("ARBOR_CREATE_OIDC") != "1":
-        transaction.set_rollback(True)
-        return "dry run rolled back"
-    return "clients created"
-
-
-print("Arbor OIDC:", configure())

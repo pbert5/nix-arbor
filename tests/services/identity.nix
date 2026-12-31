@@ -9,7 +9,7 @@ let
     (config.flake.nixosConfigurations.${host}.extendModules {
       modules = [ { arbor.services.identity.${option} = true; } ];
     }).config;
-  dashboard = stagedLogin "r640-0" "grafanaOIDC";
+  dashboard = config.flake.nixosConfigurations.r640-0.config;
   oauth = dashboard.services.grafana.settings."auth.generic_oauth";
   game = stagedLogin "t320-0" "rommOIDC";
   container = game.virtualisation.oci-containers.containers;
@@ -134,6 +134,15 @@ in
 assert dashboard.arbor.services.identity.webSSO && game.arbor.services.identity.webSSO;
 assert !(dashboard.systemd.services ? arbor-depot-key);
 assert dashboard.systemd.services.grafana.environment.SSL_CERT_DIR == "/run/arbor-grafana-ca";
+assert dashboard.arbor.services.identity.grafanaOIDC;
+assert dashboard.systemd.services.arbor-authentik-homepage.serviceConfig.RemainAfterExit;
+assert builtins.elem "arbor-authentik-homepage.service" dashboard.systemd.services.grafana.after;
+assert builtins.elem "arbor-authentik-homepage.service" dashboard.systemd.services.grafana.wants;
+assert builtins.elem "arbor-grafana-credentials.service"
+  dashboard.systemd.services.arbor-authentik-homepage.after;
+assert lib.hasInfix (builtins.unsafeDiscardStringContext (
+  toString dashboard.system.build.arborAuthentikBootstrap
+)) dashboard.systemd.services.arbor-authentik-homepage.script;
 assert oauth.enabled && oauth.validate_id_token && oauth.use_pkce && !oauth.auto_login;
 assert oauth.role_attribute_path == "\"'Viewer'\"";
 assert oauth.jwk_set_url == "https://auth.arbor.home.arpa/application/o/grafana/jwks/";
@@ -178,7 +187,8 @@ pkgs.runCommand "arbor-identity"
     mv saved central/authentik/postgres.env
     sha256sum --check before
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
-    python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py}
+    bash ${./grafana-stage.sh} ${../../apps/grafana/stage-oidc}
+    python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only

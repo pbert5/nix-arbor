@@ -12,6 +12,14 @@ checkout="$tmp/invoking checkout"
 mkdir -p "$tmp/bin" "$checkout/tools/r640" "$MOCK_PRIMARY/tools/r640" \
   "$MOCK_PRIMARY/mypool/"{docker_data,nix-build} \
   "$MOCK_PRIMARY/current-system/bin" "$MOCK_PRIMARY/store/codex-switch/bin"
+mkdir -p "$MOCK_PRIMARY/tools/arbor"
+cat > "$MOCK_PRIMARY/tools/arbor/apps" <<'MOCK'
+#!/usr/bin/env bash
+printf "apps<%s>\n" "$*" >> "$MOCK_CALLS"
+MOCK
+chmod +x "$MOCK_PRIMARY/tools/arbor/apps"
+mkdir -p "$MOCK_PRIMARY/current-system/etc/systemd/system"
+touch "$MOCK_PRIMARY/current-system/etc/systemd/system/arbor-authentik-homepage.service"
 cp -a "$root/tools/machines" "$checkout/tools/"
 cp -a "$checkout/tools/machines" "$MOCK_PRIMARY/tools/"
 
@@ -19,6 +27,7 @@ cp -a "$checkout/tools/machines" "$MOCK_PRIMARY/tools/"
 # shellcheck disable=SC2016
 sed -e 's|/home/ash/documents/nix-arbor|$MOCK_PRIMARY|g' \
   -e 's|/mypool|$MOCK_PRIMARY/mypool|g' \
+  -e 's|/run/current-system/etc|$MOCK_PRIMARY/current-system/etc|g' \
   -e 's|/run/current-system/sw/bin|$MOCK_PRIMARY/current-system/bin|g' \
   -e 's|/var/lib/nix-arbor-r640-switch/$timestamp.txt|$MOCK_ROLLBACK|g' \
   -e 's|EUID != 0|${MOCK_EUID:-1000} != 0|g' \
@@ -78,7 +87,7 @@ case $command in
     case "$*" in
       'rev-parse --show-toplevel') printf '%s\n' "$repo" ;;
       'branch --show-current') printf '%s\n' "${MOCK_BRANCH-main}" ;;
-      'status --porcelain')
+      'status --porcelain'|'status --porcelain --ignore-submodules=none --untracked-files=normal')
         [[ ! ${MOCK_GIT_STATUS_FAILURE-} ]] || exit 98
         printf '%s' "${MOCK_DIRTY-}"
         ;;
@@ -116,6 +125,14 @@ case $command in
       *) exit 92 ;;
     esac
     ;;
+  systemctl)
+    case "$1" in
+      show)
+        if [[ -n ${MOCK_NEW_BOOTSTRAP-} ]] && grep -q "^nixos-rebuild<" "$MOCK_CALLS"; then echo 200; else echo 100; fi ;;
+      restart) [[ $2 == arbor-authentik-homepage.service && ! ${MOCK_BOOTSTRAP_FAILURE-} ]] ;;
+      *) exit 91 ;;
+    esac
+    ;;
   nixos-rebuild)
     [[ ! ${NIX_SSHOPTS+x} && ! ${NIXOS_REBUILD_SSH_DEFAULT_OPTS+x} ]]
     ;;
@@ -143,7 +160,7 @@ case $command in
 esac
 MOCK
 chmod +x "$tmp/bin/mock"
-for command in git hostname nix mountpoint zpool nix-env sudo nixos-rebuild ssh; do
+for command in git hostname nix mountpoint zpool nix-env sudo nixos-rebuild systemctl ssh; do
   ln -s mock "$tmp/bin/$command"
 done
 export PATH="$tmp/bin:$PATH"
@@ -164,7 +181,7 @@ run() {
 called() { grep -Fxq -- "$1" "$MOCK_CALLS"; }
 output() { grep -Fq -- "$1" "$tmp/out"; }
 no_activation() {
-  if grep -Eq '^(sudo|nixos-rebuild)<' "$MOCK_CALLS"; then
+  if grep -Eq '^(sudo|nixos-rebuild|systemctl)<' "$MOCK_CALLS"; then
     cat "$MOCK_CALLS" >&2
     exit 1
   fi
@@ -262,14 +279,23 @@ called 'ssh<r640-0>'
 called "nix<build><--no-link><$r640_pin#nixosConfigurations.r640-0.config.system.build.toplevel>"
 output 'branch=detached'
 no_activation
-run 0 env MOCK_MOVED_HEAD="$moved_head" "$r640_remote"
+run 1 env MOCK_MOVED_HEAD="$moved_head" "$r640_remote"
+output "Arbor HEAD changed"
+! grep -q "^apps<" "$MOCK_CALLS" || exit 1
+run 0 "$r640_remote"
+called "apps<reconcile web>"
 called 'ssh<-t><r640-0>'
 [[ $(grep -c '^sudo<' "$MOCK_CALLS") == 1 ]]
 called "nixos-rebuild<switch><--flake><$r640_pin#r640-0>"
+called "systemctl<restart><arbor-authentik-homepage.service>"
 grep -Fxq "head=$MOCK_HEAD" "$MOCK_ROLLBACK"
 grep -Fxq "flake=$r640_pin#r640-0" "$MOCK_ROLLBACK"
 grep -Fxq "rollback_command=sudo nixos-rebuild switch --rollback --flake $MOCK_PRIMARY#r640-0" "$MOCK_ROLLBACK"
 output 'Switch completed'
+run 0 env MOCK_NEW_BOOTSTRAP=1 "$r640_remote"
+! grep -q "^systemctl<restart>" "$MOCK_CALLS" || exit 1
+run 1 env MOCK_BOOTSTRAP_FAILURE=1 "$r640_remote"
+! grep -q "^apps<" "$MOCK_CALLS" || exit 1
 run 1 env MOCK_CODEX_VERSION=0.0.0 "$r640_remote"
 output 'activated Codex is 0.0.0, expected 1.2.3'
 

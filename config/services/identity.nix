@@ -30,6 +30,15 @@ in
   options.arbor.services.identity.enable =
     lib.mkEnableOption "private HTTPS and Arbor single sign-on";
   config = lib.mkIf cfg.identity.enable {
+    arbor.services.identity.grafanaOIDC = lib.mkDefault (
+      central && cfg.identity.webSSO && !cfg.identity.homepageOnly
+    );
+    systemd.services.grafana.after = lib.mkIf (central && cfg.identity.grafanaOIDC) [
+      "arbor-authentik-homepage.service"
+    ];
+    systemd.services.grafana.wants = lib.mkIf (central && cfg.identity.grafanaOIDC) [
+      "arbor-authentik-homepage.service"
+    ];
     services.grafana.settings."auth.generic_oauth" = lib.mkIf (central && cfg.identity.grafanaOIDC) {
       enabled = true;
       name = "Arbor";

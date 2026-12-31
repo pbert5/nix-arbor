@@ -14,6 +14,7 @@ case $1 in
       *) echo healthy ;;
     esac ;;
   exec)
+    [[ "$*" == *"-e ARBOR_WEB_APPS -e ARBOR_USERS"* ]]
     echo "$(cat step)" >> attempts
     grep -qx 'bootstrap' # input must be reopened on every retry
     [[ $(cat step) -ge 4 ]] ;; # healthy, flows still pending on first attempt
@@ -30,6 +31,6 @@ sed -i "1c#!$BASH" test-bin/{docker,sleep}
 chmod +x test-bin/{docker,sleep}
 echo bootstrap > fixture
 echo 0 > step
-bash "$1" "$PWD" fixture
-test -f homepage-installed
+bash "$1" fixture
+test ! -e homepage-installed
 diff -u <(printf '3\n4\n') attempts

@@ -1,5 +1,5 @@
 """Admin-issued single-use links. No public identification or signup stage."""
-from os import environ
+
 
 from django.db import transaction
 from authentik.brands.models import Brand
@@ -11,10 +11,10 @@ from authentik.stages.user_write.models import UserWriteStage
 
 
 @transaction.atomic
-def configure():
+def configure_recovery():
     brand = Brand.objects.select_for_update().get(domain="authentik-default")
     if brand.flow_recovery_id:
-        raise RuntimeError("Review the existing recovery flow")
+        return  # Preserve an operator-selected recovery flow.
     # The stock email stage verifies the restored token's pending user.
     # Without an admin-issued link there is no pending user and it rejects.
     flow = Flow.objects.create(slug="arbor-recovery", name="Arbor account recovery",
@@ -35,10 +35,3 @@ def configure():
         FlowStageBinding.objects.create(target=flow, stage=stage, order=order * 10)
     brand.flow_recovery = flow
     brand.save(update_fields=["flow_recovery"])
-    if environ.get("ARBOR_ENABLE_RECOVERY") != "1":
-        transaction.set_rollback(True)
-        return "dry run rolled back"
-    return "admin recovery links enabled"
-
-
-print("Arbor recovery:", configure())

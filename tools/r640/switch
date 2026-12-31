@@ -144,7 +144,16 @@ fi
   rollback_file=$1
   install -d -m 0700 "${rollback_file%/*}"
   (umask 077; printf "%s\n" "$2" > "$rollback_file")
-  exec nixos-rebuild switch --flake "$3"
+  # NixOS can skip an unchanged oneshot, including on a same-generation switch.
+  unit=arbor-authentik-homepage.service
+  before=$(systemctl show --value -p ExecMainStartTimestampMonotonic "$unit" 2>/dev/null || true)
+  nixos-rebuild switch --flake "$3"
+  if [[ -f /run/current-system/etc/systemd/system/$unit ]]; then
+    after=$(systemctl show --value -p ExecMainStartTimestampMonotonic "$unit")
+    if [[ $before == "$after" || -z $after || $after == 0 ]]; then
+      systemctl restart "$unit"
+    fi
+  fi
 ' bash "$rollback_file" "$rollback_details" "$flake_ref"
 
 [[ -x $system_codex ]] || fail "activation completed, but $system_codex is missing"

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Use exactly the non-privileged provisioning program from the system switch.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+program=$(nix build --no-link --print-out-paths .#nixosConfigurations.r640-0.config.system.build.arborAuthentikBootstrap)
+exec "$program"

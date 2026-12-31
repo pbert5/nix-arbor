@@ -55,6 +55,8 @@ def bootstrap():
             pk=app.provider_id, name=slug, external_host=f"https://{host}",
             mode="forward_single", skip_path_regex="", intercept_header_auth=False,
         ))
+    if web:
+        bootstrap_accounts()
     outpost.providers.add(*providers)
     href = origin + "/trust/"
     if not any(link.get("href") == href for link in settings.footer_links):

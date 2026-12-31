@@ -126,22 +126,31 @@ See the [upstream bootstrap options](https://docs.goauthentik.io/install-config/
 [forward authentication](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_nginx)
 and [passkey flow guidance](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/authenticator_validate).
 
-## Seed household accounts once
+## Switch and standalone bootstrap
 
-On R640, after checking application group restrictions, run
-`apps/authentik/seed-users` from a reviewed checkout. It reads only the
-names and descriptions of normal R640 users (Ash and Madeline). It skips
-existing usernames case-insensitively, including disabled accounts, and
-creates missing internal users with only the `arbor-homepage` membership.
-It refuses a superuser group or a group with parents or roles. No Linux
-credentials, SSH keys or system privileges are copied.
+Run `tools/r640/switch` from the primary checkout as ash. The default
+web SSO profile waits for Authentik, provisions its application and account
+configuration, and stages Grafana's local credential before Grafana starts.
+The switch checks the provisioning unit even on an unchanged generation.
+There is no separate sudo step.
 
-In **Directory → Users**, select each new account and set an initial
-password privately or issue a single-use recovery link. Grant other
-application groups explicitly. Manage future additions, edits, deactivations
-and removals in Authentik. Switches and app releases never run this import.
-Running it manually again will recreate missing usernames, including ones
-you renamed or deleted.
+To run the same Authentik provisioning independently on R640 as the Docker
+operator, use `apps/authentik/bootstrap`. This needs no sudo and runs against
+the installed worker and mounted blueprints. It cannot install root-owned
+files or change system services. The older `apps/authentik/seed-users`
+command calls the same program. Use the switch for new system configuration.
+
+On first setup a single transaction seeds normal R640 users by username and
+description, enables passkeys and administrator-issued recovery, and creates
+the two confidential clients. New users receive only `arbor-homepage`.
+Existing usernames, including disabled accounts, are skipped. Linux passwords,
+SSH keys and system privileges stay local. The existing verified email scope
+marks an initialized installation, including the earlier manual rollout.
+Subsequent runs validate the clients without reseeding deleted or renamed
+users, changing memberships, or replacing verified email claims. Restore
+incomplete identity state from backup before retrying a failed check.
+
+Manage accounts and additional group grants in **Directory → Users**.
 
 Homepage displays the username returned by the authenticated nginx request
 beside the Arbor heading. The label clears when the tab is hidden and
@@ -164,26 +173,20 @@ recovery codes offline. Test each key from a signed-out browser before
 retiring a device. Keep an independent administrator session open. Recovery
 codes replace a second factor. They do not replace a forgotten password.
 
-For a new installation, verify backups and the normal password flow first.
-From R640, inspect the worker configuration with the commands below.
-Passkeys runs read-only. Recovery and OIDC run a transaction and roll it
-back by default. Both one-time imports reject existing configuration.
-Do not reapply them over a working installation.
+### External account verification
+
+A fresh install starts with no verified email claims. Grafana and RomM need
+a verified email for native sign-in. Only after verifying
+Ash and Madeline's addresses against their existing RomM accounts and
+entering them in Authentik, run the one-time binding from R640.
 
 ```sh
-docker exec -i arbor-authentik-worker ak shell < apps/authentik/passkeys.py
-docker exec -i arbor-authentik-worker ak shell < apps/authentik/recovery.py
-docker exec -i arbor-authentik-worker ak shell < apps/authentik/oidc.py
+docker exec -i arbor-authentik-worker ak shell < apps/authentik/verify-emails.py
 ```
 
-For approved activation, add the corresponding Docker exec argument before
-the worker name, one of `-e ARBOR_ENABLE_PASSKEYS=1`,
-`-e ARBOR_ENABLE_RECOVERY=1` or `-e ARBOR_CREATE_OIDC=1`. Run OIDC only
-after independently verifying Ash and Madeline's unique email addresses
-against their existing RomM accounts. Its shared email scope records those
-addresses and immutable Authentik UIDs in the Authentik database. A changed
-email or new account gets no verified address. Review ownership before
-updating the scope. Group membership alone does not verify an address.
+The binding requires an empty verification scope. It records confirmed
+addresses against immutable UIDs. Changing an address or reusing a username
+does not transfer verification. Existing verified installations skip this step.
 
 ## Staged application sign-in
 
@@ -191,10 +194,10 @@ Keep `webSSO` enabled. Native clients are separate from the existing proxy
 providers. Each client allows authorization code only, has one strict
 callback, and requires its application group. Keep local recovery logins.
 
-* On R640, run `sudo apps/grafana/stage-oidc` after creating the clients.
-  The helper installs the generated secret under /var/lib/arbor-observability
-  and refuses replacement. Enable `arbor.services.identity.grafanaOIDC`
-  in the R640 configuration and switch. The Grafana button signs users in
+* R640 enables `arbor.services.identity.grafanaOIDC` by default with the
+  full web gateway. The switch installs the generated secret under
+  `/var/lib/arbor-observability` and refuses to replace an existing mismatch.
+  Keep the initial password login for recovery. The Grafana button signs users in
   as Viewer. Authentik administration does not grant Grafana administration.
   Check the redirect to /login/generic_oauth and verify dashboard permissions.
 * On T320, follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)

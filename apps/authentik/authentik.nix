@@ -23,6 +23,34 @@ let
     grafana = "grafana";
     romm = "romm";
   };
+  users = lib.filterAttrs (_: user: user.isNormalUser) config.users.users;
+  # ak shell accepts one stdin script. Keep the initial account setup and the
+  # existing provider bootstrap inside the same locked database transaction.
+  worker = pkgs.writeText "arbor-authentik.py" (
+    lib.concatMapStringsSep "\n" builtins.readFile [
+      ./seed-users.py
+      ./passkeys.py
+      ./recovery.py
+      ./oidc.py
+      ./authentik-homepage.py
+    ]
+  );
+  provision = pkgs.writeShellScript "arbor-authentik-bootstrap" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.docker
+        pkgs.coreutils
+      ]
+    }
+    export ARBOR_WEB_APPS=${lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO webApps))}
+    export ARBOR_USERS=${
+      lib.escapeShellArg (
+        builtins.toJSON (lib.mapAttrs' (_: user: lib.nameValuePair user.name user.description) users)
+      )
+    }
+    exec ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${worker}
+  '';
+  grafanaOIDC = webSSO && config.arbor.services.identity.grafanaOIDC;
   blueprintFor =
     file: applications: groups: withPasskey:
     pkgs.writeText file ''
@@ -167,15 +195,24 @@ in
             };
           };
         };
+        system.build.arborAuthentikBootstrap = lib.mkIf webSSO provision;
         systemd.services.arbor-authentik-homepage = lib.mkIf (homepageOnly || webSSO) {
-          description = "Provision Arbor application providers and the public trust guide link";
+          description = "Bootstrap Arbor accounts, sign-in and application providers";
           wantedBy = [ "multi-user.target" ];
           after = [
             "arbor-identity-bootstrap.service"
             "docker-arbor-authentik-worker.service"
+            "docker-arbor-authentik-server.service"
+          ]
+          ++ lib.optional grafanaOIDC "arbor-grafana-credentials.service";
+          wants = [
+            "docker-arbor-authentik-worker.service"
+            "docker-arbor-authentik-server.service"
           ];
-          wants = [ "docker-arbor-authentik-worker.service" ];
-          requires = [ "arbor-identity-bootstrap.service" ];
+          requires = [
+            "arbor-identity-bootstrap.service"
+          ]
+          ++ lib.optional grafanaOIDC "arbor-grafana-credentials.service";
           unitConfig.ConditionPathExists = lib.optionals homepageOnly [
             "${state}/first-install"
             "!${state}/homepage-installed"
@@ -183,16 +220,23 @@ in
           path = [
             pkgs.docker
             pkgs.coreutils
+            pkgs.gawk
+            pkgs.gnused
+            pkgs.diffutils
+            pkgs.hostname
           ];
           serviceConfig = {
             Type = "oneshot";
+            # Independent Grafana restarts must not replay the database bootstrap.
+            RemainAfterExit = true;
             TimeoutStartSec = "12min";
             Restart = "on-failure";
             RestartSec = "30s";
           };
-          environment.ARBOR_WEB_APPS = builtins.toJSON (lib.optionalAttrs webSSO webApps);
           script = ''
-            exec ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${state} ${./authentik-homepage.py}
+            ${provision}
+            touch ${state}/homepage-installed
+            ${lib.optionalString grafanaOIDC "${pkgs.bash}/bin/bash ${../grafana/stage-oidc}"}
           '';
         };
         systemd.services.docker-arbor-authentik-db = {
