@@ -11,15 +11,15 @@ review signed-in devices.
 1. Find the existing person in Authentik under **Directory → Users**, or
    create an active internal account. Grant `arbor-homepage` and only the
    approved application groups below. A Linux account is unnecessary.
-2. Use [the private invitation procedure](identity-enrollment.md#invite-a-person).
-   Only the R640 operator runs `apps/authentik/account invite USERNAME`
-   in a private terminal. Share the single-use link directly with the verified
-   recipient. Do not log it or paste it into chat.
-3. The recipient opens the link in a signed-out browser, sets up or confirms
-   a factor, then chooses an Authentik password for fallback. Sign in separately
-   with a [verified passkey](identity-enrollment.md#sign-in-with-a-passkey)
-   using the device PIN or biometrics. Password sign-in requires a second
-   factor. Save recovery codes offline and test another independent device.
+2. Open **Directory → Users → username → Overview**. Choose **Set password**
+   or **Create recovery link**. The switch creates new household accounts
+   without a usable password. Hand over the password or complete URL privately.
+   See [first enrollment](identity-enrollment.md#household-first-use-on-r640)
+   for both options and the [optional QR code](identity-enrollment.md#scan-a-private-enrollment-link).
+3. The recipient opens a link in a signed-out browser, enrolls a factor and
+   chooses a password. With an assigned password they enroll a factor on
+   first sign-in. Use a [verified passkey](identity-enrollment.md#sign-in-with-a-passkey)
+   for daily access. Save recovery codes offline and test another device.
 4. For native Grafana and RomM sign-in, also complete the
    [account ownership checks](identity-enrollment.md#approve-native-sign-in).
    Opening a gateway alone cannot establish ownership inside an app.

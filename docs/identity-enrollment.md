@@ -32,30 +32,47 @@ an old device.
 
 ## Household first use on R640
 
-The web SSO switch installs `arbor-enroll` and checks Ash and Madeline's
-readiness. The standalone `apps/authentik/bootstrap` prints the same summary.
-Neither issues a link, imports a machine password, replaces an existing
-credential or recreates a renamed or deleted user. Run `arbor-enroll --status`
-to check again. An enrolled device still needs testing in a browser.
+On first setup the R640 web SSO switch creates active internal accounts
+for Ash and Madeline **without passwords**. A blank password cannot sign in.
+The switch never imports a Linux password, issues a link or changes existing
+credentials. It leaves disabled, renamed and deleted users alone. Check
+readiness with `arbor-enroll --status` or the summary after a switch or
+standalone bootstrap.
 
-If your account shows **pending**, sign in to R640 under your own local
-account. Run `arbor-enroll` with no arguments in a private, unrecorded
-terminal. The command checks the actual login UID and requires existing
-Docker operator access. Docker operators already have host administrator
-access. Never grant Docker membership to enable enrollment. This helper
-only issues a first-use link for an active,
-independently approved household identity. Open the link immediately in a
-signed-out browser, enroll a factor and choose an independent Authentik
-password. Use the verified passkey for daily sign-in.
+For a **pending** person, verify their identity in person. In the
+[Authentik admin interface](https://auth.arbor.home.arpa/if/admin/), open
+**Directory → Users → username → Overview**. Choose one method.
 
-If the summary says **operator review**, check the account, approved address,
-existing devices and pending links. Never remove credentials to force a retry.
-If a link was opened, cancel any unfinished browser flow and close that private
-session. For operator-assisted first enrollment, use
-`apps/authentik/account enroll-admin ash` for the verified personal administrator
-and `apps/authentik/account invite madeline` for the ordinary account. Follow
-the identity checks and private handoff below. The operator commands also work
-from the checkout before the package is installed.
+* **Create recovery link → Token duration → Create link** lets the person
+  set their own password. Choose a short duration such as ten minutes. Copy
+  the complete URL privately into a signed-out browser on their trusted
+  device. Never retype it, use text recognition or send it through chat.
+  The person registers a passkey or authenticator app and sets a password.
+  They then sign in separately. No email address, SMTP or public signup
+  is required.
+* **Set password → New Password → Set Password** assigns an independent
+  Authentik password. Use a unique password and hand it over privately.
+  Have the recipient sign in immediately, enroll a factor before accessing
+  any application and change the password in My Account. The assigned
+  password stays valid until changed.
+
+**Password set** means the person can proceed to MFA enrollment.
+**Operator review** means check the existing account, devices and pending
+links before proceeding. Never remove credentials or recreate a user to
+force a retry. The UI can reuse a pending link, including one issued from
+the shell, and update its expiry. Creating another link in the UI does
+not guarantee rotation. Cancel any unfinished browser flow and close the
+private session before retrying. Treat an opened link as consumed.
+
+### Optional terminal handoff
+
+An R640 Docker operator can use `apps/authentik/account invite USERNAME`
+for ordinary users. Use `apps/authentik/account enroll-admin ash` only for
+the already verified personal administrator described below. A new
+installation does not assign this role. For a preverified household account
+with no prior enrollment, `arbor-enroll` also works from that person's own
+private R640 terminal. It checks the real login UID. Never grant Docker
+membership for this purpose because it gives host administrator access.
 
 ## Scan a private enrollment link
 
@@ -70,8 +87,8 @@ tools, previews and text recognition. If scanning is impractical, use the
 exact URL in a private browser on the same trusted device. Clear terminal
 scrollback and any clipboard copy afterward.
 
-If an unused first-use link is pending, wait ten minutes from issue before
-retrying. A consumed link cannot be reopened. Cancel any unfinished browser
+CLI links default to ten minutes. If an unused link is pending, check its
+actual expiry before retrying. A consumed link cannot be reopened. Cancel any unfinished browser
 flow and close its private session first.
 
 ## Invite a person
@@ -79,8 +96,9 @@ flow and close its private session first.
 1. Use **Directory → Users** to find the existing account or create an active
    internal user in Authentik. No Linux account is necessary. Check the intended
    recipient independently. Never recreate an existing person to reset access.
-2. In a private, unrecorded interactive terminal on R640, replace `USERNAME`
-   in the commands below. Run as the trusted Docker operator.
+2. Use [the administrator controls](#household-first-use-on-r640) above.
+   For an ordinary user, the trusted R640 Docker operator can alternatively
+   run the following in a private terminal.
 
    ```sh
    apps/authentik/account status USERNAME
@@ -90,7 +108,7 @@ flow and close its private session first.
    Status shows only readiness flags. The invite command prints a ten-minute
    link directly to the terminal. Give it to the verified recipient in person.
    Do not paste it into chat, log it, or use a link preview. Opening the link
-   consumes it. Reissuing invalidates the previous unused link. Treat an
+   consumes it. The ordinary CLI invite rotates the previous unused managed link. Treat an
    already-open browser as sensitive until the flow finishes or is canceled.
    No SMTP, temporary password or public registration is required.
 3. The recipient opens the link in a signed-out browser. They register a

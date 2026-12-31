@@ -15,7 +15,10 @@ def seed(people):
     for username, name in people.items():
         if User.objects.filter(username__iexact=username).exists():
             continue
-        user = User.objects.create_user(username=username, name=name or username)
+        # The pinned manager creates no PasswordDevice for None. An empty
+        # string would instead register a credential.
+        user = User.objects.create_user(username=username, name=name or username,
+                                        type="internal", is_active=True, password=None)
         user.groups.add(homepage)
         created.append(username)
     return created

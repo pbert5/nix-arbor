@@ -17,7 +17,8 @@ with patch.dict(sys.modules, {"django.db": db, "authentik.core.models": models})
     users.filter.return_value.exists.side_effect = [True, False, True, True]
     seed(json.loads(os.environ["ARBOR_USERS"]))
     seed(json.loads(os.environ["ARBOR_USERS"]))
-    users.create_user.assert_called_once_with(username="madeline", name="Madeline")
+    users.create_user.assert_called_once_with(username="madeline", name="Madeline",
+                                              type="internal", is_active=True, password=None)
     users.create_user.return_value.groups.add.assert_called_once_with(group)
     group.roles.exists.return_value = True
     try:
