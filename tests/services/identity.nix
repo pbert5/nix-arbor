@@ -190,6 +190,12 @@ pkgs.runCommand "arbor-identity"
     sha256sum --check before
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
     bash ${./authentik-enroll.sh} ${../../apps/authentik/enroll}
+    ${
+      pkgs.python3.withPackages (ps: [
+        ps.pillow
+        ps.zxing-cpp
+      ])
+    }/bin/python3 ${./enrollment-qr.py} ${dashboard.system.build.arborEnrollmentQR}
     bash ${./grafana-stage.sh} ${../../apps/grafana/stage-oidc}
     bash ${./romm-migration.sh} ${../../apps/romm/check-claims}
     python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}

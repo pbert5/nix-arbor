@@ -57,6 +57,23 @@ and `apps/authentik/account invite madeline` for the ordinary account. Follow
 the identity checks and private handoff below. The operator commands also work
 from the checkout before the package is installed.
 
+## Scan a private enrollment link
+
+When issuing a link, `arbor-enroll`, `apps/authentik/account invite` and
+`apps/authentik/account enroll-admin` display the same secret twice, as a
+URL and a QR code generated locally. Use a private terminal at least 54
+columns wide and 28 rows high. On mobile SSH, rotate to landscape or shrink
+the font before issuing the link. Keep the entire white border visible.
+Scan directly with the intended phone, verify `auth.arbor.home.arpa` and
+open once in a signed-out private browser. Avoid screenshots, online QR
+tools, previews and text recognition. If scanning is impractical, use the
+exact URL in a private browser on the same trusted device. Clear terminal
+scrollback and any clipboard copy afterward.
+
+If an unused first-use link is pending, wait ten minutes from issue before
+retrying. A consumed link cannot be reopened. Cancel any unfinished browser
+flow and close its private session first.
+
 ## Invite a person
 
 1. Use **Directory → Users** to find the existing account or create an active

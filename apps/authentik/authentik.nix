@@ -44,7 +44,11 @@ let
     ./authentik-homepage.py
   ];
   accountWorker = workerFor "arbor-account.py" [ ./account.py ];
+  enrollmentQR = pkgs.writeShellScript "arbor-enrollment-qr" ''
+    exec ${pkgs.python3.withPackages (ps: [ ps.qrcode ])}/bin/python3 -I ${./enrollment-qr.py}
+  '';
   enroll = pkgs.writeShellScriptBin "arbor-enroll" ''
+    export ARBOR_RENDER=${enrollmentQR}
     export PATH=${
       lib.makeBinPath [
         pkgs.coreutils
@@ -219,6 +223,7 @@ in
         };
         environment.systemPackages = lib.optional webSSO enroll;
         system.build.arborEnrollment = lib.mkIf webSSO enroll;
+        system.build.arborEnrollmentQR = lib.mkIf webSSO enrollmentQR;
         system.build.arborAuthentikBootstrap = lib.mkIf webSSO provision;
         systemd.services.arbor-authentik-homepage = lib.mkIf (homepageOnly || webSSO) {
           description = "Bootstrap Arbor accounts, sign-in and application providers";

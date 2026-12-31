@@ -22,7 +22,8 @@ def issue_link(user, flow, origin):
     request.session = {}
     plan = FlowPlanner(flow).plan(request, {PLAN_CONTEXT_PENDING_USER: user})
     identifier = f"{user.uid}-password-reset"
-    FlowToken.objects.filter(identifier=identifier).delete()
+    FlowToken.objects.including_expired().filter(
+        identifier=identifier, user=user, flow=flow, revoke_on_execution=True).delete()
     token = FlowToken.objects.create(
         identifier=identifier, user=user, flow=flow, expires=now() + timedelta(minutes=10),
         revoke_on_execution=True, _plan=FlowToken.pickle(plan))
@@ -49,7 +50,7 @@ def enrollment_blocker(user, verified, *, lock=False):
             or any(devices_for_user(user, confirmed=None, for_verify=lock))):
         return "Existing sign-in or enrollment found. Use normal sign-in or supervised recovery."
     if FlowToken.objects.filter(user=user).exists():
-        return "An enrollment or recovery link is pending. Review it before retrying."
+        return "An enrollment or recovery link is pending. If unused, wait ten minutes from issue before retrying. Cancel any unfinished flow first."
     return None
 
 

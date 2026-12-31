@@ -9,15 +9,19 @@ case ${1:-} in
 esac
 [[ $# == 2 && -n $2 ]] || exit 2
 [[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+output=(sed -n 's/^ARBOR: //p')
 if [[ $1 == invite || $1 == enroll-admin ]]; then
   [[ -t 1 && -t 2 && -t 0 ]] || { echo 'Run directly in a private R640 terminal without pipes or redirection' >&2; exit 1; }
   exec >/dev/tty 2>/dev/tty
+  renderer=$(nix build --no-link --print-out-paths ../../#nixosConfigurations.r640-0.config.system.build.arborEnrollmentQR)
+  [[ -x $renderer ]] || exit 1
+  output=("$renderer")
 fi
 export ARBOR_ACTION=$1 ARBOR_USERNAME=$2
 # No URL in arguments, shell variables, files, or daemon container logs.
 cat seed-users.py passkeys.py recovery.py claims.py account.py |
   docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell 2>/dev/null |
-  sed -n 's/^ARBOR: //p' || {
+  "${output[@]}" || {
     [[ $? == 3 ]] && exit 1  # Already reported a safe enrollment diagnostic.
     echo 'Account operation failed. Check user, flow and bootstrap readiness.' >&2
     if [[ $1 == invite ]]; then

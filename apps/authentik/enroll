@@ -5,6 +5,7 @@ set -euo pipefail
 worker=$1
 shift
 [[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+output=(sed -n 's/^ARBOR: //p')
 if [[ $# == 1 && $1 == --status ]]; then
   export ARBOR_ACTION=readiness ARBOR_USERNAME=
 elif [[ $# == 0 ]]; then
@@ -18,9 +19,11 @@ elif [[ $# == 0 ]]; then
   esac
   export ARBOR_ACTION=enroll-self
   exec >/dev/tty 2>/dev/tty
+  [[ -x ${ARBOR_RENDER:?} ]] || exit 1
+  output=("$ARBOR_RENDER")
 else
   echo 'Usage: arbor-enroll [--status]' >&2
   exit 2
 fi
 docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell < "$worker" 2>/dev/null |
-  sed -n 's/^ARBOR: //p' || { [[ $? == 3 ]] && exit 1; echo 'Enrollment unavailable. Check arbor-enroll --status or contact the operator.' >&2; exit 1; }
+  "${output[@]}" || { [[ $? == 3 ]] && exit 1; echo 'Enrollment unavailable. Check arbor-enroll --status or contact the operator.' >&2; exit 1; }

@@ -286,6 +286,16 @@ def test_household():
         assert "pending" in denied(name)
         bootstrap()
         assert FlowToken.objects.filter(user=user).count() == 1
+        # The default manager hides expired tokens before the cleanup job runs.
+        old = FlowToken.objects.get(user=user)
+        old.expires = now() - timedelta(seconds=1)
+        old.save()
+        assert not FlowToken.objects.filter(user=user).exists()
+        assert FlowToken.objects.including_expired().filter(pk=old.pk).exists()
+        action = "enroll-admin" if name == "ash" else "enroll-self"
+        account(action, name)
+        assert FlowToken.objects.get(user=user).pk != old.pk
+        assert "pending" in denied(name, action)
         FlowToken.objects.filter(user=user).delete()
         PasswordDevice.set_password(user, token_urlsafe(30))
         denied(name)
