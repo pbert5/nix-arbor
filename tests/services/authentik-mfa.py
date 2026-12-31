@@ -124,7 +124,13 @@ def test_access():
             user.save(update_fields=["email"])
             edit_claim(user, True)
         user = User.objects.get(pk=user.pk)
-        allowed = {app.slug for app in applications if PolicyEngine(app, user).build().passing}
+        allowed = set()
+        for app in applications:
+            engine = PolicyEngine(app, user)
+            # Match PolicyAccessView.user_has_access across a grant change.
+            engine.use_cache = False
+            if engine.build().passing:
+                allowed.add(app.slug)
         assert allowed == expected, (user.username, allowed, expected)
 
     check(User.objects.get(username="synthetic"), grants["homepage"])
