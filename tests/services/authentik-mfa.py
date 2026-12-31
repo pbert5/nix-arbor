@@ -244,13 +244,16 @@ def test_passkey():
         if not verified:
             assert reply["component"] == "ak-stage-authenticator-validate"
         else:
+            bootstrap()
+            assert WebAuthnDevice.objects.filter(user=user, confirmed=True).exists()
             assert client.get("/api/v3/core/users/me/").json()["user"]["username"] == user.username
     print("PASS discoverable passkey login, verified assertion required, strict mode upgraded twice")
 
 
 def test_admin_setup():
-    admin = Client()
-    admin.force_login(User.objects.get(username="akadmin"))
+    from rest_framework.test import APIClient
+    admin = APIClient()
+    admin.force_authenticate(user=User.objects.get(username="akadmin"))
     ash, madeline = [User.objects.get(username=name) for name in HOUSEHOLD]
     for user in (ash, madeline):
         assert user.type == "internal" and user.is_active and not user.is_superuser

@@ -35,7 +35,8 @@ an old device.
 On first setup the R640 web SSO switch creates active internal accounts
 for Ash and Madeline **without passwords**. A blank password cannot sign in.
 The switch never imports a Linux password, issues a link or changes existing
-credentials. It leaves disabled, renamed and deleted users alone. Check
+credentials. If already enrolled, keep using your existing sign-in. The switch
+leaves disabled, renamed and deleted users alone. Check
 readiness with `arbor-enroll --status` or the summary after a switch or
 standalone bootstrap.
 
@@ -56,6 +57,11 @@ For a **pending** person, verify their identity in person. In the
   any application and change the password in My Account. The assigned
   password stays valid until changed.
 
+**Enrolled** describes the credentials on the account. A recovery link can
+still be outstanding. Do not issue another link for an enrolled person
+unless they need recovery. If an expired link prevents creating a new one,
+wait for Authentik to clean it up. Never delete credentials to retry.
+
 **Password set** means the person can proceed to MFA enrollment.
 **Operator review** means check the existing account, devices and pending
 links before proceeding. Never remove credentials or recreate a user to
@@ -67,8 +73,8 @@ private session before retrying. Treat an opened link as consumed.
 ### Optional terminal handoff
 
 An R640 Docker operator can use `apps/authentik/account invite USERNAME`
-for ordinary users. Use `apps/authentik/account enroll-admin ash` only for
-the already verified personal administrator described below. A new
+for ordinary users. Use `apps/authentik/account enroll-admin USERNAME` only for
+first enrollment of the verified personal administrator described below. A new
 installation does not assign this role. For a preverified household account
 with no prior enrollment, `arbor-enroll` also works from that person's own
 private R640 terminal. It checks the real login UID. Never grant Docker
