@@ -131,6 +131,11 @@ if [[ -r $base && ( $app == romm || $app == authentik ) ]]; then
   [[ $epoch =~ ^[0-9a-f.]+$ ]] || fail 'invalid host release version'
   state=$state-$epoch
 fi
+if [[ -r /etc/arbor/web-apps ]] && ! grep -Fxq "$app" /etc/arbor/web-apps; then
+  echo "Standalone releases disabled for $app on this host."
+  [[ $action == status ]] && exit 0
+  exit 1
+fi
 if [[ ! -r $base || ! -d $state ]]; then
   echo "System-managed. Activate the committed $host configuration once."
   if [[ $action == status ]]; then healthy && echo "$app healthy"; exit; fi

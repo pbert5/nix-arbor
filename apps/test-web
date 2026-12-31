@@ -98,7 +98,11 @@ if tools/arbor/apps deploy web; then exit 1; fi
 sed -i 's/2026.11.2/2026.11.1/' "$tmp/two/authentik/image"
 tools/arbor/apps deploy web
 tools/arbor/apps reconcile web
-machine=t320-0 tools/arbor/apps deploy romm
+echo romm > "$tmp/etc/arbor/web-apps"
+machine=t320-0 tools/arbor/apps status nginx | grep -q 'Standalone releases disabled'
+if machine=t320-0 tools/arbor/apps deploy nginx; then exit 1; fi
+machine=t320-0 tools/arbor/apps deploy web
+printf '%s\n' grafana authentik nginx > "$tmp/etc/arbor/web-apps"
 [[ $(cat "$tmp/actions") == $'grafana\nauthentik-123\nnginx\nromm-123' ]]
 git switch -q --detach "$first"
 if tools/arbor/apps deploy web; then exit 1; fi

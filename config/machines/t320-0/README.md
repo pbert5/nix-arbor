@@ -114,8 +114,10 @@ From the intended on-disk checkout on T320, after the code reaches main:
 ./tools/machines/t320-0/switch
 ```
 
-The script checks the local hostname and uses `path:<current-checkout>#t320-0`
-so local edits are included. It has no clean-tree gate or Git operations.
+The script checks the local hostname and requires a clean Git checkout.
+Run as ash. It switches to the exact committed revision with sudo, then
+runs `tools/arbor/apps reconcile web` as the operator. See the
+[app guide](../../../apps/README.md) for image requirements and recovery.
 Preparation never runs it. Review backups, runtime image/state availability,
 NFS/annex usage, network wiring, EFI fallback, and laptop access before any
 activation. A configuration evaluation does not validate those live facts.
