@@ -244,8 +244,52 @@ def test_passkey():
         if not verified:
             assert reply["component"] == "ak-stage-authenticator-validate"
         else:
+            bootstrap()
+            assert WebAuthnDevice.objects.filter(user=user, confirmed=True).exists()
             assert client.get("/api/v3/core/users/me/").json()["user"]["username"] == user.username
     print("PASS discoverable passkey login, verified assertion required, strict mode upgraded twice")
+
+
+def test_admin_setup():
+    from rest_framework.test import APIClient
+    admin = APIClient()
+    admin.force_authenticate(user=User.objects.get(username="akadmin"))
+    ash, madeline = [User.objects.get(username=name) for name in HOUSEHOLD]
+    for user in (ash, madeline):
+        assert user.type == "internal" and user.is_active and not user.is_superuser
+        assert not user.has_usable_password() and not user.check_password("")
+        assert not PasswordDevice.objects.filter(user=user).exists()
+        assert not FlowToken.objects.filter(user=user).exists()
+        assert list(user.groups.values_list("name", flat=True)) == ["arbor-homepage"]
+        _, blocked = login(user, "")
+        assert blocked["component"] == "ak-stage-password"
+    password = token_urlsafe(30)
+    path = reverse("authentik_api:user-set-password", kwargs={"pk": ash.pk})
+    assert admin.post(path, {"password": ""}, content_type="application/json").status_code == 400
+    assert admin.post(path, {"password": password}, content_type="application/json").status_code == 204
+    bootstrap()
+    ash.refresh_from_db()
+    assert ash.check_password(password)
+    assert "ash password set" in readiness()
+    _, challenge = login(ash, password)
+    assert len(challenge["configuration_stages"]) == 2
+
+    path = reverse("authentik_api:user-recovery", kwargs={"pk": madeline.pk})
+    assert Client().post(path, {}, content_type="application/json").status_code in (401, 403)
+    response = admin.post(path, {"token_duration": "minutes=10"}, content_type="application/json")
+    assert response.status_code == 200
+    query = urlsplit(response.json()["link"]).query
+    bootstrap()
+    challenge = request(Client(), "arbor-recovery", query=query)
+    assert len(challenge["configuration_stages"]) == 2
+    assert request(Client(), "arbor-recovery", query=query)["component"] == "ak-stage-access-denied"
+    assert not AuthenticatedSession.objects.filter(user=madeline).exists()
+    print("PASS fresh switch without passwords, admin Set password and Create recovery link require MFA")
+
+
+with transaction.atomic():
+    test_admin_setup()
+    transaction.set_rollback(True)
 
 
 def test_household():
@@ -259,12 +303,14 @@ def test_household():
     def report():
         return account("readiness", "")
 
-    assert "operator review" in report()
+    assert "Set password or Create recovery link" in report()
     denied("akadmin")
     denied("synthetic")
     admin = Group.objects.create(name="household-test-admin", is_superuser=True)
     for name in HOUSEHOLD:
-        user = User.objects.create_user(username=name, name="Household", email=name + "@example.invalid")
+        user = User.objects.get(username=name)
+        user.email = name + "@example.invalid"
+        user.save()
         denied(name)
         account("verify-email", name)
         if name == "ash":

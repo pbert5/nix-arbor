@@ -37,37 +37,53 @@ class EnrollmentError(RuntimeError):
     """Fixed, non-sensitive diagnostics safe for the operator terminal."""
 
 
-def enrollment_blocker(user, verified, *, lock=False):
+def first_use_blocker(user, *, lock=False):
     if not user or not user.is_active or user.type != "internal":
         return "Expected an active internal account."
     if user.username.casefold() == "akadmin":
         return "Use the separate emergency administrator procedure for akadmin."
-    if (not user.email or verified.get(user.uid) != user.email
-            or User.objects.filter(email__iexact=user.email).count() != 1):
-        return "Review the approved identity and unique address with the operator."
     if (user.last_login or hasattr(user, "password_device")
             or AuthenticatedSession.objects.filter(user=user).exists()
             or any(devices_for_user(user, confirmed=None, for_verify=lock))):
         return "Existing sign-in or enrollment found. Use normal sign-in or supervised recovery."
     if FlowToken.objects.filter(user=user).exists():
-        return "An enrollment or recovery link is pending. If unused, wait ten minutes from issue before retrying. Cancel any unfinished flow first."
+        return "An enrollment or recovery link is pending. Check its expiry before retrying. Cancel any unfinished flow first."
+    return None
+
+
+def enrollment_blocker(user, verified, *, lock=False):
+    blocker = first_use_blocker(user, lock=lock)
+    if blocker:
+        return blocker
+    if (not user.email or verified.get(user.uid) != user.email
+            or User.objects.filter(email__iexact=user.email).count() != 1):
+        return "Review the approved identity and unique address with the operator."
     return None
 
 
 def readiness():
-    _, verified = read_claims()
     summary = []
+    pending = False
     for name in HOUSEHOLD:
         user = User.objects.filter(username=name, type="internal", is_active=True).first()
         state = "operator review"
-        if not enrollment_blocker(user, verified):
-            state = "pending (run arbor-enroll from your own private R640 terminal)"
+        if not first_use_blocker(user):
+            state = "pending"
+            pending = True
         elif user and (WebAuthnDevice.objects.filter(user=user, confirmed=True).exists()
                        or (user.has_usable_password() and not user.password_device.locked_at
                            and TOTPDevice.objects.filter(user=user, confirmed=True).exists())):
             state = "enrolled"
+        elif (user and user.has_usable_password() and not user.password_device.locked_at
+              and not user.last_login and not FlowToken.objects.filter(user=user).exists()
+              and not any(devices_for_user(user, confirmed=None))):
+            state = "password set (enroll MFA at sign-in)"
         summary.append(f"{name} {state}")
-    return "Arbor enrollment — " + ", ".join(summary)
+    result = "Arbor enrollment — " + ", ".join(summary)
+    if pending:
+        result += (". For pending accounts, open Authentik Admin → Directory → Users → username "
+                   "→ Overview → Set password or Create recovery link.")
+    return result
 
 
 @transaction.atomic

@@ -54,13 +54,17 @@ cd /var/lib/arbor-identity/authentik && test -s postgres/PG_VERSION &&
 
 ## Household login and recovery
 
-Follow [local enrollment and recovery](identity-enrollment.md) for invitations,
-password resets, lost devices, revocation and audit. Issue a ten-minute
-single-use link with `apps/authentik/account invite USERNAME` on a private
-R640 terminal after confirming the person's identity. Use the same command
-for resets. Keep links out of chat and logs. There is no SMTP delivery.
-The recipient opens the link in a signed-out browser, enrolls or confirms
-a factor, sets a password and signs in separately.
+On a fresh web SSO installation, Ash and Madeline have active internal
+accounts with no usable password. Existing accounts keep their credentials
+and memberships. In [Authentik Admin](https://auth.arbor.home.arpa/if/admin/)
+open **Directory → Users → username → Overview**. Choose **Set password**
+to assign a password or **Create recovery link** to let the person enroll a
+factor and set their own password. Verify the recipient and keep the handoff
+private. No SMTP is required.
+
+See [household first use](identity-enrollment.md#household-first-use-on-r640)
+for full instructions and [optional terminal QR codes](identity-enrollment.md#scan-a-private-enrollment-link).
+The UI may reuse a pending URL and change its lifetime.
 
 Choose the passwordless link on the sign-in page to use a
 [discoverable passkey](https://auth.arbor.home.arpa/if/flow/arbor-passkey/).
