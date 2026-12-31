@@ -17,15 +17,15 @@ submodule use `./tools/arbor-app deploy`. These commands use the same
 Compose projects and existing credentials without a NixOS rebuild or sudo.
 Treat Docker access as host administration. No permissions are granted here.
 
-The private apps/warhammer submodule records a reviewed release and provides
+The private apps/pins/warhammer submodule records a reviewed release and provides
 a development checkout. It is excluded from automatic updates. With access
 to the private repositories, initialize it explicitly in a fresh checkout
-with `git submodule update --init --checkout --recursive apps/warhammer`.
+with `git submodule update --init --checkout --recursive apps/pins/warhammer`.
 Never put live secrets or runtime data there. Changes in that development
 checkout do not automatically reach the shared checkout. Commit and review
 component changes, pin them in Warhammer, then stage the release in the
 shared checkout. Publish children before parents when authorized. To promote
-that release, advance apps/warhammer to its commit and commit the gitlink.
+that release, advance apps/pins/warhammer to its commit and commit the gitlink.
 
 The normal operator-run tools/r640/switch calls reconcile after activation
 and verification. Check, dry-run, raw nixos-rebuild and root activation do
@@ -45,3 +45,14 @@ for the T320 Podman unit. Use status with either target for host ownership
 and local service state. Neither command updates a container image. Authentik,
 credentials, proxy policy, widget services, storage and databases remain
 host-managed.
+
+### Shared paths
+
+Open apps/warhammer, apps/depot or apps/mundamanager for routine work on
+R640. These links share one physical tree at /mypool/code/arbor-warhammer.
+The historical /mypool/code/warhammer, /mypool/code/depot and
+/mypool/code/mundamanager paths resolve to the same files. This keeps old
+Codex sessions, linked worktrees and Docker mounts usable. The shared tree
+stays outside the private home directory on its original filesystem.
+Other hosts can use the optional gitlink for development. The legacy
+Homepage and RomM files under config are relative compatibility symlinks.

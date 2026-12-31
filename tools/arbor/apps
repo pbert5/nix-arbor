@@ -39,10 +39,10 @@ case $target in
 esac
 
 # Never check out a pin over the live bind mounts or copy private runtime files.
-live=/mypool/code/warhammer
+live=$root/apps/warhammer
 [[ $(hostname -s) == r640-0 && -x $live/tools/arbor-app ]] ||
   fail "run on r640-0 with the managed checkout at $live"
-pin=$(git rev-parse --verify HEAD:apps/warhammer)
+pin=$(git rev-parse --verify HEAD:apps/pins/warhammer)
 actual=$(git -C "$live" rev-parse --verify HEAD)
 echo "warhammer Arbor pin=$pin shared checkout=$actual"
 if [[ $action == reconcile && $actual != "$pin" ]]; then
