@@ -66,9 +66,10 @@ install -m 0644 ca.pem fullchain.pem "$dest/"
 install -m 0400 -o nginx key.pem "$dest/key.pem"
 ```
 
-Renew both 180-day certificates before expiry. Use the archived CA to sign
-fresh leaf requests with the same names and extensions, verify them, install
-and restart nginx. A new CA requires another client trust rollout.
+Use the [certificate renewal runbook](identity-recovery.md#renew-leaf-certificates)
+for both hosts. The timer prepares requests before expiry and applies the
+signed certificates after they are staged. A new CA requires another client
+trust rollout.
 
 ## Later native account migration
 

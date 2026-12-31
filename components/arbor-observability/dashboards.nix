@@ -3,6 +3,7 @@
   pkgs,
   datasourceUid,
   securityEnabled,
+  identityEnabled,
   auditScanners,
   controls,
   probes,
@@ -17,6 +18,7 @@ let
       services
     ]
     ++ lib.optional securityEnabled security
+    ++ lib.optional identityEnabled identity
     ++ lib.optional grafana.registry.enable registry;
   dashboardLink = keepTime: { title, url }: {
     inherit title url keepTime;
@@ -398,6 +400,9 @@ pkgs.linkFarm "arbor-observability-dashboards" (
       auditQuery
       ;
   })
+  // lib.optionalAttrs identityEnabled {
+    "identity.json" = dashboard catalog.identity (import ./identity-dashboard.nix { inherit ui; });
+  }
   // lib.optionalAttrs grafana.registry.enable {
     "registry.json" = dashboard catalog.registry (import ./registry-dashboard.nix { inherit ui; });
   }

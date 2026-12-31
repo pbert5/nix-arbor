@@ -80,6 +80,7 @@ in
 {
   imports = [
     ./identity.nix
+    ./identity-resilience.nix
     ../../apps/authentik/authentik.nix
     ../../apps/web-releases.nix
     ../../apps/homepage/release.nix

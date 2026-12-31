@@ -141,7 +141,23 @@ let
         };
       }
       // lib.optionalAttrs gated protected
-      // lib.optionalAttrs (name == "auth") (guide // { "/if/flow/initial-setup".return = 404; })
+      // lib.optionalAttrs (name == "auth") (
+        guide
+        // {
+          "/if/flow/initial-setup".return = 404;
+          "^~ /recovery/use-token/" = {
+            proxyPass = upstream;
+            recommendedProxySettings = false;
+            extraConfig = ''
+              ${headers}
+              error_log /dev/null;
+              proxy_hide_header Cache-Control;
+              add_header Cache-Control "no-store" always;
+              add_header Referrer-Policy "no-referrer" always;
+            '';
+          };
+        }
+      )
       // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
     };
   home = site "home" "http://127.0.0.1:${toString infrastructure.homepage}" { };
@@ -164,7 +180,11 @@ in
       default https://$host$request_uri;
       ${lib.optionalString central "${hosts.t320-0} $http_x_original_url;"}
     }
-    log_format arbor_private '$remote_addr - - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "-" "$http_user_agent"';
+    map $uri $arbor_log_uri {
+      ~^/recovery/use-token/ /recovery/use-token/;
+      default $uri;
+    }
+    log_format arbor_private '$remote_addr - - [$time_local] "$request_method $arbor_log_uri $server_protocol" $status $body_bytes_sent "-" "$http_user_agent"';
     access_log /var/log/nginx/access.log arbor_private;
   '';
   virtualHosts =
