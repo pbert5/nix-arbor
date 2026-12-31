@@ -49,7 +49,7 @@ resolving a module design conflict advises. Check actual support and personal
 role pins. Disclose substitutions and flag any unmet required selection.
 
 High burn requires explicit opt-in for this run. Start useful independent
-READY work within live capacity, retaining the six-thread project ceiling.
+READY work within live runtime capacity.
 Keep review, repair and integration able to progress. Do not infer opt-in
 from quota, change global defaults or require a model trial.
 See [session guidance](docs/agent-workflows.md#high-burn-session-option).

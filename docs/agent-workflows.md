@@ -136,7 +136,7 @@ For instance, assign a routine implementation to Sol high and its independent
 review to Astra medium. Keep loaders on Luna high. Avoid a single model override
 for every child. Model selection never grants write access or waives review.
 
-Within the six spawned-thread project ceiling and any tighter runtime limits,
+Within the live runtime limits,
 start useful independent work as soon as its inputs are ready. Reclaim finished
 agents promptly and defer new owners if needed for review or repair. Use one
 observer for a shared wait. Preserve current permissions and the user's chosen

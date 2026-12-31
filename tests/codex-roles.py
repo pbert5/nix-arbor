@@ -33,7 +33,7 @@ class RoleTests(unittest.TestCase):
     def test_registrations_and_routing(self):
         project = ROOT / ".codex"
         agents = tomllib.loads((project / "config.toml").read_text())["agents"]
-        self.assertEqual(agents["max_concurrent_threads_per_session"], 6)
+        self.assertNotIn("max_concurrent_threads_per_session", agents)
         registered = {name: project / cfg["config_file"]
                       for name, cfg in agents.items() if isinstance(cfg, dict)}
         self.assertEqual(set(registered), {"nix-specialist", "integration-test",
