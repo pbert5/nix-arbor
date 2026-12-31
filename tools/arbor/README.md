@@ -123,3 +123,10 @@ Use `tools/arbor/services list`, `ports`, `check`, `resolve romm`, `status`
 or `dns-test` for the static service inventory and read-only probes.
 See [service discovery and rollout](../../docs/service-discovery.md) for
 onboarding, network policy, Tailscale configuration and rollback.
+
+## Device trust
+
+Run `tools/arbor/trust-ca --help` with Python 3 and OpenSSL 3 available.
+The [offline guide generator](../../docs/identity.md#device-setup) checks the
+public root against the supplied fingerprint and creates a new directory.
+It never modifies a trust store.

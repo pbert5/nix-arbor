@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Package an Arbor public root and offline trust guide without changing trust."""
+import argparse
+import base64
+import hashlib
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("certificate", type=Path, help="Arbor-Home-CA.cer (DER)")
+parser.add_argument("directory", type=Path, help="new output directory")
+parser.add_argument("--sha256", required=True, help="expected SHA-256 fingerprint from the CA operator")
+args = parser.parse_args()
+
+
+def openssl(*command):
+    return subprocess.run(["openssl", *command], input=der, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, check=True).stdout
+
+
+try:
+    der = args.certificate.read_bytes()
+    digest = hashlib.sha256(der).hexdigest()
+    if args.sha256.lower().replace(":", "") != digest:
+        parser.error("fingerprint mismatch; do not install this certificate")
+    if openssl("x509", "-inform", "DER", "-outform", "DER") != der:
+        parser.error("expected exactly one DER certificate")
+    details = openssl("x509", "-inform", "DER", "-noout", "-subject", "-nameopt",
+                      "RFC2253", "-ext", "basicConstraints")
+    if b"subject=CN=Arbor Home Private CA\n" not in details or b"CA:TRUE" not in details:
+        parser.error("expected the Arbor Home Private CA root")
+    pem = ssl.DER_cert_to_PEM_cert(der)
+    with tempfile.TemporaryDirectory() as temp:
+        anchor = Path(temp) / "root.pem"
+        anchor.write_text(pem)
+        openssl("verify", "-check_ss_sig", "-trusted", str(anchor), str(anchor))
+    template = Path(__file__).with_name("trust-ca.html").read_text()
+    fingerprint = bytes.fromhex(digest).hex(":").upper()
+    guide = template.replace("{{fingerprint}}", fingerprint).replace("{{sha256}}", digest)
+    guide = guide.replace("{{der}}", base64.b64encode(der).decode())
+    guide = guide.replace("{{pem}}", base64.b64encode(pem.encode()).decode())
+    args.directory.mkdir()
+    (args.directory / "Arbor-Home-CA.cer").write_bytes(der)
+    (args.directory / "arbor-home-ca.crt").write_text(pem)
+    (args.directory / "index.html").write_text(guide)
+    print(args.directory / "index.html")
+    print("SHA-256", fingerprint)
+except subprocess.CalledProcessError as error:
+    sys.exit("Certificate validation failed. " + error.stderr.decode(errors="replace").strip())
+except OSError as error:
+    sys.exit(str(error))

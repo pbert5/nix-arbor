@@ -60,6 +60,7 @@ pkgs.runCommand "arbor-identity"
   }
   ''
     bash ${../../scripts/arbor-identity-ca} "$PWD/pki"
+    python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     touch "$out"
   ''

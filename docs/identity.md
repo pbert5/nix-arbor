@@ -73,3 +73,29 @@ and restart nginx. A new CA requires another client trust rollout.
 Run `nix build --no-link .#checks.x86_64-linux.arbor-identity` for a disposable
 two-host nginx test. It uses test certificates, synthetic auth responses and
 mock upstreams. Never issue a production certificate from the test CA.
+
+## Device setup
+
+After securing the signing material, create an offline enrollment folder
+from the public DER certificate. Obtain the expected SHA-256 fingerprint
+directly from the CA operator through an independent channel. Use hex with
+or without colons. On a host with Python 3 and OpenSSL 3, run the following
+from the checkout, substituting the confirmed fingerprint.
+
+```sh
+tools/arbor/trust-ca ~/Downloads/Arbor-Home-CA.cer ~/Downloads/Arbor-Trust \
+  --sha256 'EXPECTED_FINGERPRINT'
+```
+
+If those programs are missing, prefix the command with
+`nix shell nixpkgs#python3 nixpkgs#openssl -c`. An existing directory is never
+replaced. For a CA rotation, create a fresh folder and redistribute the
+new fingerprint separately.
+
+Transfer the generated folder over a trusted channel. Open `index.html`
+locally in a browser. It embeds the public certificate, checks selected
+files offline and offers device-specific installation and removal steps.
+The adjacent .cer and .crt contain the same public root for viewers that
+block downloads. Never share the original CA working directory.
+A matching file confirms consistency with that guide. Confirm the displayed
+fingerprint independently before trusting any certificate.

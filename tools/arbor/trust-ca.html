@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Arbor · Device trust</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6ee;color:#183c31;font:16px/1.55 system-ui,sans-serif}
+main{max-width:735px;margin:auto;padding:32px 20px 70px}header{display:flex;align-items:center;gap:10px;font-weight:700}
+header span{margin-left:auto;font:12px monospace;text-transform:uppercase;letter-spacing:.08em}
+h1{font-size:clamp(31px,6vw,46px);line-height:1.1;letter-spacing:-.045em;margin:32px 0 10px}
+h2{font-size:20px;letter-spacing:-.02em;margin:0 0 12px}p{margin:8px 0 14px}
+section{background:white;border-radius:16px;border:1px solid #d8dfd4;margin-top:20px;padding:clamp(16px,4vw,28px)}
+code,pre{font:14px/1.55 monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+pre,.hash{display:block;background:#eff3ee;padding:12px;border-radius:8px}
+a{color:#08614f;text-underline-offset:3px}a[download],label{display:inline-block;font-size:14px;font-weight:600;border-radius:9px;padding:11px 14px;margin:6px 4px 4px 0;cursor:pointer}
+a[download]{background:#155c47;color:white;text-decoration:none}label{background:#e6efe9}
+input{max-width:100%}output{display:block;font-weight:600}output.bad{color:#9d301c}
+details{border-top:1px solid #d8dfd4;padding:12px 0}summary{font-weight:650;cursor:pointer}
+details[open] summary{color:#08725a}li{padding:3px 0}ol{padding-left:24px}small{display:block;color:#50645b}
+</style>
+<main>
+<header><svg width="31" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#145c48" d="M16 1 5 15h5L1 26h13v5h4v-5h13l-9-11h5z"/></svg>Arbor<span>Device setup</span></header>
+<h1>Trust Arbor on this device</h1>
+<p>Use this guide on a personal device to open private Arbor sites over HTTPS. A trusted root can affect other websites too. On a managed device, contact your administrator.</p>
+<section>
+<h2>1 &nbsp; Check the certificate</h2>
+<p>Confirm this SHA-256 fingerprint with the person who runs Arbor through a separate trusted channel. Stop if any character differs.</p>
+<code class="hash">{{fingerprint}}</code>
+<p>Use the public <strong>Arbor Home Private CA</strong> certificate only. Never accept a private key or a request to share a device passcode.</p>
+<a download="Arbor-Home-CA.cer" href="data:application/pkix-cert;base64,{{der}}">Save certificate (.cer)</a>
+<a download="arbor-home-ca.crt" href="data:application/x-pem-file;base64,{{pem}}">Linux / Firefox (.crt)</a>
+<small>If your viewer blocks downloads, use the matching file from the setup folder.</small>
+<p><label for="file">Check a saved file</label> <input type="file" id="file" accept=".cer,.crt,.pem"></p>
+<output aria-live="polite" id="result">Files are checked locally. Nothing is uploaded.</output>
+<noscript>Open this page in a browser with JavaScript enabled for local file checks.</noscript>
+</section>
+<section>
+<h2>2 &nbsp; Choose your device</h2>
+<details id="ios"><summary>iPhone or iPad</summary>
+<ol><li>Open the .cer on the device and allow the profile download. If Files only previews it, transfer the public certificate using AirDrop from a trusted Mac.</li>
+<li>In Settings, open <b>Profile Downloaded</b> or <b>General → VPN &amp; Device Management</b>. Check the name and install the profile.</li>
+<li>Go to <b>General → About → Certificate Trust Settings</b>. Enable full trust for Arbor Home Private CA and confirm.</li></ol>
+<p><b>Remove</b> the Arbor profile under General → VPN &amp; Device Management.</p>
+<a href="https://support.apple.com/en-us/102390">Apple trust settings</a></details>
+<details id="android"><summary>Android</summary>
+<p>Save the .cer. Search Settings for <b>Install a certificate</b>. On Pixel, look under Security &amp; privacy → More security &amp; privacy → Encryption &amp; credentials. Choose <b>CA certificate</b>, confirm your screen lock and pick the file. Menu names vary by manufacturer. Some apps ignore user-installed roots.</p>
+<p><b>Remove</b> only Arbor under Trusted credentials → User. Avoid clearing all credentials.</p>
+<a href="https://support.google.com/pixelphone/answer/2844832">Google certificate help</a></details>
+<details id="mac"><summary>macOS</summary>
+<p>In Keychain Access select <b>login</b>, then File → Import Items and select the .cer. Open the imported certificate, expand Trust and set <b>Secure Sockets Layer (SSL)</b> to Always Trust. Close and authenticate.</p>
+<p><b>Remove</b> the matching certificate from the login keychain.</p>
+<a href="https://support.apple.com/guide/keychain-access/kyca11871/mac">Apple Keychain guide</a></details>
+<details id="windows"><summary>Windows</summary>
+<p>Open the .cer and choose <b>Install Certificate → Current User</b>. Select “Place all certificates in the following store” and browse to <b>Trusted Root Certification Authorities</b>. Finish after confirming the certificate.</p>
+<p><b>Remove</b> via <code>certmgr.msc</code> → Trusted Root Certification Authorities → Certificates. Delete only the matching Arbor entry.</p></details>
+<details id="nixos"><summary>NixOS</summary>
+<p>Place the public .crt beside your host configuration. Include it in the flake source and add this NixOS option, preserving any existing certificates.</p>
+<pre>security.pki.certificateFiles = [ ./arbor-home-ca.crt ];</pre>
+<p>Rebuild and switch using your usual deployment command. <b>Remove</b> that entry and rebuild to undo trust.</p></details>
+<details id="linux"><summary>Ubuntu, Debian or Fedora</summary>
+<p>Open a terminal in the directory containing the verified .crt. These commands affect all users. Stop if the destination already exists.</p>
+<b>Ubuntu or Debian</b>
+<pre>sudo install -m 0644 arbor-home-ca.crt /usr/local/share/ca-certificates/arbor-home-ca.crt
+sudo update-ca-certificates</pre>
+<b>Fedora</b>
+<pre>sudo install -m 0644 arbor-home-ca.crt /etc/pki/ca-trust/source/anchors/arbor-home-ca.crt
+sudo update-ca-trust extract</pre>
+<p><b>Remove</b> just the file installed above and repeat the corresponding update command.</p></details>
+<details id="firefox"><summary>Firefox on desktop</summary>
+<p>Try the browser after restarting it. If it still needs the root, open Settings → Privacy &amp; Security → Certificates → View Certificates → Authorities → Import. Choose the verified .crt and trust it for websites only.</p>
+<p><b>Remove</b> the imported Arbor authority with Delete or Distrust. If Firefox inherits system trust, remove it from the OS too.</p>
+<a href="https://support.mozilla.org/en-US/kb/setting-certificate-authorities-firefox">Mozilla certificate help</a></details>
+</section>
+<section><h2>3 &nbsp; Test private HTTPS</h2>
+<p>Once HTTPS is deployed, connect to the Arbor tailnet, reopen your browser and visit <a href="https://home.arbor.home.arpa/">home.arbor.home.arpa</a>. Expect the dashboard or a redirect to <b>auth.arbor.home.arpa</b> without a certificate warning.</p>
+<small>If the name cannot be found, check private DNS. If a warning appears, stop and check the hostname, clock, certificate and trust settings. Never bypass it.</small></section>
+</main>
+<script>
+const ua = navigator.userAgent;
+const device = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios'
+  : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows'
+  : /Macintosh/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : '';
+if (device) document.getElementById(device).open = true;
+const file = document.getElementById('file'), result = document.getElementById('result');
+file.onchange = async () => {
+  const chosen = file.files[0];
+  result.className = 'bad';
+  result.textContent = 'No verified file selected.';
+  if (!chosen) return;
+  try {
+    if (!crypto.subtle || chosen.size > 8192) throw Error();
+    let bytes = new Uint8Array(await chosen.arrayBuffer());
+    if (bytes[0] === 45) {
+      const match = new TextDecoder().decode(bytes).trim().match(/^-----BEGIN CERTIFICATE-----\s+([a-zA-Z0-9+/=\s]+)-----END CERTIFICATE-----$/);
+      if (!match) throw Error();
+      bytes = Uint8Array.from(atob(match[1]), c => c.charCodeAt(0));
+    }
+    const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    if (file.files[0] !== chosen) return;
+    if (Array.from(value, b => b.toString(16).padStart(2,'0')).join('') !== '{{sha256}}') throw Error();
+    result.className = '';
+    result.textContent = 'Fingerprint matches this guide. Confirm it independently before installing.';
+  } catch {
+    if (file.files[0] === chosen) result.textContent = 'Could not verify this file. Do not install it.';
+  }
+};
+</script>
+</html>
