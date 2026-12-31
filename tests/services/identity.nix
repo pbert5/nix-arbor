@@ -4,6 +4,15 @@
   lib,
 }:
 let
+  stagedLogin =
+    host: option:
+    (config.flake.nixosConfigurations.${host}.extendModules {
+      modules = [ { arbor.services.identity.${option} = true; } ];
+    }).config;
+  dashboard = stagedLogin "r640-0" "grafanaOIDC";
+  oauth = dashboard.services.grafana.settings."auth.generic_oauth";
+  game = stagedLogin "t320-0" "rommOIDC";
+  container = game.virtualisation.oci-containers.containers;
   secure =
     host:
     (config.flake.nixosConfigurations.${host}.extendModules {
@@ -122,6 +131,24 @@ let
     builtins.toJSON (lib.genAttrs [ "r640-0" "t320-0" ] fixture)
   );
 in
+assert dashboard.arbor.services.identity.webSSO && game.arbor.services.identity.webSSO;
+assert !(dashboard.systemd.services ? arbor-depot-key);
+assert dashboard.systemd.services.grafana.environment.SSL_CERT_DIR == "/run/arbor-grafana-ca";
+assert oauth.enabled && oauth.validate_id_token && oauth.use_pkce && !oauth.auto_login;
+assert oauth.role_attribute_path == "\"'Viewer'\"";
+assert oauth.jwk_set_url == "https://auth.arbor.home.arpa/application/o/grafana/jwks/";
+assert oauth.client_secret == "$__file{/run/credentials/grafana.service/oidc-secret}";
+assert builtins.elem "oidc-secret:/var/lib/arbor-observability/grafana-oidc-secret"
+  dashboard.systemd.services.grafana.serviceConfig.LoadCredential;
+assert lib.any
+  (card: card."My Account".href or null == "https://auth.arbor.home.arpa/if/user/settings")
+  (
+    lib.concatMap builtins.head (map builtins.attrValues dashboard.services.homepage-dashboard.services)
+  );
+assert container.romm.environment.OIDC_ENABLED == "true";
+assert builtins.elem "/var/lib/romm/secrets/oidc.env" container.romm.environmentFiles;
+assert !(builtins.elem "/var/lib/romm/secrets/oidc.env" container.romm-db.environmentFiles);
+assert !(game.systemd.sockets ? romm-direct);
 assert import ./romm-identity.nix config.flake.nixosConfigurations.t320-0;
 pkgs.runCommand "arbor-identity"
   {

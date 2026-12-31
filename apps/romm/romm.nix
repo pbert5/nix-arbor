@@ -9,10 +9,11 @@
 let
   # Standalone defaults survive removal of the discovery module.
   romm = config.arbor.services.snapshot.services.romm or { };
+  cfg = config.arbor.services.identity or { };
   identity =
     (config.arbor.services.identity.enable or false)
     && !(config.arbor.services.identity.homepageOnly or false)
-    && !(config.arbor.services.identity.webSSO or false);
+    && (cfg.rommOIDC or false || !(cfg.webSSO or false));
   direct = !identity && (romm.direct or false);
   snapshot = config.arbor.services.snapshot;
   authHost = "auth.${snapshot.zone}";

@@ -9,6 +9,7 @@
 .service[data-name="Munda Manager"] { --accent: #c49aff; }
 .service[data-name="RomM"] { --accent: #4ee6ce; }
 
+.service[data-name="My Account"] { --accent: #86efac; }
 .service[data-name="Authentik Dashboard"] { --accent: #ff9271; }
 .service[data-name="Arbor Certificate Trust Guide"] { --accent: #67e8f9; }
 .service[data-name="Grafana"] { --accent: #ffd166; }

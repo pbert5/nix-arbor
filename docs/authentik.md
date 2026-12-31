@@ -147,3 +147,71 @@ Homepage displays the username returned by the authenticated nginx request
 beside the Arbor heading. The label clears when the tab is hidden and
 refreshes when you return. It stays hidden without a verified username.
 Both the nginx configuration and Homepage bundle must be active.
+
+## Household login and recovery
+
+Use [My Account](https://auth.arbor.home.arpa/if/user/settings) for password
+changes, passkeys and recovery codes. An administrator can open **Directory →
+Users**, select an active user and create a short-lived, single-use recovery
+link. Deliver it privately and have the recipient open it in a signed-out
+browser on a trusted device. The link sets a password without revealing it
+to the administrator. A direct visit without a token is denied. Configured
+factors are checked and the flow neither creates users nor starts a session.
+There is no public registration or automatic email delivery.
+
+After first login, register two independent discoverable passkeys and save
+recovery codes offline. Test each key from a signed-out browser before
+retiring a device. Keep an independent administrator session open. Recovery
+codes replace a second factor. They do not replace a forgotten password.
+
+For a new installation, verify backups and the normal password flow first.
+From R640, inspect the worker configuration with the commands below.
+Passkeys runs read-only. Recovery and OIDC run a transaction and roll it
+back by default. Both one-time imports reject existing configuration.
+Do not reapply them over a working installation.
+
+```sh
+docker exec -i arbor-authentik-worker ak shell < apps/authentik/passkeys.py
+docker exec -i arbor-authentik-worker ak shell < apps/authentik/recovery.py
+docker exec -i arbor-authentik-worker ak shell < apps/authentik/oidc.py
+```
+
+For approved activation, add the corresponding Docker exec argument before
+the worker name, one of `-e ARBOR_ENABLE_PASSKEYS=1`,
+`-e ARBOR_ENABLE_RECOVERY=1` or `-e ARBOR_CREATE_OIDC=1`. Run OIDC only
+after independently verifying Ash and Madeline's unique email addresses
+against their existing RomM accounts. Its shared email scope records those
+addresses and immutable Authentik UIDs in the Authentik database. A changed
+email or new account gets no verified address. Review ownership before
+updating the scope. Group membership alone does not verify an address.
+
+## Staged application sign-in
+
+Keep `webSSO` enabled. Native clients are separate from the existing proxy
+providers. Each client allows authorization code only, has one strict
+callback, and requires its application group. Keep local recovery logins.
+
+* On R640, run `sudo apps/grafana/stage-oidc` after creating the clients.
+  The helper installs the generated secret under /var/lib/arbor-observability
+  and refuses replacement. Enable `arbor.services.identity.grafanaOIDC`
+  in the R640 configuration and switch. The Grafana button signs users in
+  as Viewer. Authentik administration does not grant Grafana administration.
+  Check the redirect to /login/generic_oauth and verify dashboard permissions.
+* On T320, follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
+  for backup, verification and the root-only client file. Enable
+  `arbor.services.identity.rommOIDC` on T320 only after approval. Verify
+  existing account IDs, roles and saves before inviting additional users.
+* To withdraw a client, disable its individual option and switch that host.
+  Keep the web gateway and local logins in place. Do not use the global
+  native migration switch for either application.
+
+Depot currently accepts client-selected profile IDs. Its API needs a trusted
+subject-to-profile mapping and must reject mismatched selections before
+granting private profile access. Munda requires a Supabase identity link
+preserving existing user IDs and row-level security. Both remain behind the
+gateway. Do not treat shared Depot profiles as private.
+
+Linux accounts, PAM, sudo and SSH remain independent so an Authentik outage
+does not prevent machine recovery. Additional application users need no host
+account. Revisit a directory service if multiple hosts need centralized
+interactive Linux login.

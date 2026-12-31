@@ -7,6 +7,7 @@
 let
   cfg = config.arbor.services;
   host = config.networking.hostName;
+  auth = "${cfg.snapshot.services.auth.url}/application/o";
   central = host == "r640-0";
   seed = if central then "/home/ash/.arbor-identity" else "/var/lib/arbor-identity-seed";
   bootstrap = "arbor-identity-bootstrap.service";
@@ -18,6 +19,10 @@ let
   ) "arbor-depot-key.service";
 in
 {
+  options.arbor.services.identity.rommOIDC =
+    lib.mkEnableOption "RomM OIDC behind the existing web gateway";
+  options.arbor.services.identity.grafanaOIDC =
+    lib.mkEnableOption "Grafana OIDC behind the existing web gateway";
   options.arbor.services.identity.webSSO =
     lib.mkEnableOption "protect existing application logins with Authentik forward auth";
   options.arbor.services.identity.homepageOnly =
@@ -25,7 +30,50 @@ in
   options.arbor.services.identity.enable =
     lib.mkEnableOption "private HTTPS and Arbor single sign-on";
   config = lib.mkIf cfg.identity.enable {
+    services.grafana.settings."auth.generic_oauth" = lib.mkIf (central && cfg.identity.grafanaOIDC) {
+      enabled = true;
+      name = "Arbor";
+      client_id = "arbor-grafana";
+      client_secret = "$__file{/run/credentials/grafana.service/oidc-secret}";
+      scopes = "openid profile email";
+      auth_url = "${auth}/authorize/";
+      token_url = "${auth}/token/";
+      api_url = "${auth}/userinfo/";
+      jwk_set_url = "${auth}/grafana/jwks/";
+      validate_id_token = true;
+      use_pkce = true;
+      tls_client_ca = "/var/lib/arbor-identity/ca.pem";
+      allow_sign_up = true;
+      auto_login = false;
+      role_attribute_path = "\"'Viewer'\"";
+      role_attribute_strict = true;
+      allow_assign_grafana_admin = false;
+    };
+    # Grafana uses the default Go HTTP client for JWKS, independently of
+    # tls_client_ca. Add only Arbor's public CA alongside the public roots.
+    systemd.services.grafana.environment.SSL_CERT_DIR = lib.mkIf (
+      central && cfg.identity.grafanaOIDC
+    ) "/run/arbor-grafana-ca";
+    systemd.services.grafana.serviceConfig.BindReadOnlyPaths =
+      lib.mkIf (central && cfg.identity.grafanaOIDC)
+        [
+          "/var/lib/arbor-identity/ca.pem:/run/arbor-grafana-ca/ca.pem"
+        ];
+    systemd.services.grafana.serviceConfig.LoadCredential =
+      lib.mkIf (central && cfg.identity.grafanaOIDC)
+        [
+          "oidc-secret:/var/lib/arbor-observability/grafana-oidc-secret"
+        ];
+    networking.hosts = lib.mkIf (central && cfg.identity.grafanaOIDC) {
+      ${cfg.snapshot.hosts.r640-0} = [ cfg.snapshot.services.auth.fqdn ];
+    };
     assertions = [
+      {
+        assertion =
+          !(cfg.identity.grafanaOIDC || cfg.identity.rommOIDC)
+          || (cfg.identity.webSSO && !cfg.identity.homepageOnly);
+        message = "Staged native sign-in requires the full web gateway.";
+      }
       {
         assertion =
           cfg.dns.enable

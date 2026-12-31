@@ -52,13 +52,22 @@ let
   cards =
     s:
     [ (card s) ]
-    ++ lib.optional (s.name == "auth") {
-      "Arbor Certificate Trust Guide" = {
-        icon = "mdi-certificate-outline";
-        description = "Install the Arbor CA on your device";
-        href = s.url + "/trust/";
-      };
-    };
+    ++ lib.optionals (s.name == "auth") [
+      {
+        "My Account" = {
+          icon = "mdi-account-circle";
+          description = "Passwords, passkeys and recovery codes";
+          href = s.url + "/if/user/settings";
+        };
+      }
+      {
+        "Arbor Certificate Trust Guide" = {
+          icon = "mdi-certificate-outline";
+          description = "Install the Arbor CA on your device";
+          href = s.url + "/trust/";
+        };
+      }
+    ];
   directCard = s: {
     ${s.homepage.name} = {
       href = s.directUrl;
