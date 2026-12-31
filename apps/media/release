@@ -76,7 +76,7 @@ if (( ${#targets[@]} )); then
   echo 'Finish Recyclarr initialization, then redeploy for full verification' >&2
   exit 1
 fi
-for attempt in {1..24}; do
+for _ in {1..24}; do
   if bash verify verify >checks.log 2>&1; then
     mv -Tf ../pending ../current
     cat checks.log

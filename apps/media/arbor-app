@@ -20,8 +20,10 @@ fi
 head=$(git rev-parse HEAD)
 old=$("${remote[@]}" "if test -e $state/pending; then cat $state/pending/revision; elif test -e $state/current; then cat $state/current/revision; else echo absent; fi")
 if [[ $old != absent ]]; then
-  [[ $old =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$old" "$head" ||
-    { echo "Unknown or newer release on T320" >&2; exit 1; }
+  if [[ ! $old =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$old" "$head"; then
+    echo "Unknown or newer release on T320" >&2
+    exit 1
+  fi
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

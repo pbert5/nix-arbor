@@ -12,7 +12,7 @@ while read -r app port; do
     /run/current-system/sw/bin/setpriv --reuid=nobody --regid=nogroup --clear-groups \
     /run/current-system/systemd/lib/systemd/systemd-socket-proxyd --exit-idle-time=100ms "127.0.0.1:$port" &
   helper=$!
-  for i in {1..40}; do [[ ! -S "$work/probe" ]] || break; sleep 0.025; done
+  for _ in {1..40}; do [[ ! -S "$work/probe" ]] || break; sleep 0.025; done
   code=$(curl --unix-socket "$work/probe" --noproxy '*' -sS -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$port/")
   echo "$app HTTP $code"
   [[ $code =~ ^([23][0-9][0-9]|401|403)$ ]]
