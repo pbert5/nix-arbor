@@ -39,6 +39,7 @@ in
           ${pkgs.python3}/bin/python3 -I ${../.}/tests/observability/grafana-appdata.py
           touch "$out"
         '';
+        arbor-media = import ../tests/services/media.nix { inherit lib pkgs; };
         arbor-services = import ../tests/services { inherit config lib pkgs; };
         arbor-identity = import ../tests/services/identity.nix { inherit config lib pkgs; };
         arbor-identity-resilience = import ../tests/services/identity-resilience.nix {

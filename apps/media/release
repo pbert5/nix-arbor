@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Received from the exact Git tree by arbor-app, under the host release lock.
+set -euo pipefail
+[[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
+current=absent
+if [[ -e ../current ]]; then current=$(cat ../current/revision); fi
+[[ $current == "$1" ]] || { echo "Selection changed, retry deployment" >&2; exit 1; }
+compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
+"${compose[@]}" config -q
+data=$(jq -er .data settings.json)
+state=$(jq -er .state settings.json)
+[[ $data == /big/arbor-media && $state == /fast/arbor-media ]]
+for pool in big fast; do
+  [[ $(findmnt -rn -M "/$pool" -t zfs -o SOURCE) == "$pool" ]] ||
+    { echo "Missing $pool ZFS mount" >&2; exit 1; }
+done
+if [[ $current == absent ]]; then
+  [[ -z $(docker ps -aq --filter label=com.docker.compose.project=arbor-media) ]] ||
+    { echo "Existing unmanaged media project" >&2; exit 1; }
+fi
+for vpn in gluetun gluetun-private; do
+  if jq -e --arg name "$vpn" '.services | has($name)' compose.json >/dev/null; then
+    file=/etc/arbor-media/$vpn.conf
+    [[ -s $file && -f $file && ! -L $file && $(stat -c %u:%a "$file") == 0:600 && -c /dev/net/tun ]] ||
+      { echo "Missing tunnel or root-only $file" >&2; exit 1; }
+  fi
+done
+# Image acquisition belongs solely to the host. Preload Gluetun even offline.
+while read -r image; do
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
+done < <(jq -r '.[]' images.json)
+for base in "$state" "$data"; do
+  [[ ! -L $base ]]
+  install -d -m 0700 "$base"
+done
+# Only create roots, never recursively change ownership of existing libraries.
+while IFS=$'\t' read -r app src; do
+  [[ $src == "$state/"* || $src == "$data/"* ]] || continue
+  [[ $(realpath -m "$src") == "$src" ]]
+  uid=34760
+  if [[ $app == whisparr ]]; then uid=34761; fi
+  if [[ ! -d $src ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$src"; fi
+done < <(jq -r '.services|to_entries[]|.key as $app|.value.volumes[]|[$app,.source]|@tsv' compose.json | sort -t$'\t' -k2)
+for dir in "$data/public/library"/{movies,tv,music,books,audiobooks,podcasts} "$data/private"/{library,downloads}; do
+  uid=34760
+  if [[ $dir == "$data/private/"* ]]; then uid=34761; fi
+  [[ $(realpath -m "$dir") == "$dir" ]]
+  if [[ ! -d $dir ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$dir"; fi
+done
+# Tear down old shared namespaces before a mode change. Never remove volumes.
+if [[ $current != absent ]] && ! cmp -s settings.json ../current/settings.json; then
+  docker compose --env-file /dev/null -p arbor-media -f ../current/compose.json down
+fi
+ln -s "${PWD##*/}" ../next.$$
+mv -Tf ../next.$$ ../current
+"${compose[@]}" up -d --no-build --pull never
+for attempt in {1..24}; do
+  if bash verify verify >checks.log 2>&1; then cat checks.log; exit 0; fi
+  sleep 5
+done
+cat checks.log >&2
+exit 1
