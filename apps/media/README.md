@@ -66,7 +66,7 @@ separate. The archive excludes transcode scratch space. Never commit secrets
 or decrypted archives.
 
 To recover on clean replacement storage, decrypt with age into a protected
-staging directory, inspect the saved revision, then restore fast/arbor-media
+staging directory, inspect the saved media-revision file, then restore fast/arbor-media
 and var/lib/arbor-media/recyclarr-secrets as root with numeric ownership preserved.
 Restore the two library trees separately. Check out the recorded commit or
 a reviewed successor with both network switches off. Deploy and verify before

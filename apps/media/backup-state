@@ -21,7 +21,7 @@ bash verify verify >&2
 # health dependencies apply. Never install defaults or rotate credentials.
 trap '"${compose[@]}" up -d --no-build --pull never >&2' EXIT
 "${compose[@]}" stop >&2
-tar --numeric-owner --exclude=fast/arbor-media/tdarr-cache --exclude=fast/arbor-media/plex-transcode \
+tar --transform='s|^var/lib/arbor-media/current/revision$|media-revision|' --numeric-owner --exclude=fast/arbor-media/tdarr-cache --exclude=fast/arbor-media/plex-transcode \
   -C / -czf - fast/arbor-media var/lib/arbor-media/recyclarr-secrets var/lib/arbor-media/current/revision
 REMOTE
 ln -- "$tmp" "$2"

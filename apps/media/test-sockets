@@ -13,7 +13,9 @@ while read -r app port; do
     /run/current-system/systemd/lib/systemd/systemd-socket-proxyd --exit-idle-time=100ms "127.0.0.1:$port" &
   helper=$!
   for _ in {1..40}; do [[ ! -S "$work/probe" ]] || break; sleep 0.025; done
-  code=$(curl -H "Host: $app.arbor.home.arpa" -H 'X-Forwarded-Proto: https' --unix-socket "$work/probe" --noproxy '*' -sS -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$port/")
+  code=$(curl -H "Host: $app.arbor.home.arpa" -H 'X-Forwarded-Proto: https' \
+    -H "X-Forwarded-Host: $app.arbor.home.arpa" -H 'X-Forwarded-Port: 443' \
+    -H 'X-Forwarded-For: 100.100.20.6' -H 'X-Real-IP: 100.100.20.6' --unix-socket "$work/probe" --noproxy '*' -sS -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$port/")
   echo "$app HTTP $code"
   [[ $code =~ ^([23][0-9][0-9]|401)$ ]]
   wait "$helper"
