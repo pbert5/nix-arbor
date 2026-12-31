@@ -7,6 +7,23 @@ let
 in
 {
   networking.hostName = "r640-0";
+  home-manager.users.ash =
+    { lib, ... }:
+    {
+      programs.ssh.settings = {
+        # IdentityFile entries accumulate, so select one after the Host block
+        # has set the default remote user.
+        t320-0.IdentityFile = lib.mkForce null;
+        "Match originalhost t320-0 user *,!root" = lib.hm.dag.entryAfter [ "t320-0" ] {
+          IdentityFile = config.arbor.environment.public.sshHosts.t320-0.identityFile;
+        };
+        "Match originalhost t320-0 user root" = lib.hm.dag.entryAfter [ "t320-0" ] {
+          IdentityFile = "/home/ash/.ssh/arbor-r640-evolver-deployer-mldsa44";
+          PubkeyAcceptedAlgorithms = "ssh-mldsa44-ed25519";
+          KexAlgorithms = "mlkem768x25519-sha256";
+        };
+      };
+    };
   networking.networkmanager = {
     enable = true;
     unmanaged = [ "tailscale0" ];

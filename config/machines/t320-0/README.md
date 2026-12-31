@@ -86,9 +86,10 @@ The static catalog uses the historical bootstrap Tailscale address
 T320 grants Ash the operator, deployment and R640 public keys.
 Private identities remain on the source machines. Use `ssh ash@t320-0`
 from R640 for operator access. The T320 configuration also grants the R640
-deployment public key to root for `tools/machines/deploy`. Apply that
-configuration once through the existing local T320 switch before using
-`root@t320-0` for batch deployment.
+hybrid ML-DSA/Ed25519 public key to root for `tools/machines/deploy`. Apply
+the configuration once through the existing local T320 switch, then follow
+the [R640 root SSH check](../../../docs/ssh.md#t320-static-access) before
+using batch deployment.
 No verified Laptop Toodle identity or routing was found; access from it
 remains blocked pending an operator-verified public key and source route.
 Do not assume canoodle or an unrelated operator key identifies that laptop.

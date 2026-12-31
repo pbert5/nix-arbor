@@ -38,10 +38,11 @@ These are three separate pieces:
 The seven aliases in the current matrix are an explicit allowlist. Every entry
 uses `IdentitiesOnly yes`, `IdentityAgent $SSH_AUTH_SOCK`,
 `AddKeysToAgent no`, `ForwardAgent no`, and one exact path from the checked-in
-allowlist under `/home/ash/.ssh/`; host assertions reject any other path. The
-agent service does not provision or load identities. Its private runtime
-directory is managed by systemd; before each start, only the configured socket
-pathname is removed so a stale socket from a dead agent cannot prevent a
+allowlist under `/home/ash/.ssh/`; host assertions verify the catalog paths.
+R640's Ash account also has a user-specific identity for `root@t320-0`,
+described below. The agent service does not provision or load identities. Its
+private runtime directory is managed by systemd. Before each start, the
+service removes the configured socket pathname so a stale socket cannot prevent a
 restart. Explicitly loaded keys expire after eight hours, and the lingering
 user service is restarted every twelve hours. An operator or the runtime
 identity owner must make the matching private key available and load it with
@@ -52,6 +53,7 @@ The current source-side private identity paths are:
 * `/home/ash/.ssh/deploy_rsa` for the operator/deployment identity;
 * `/home/ash/.ssh/r640-0` for the dedicated r640 machine identity;
 * `/home/ash/.ssh/arbor-r640-evolver-deployer` for T320 and eVolver from R640;
+* `/home/ash/.ssh/arbor-r640-evolver-deployer-mldsa44` for T320 root from R640;
 * `/home/ash/.ssh/cluster-leader-ed25519` for the desktoptoodle leader identity;
 * `/home/ash/.ssh/bal-lab-glbrc-ed25519` for BAL Lab.
 
@@ -102,6 +104,21 @@ The `t320-0` alias selects historical Tailscale endpoint `100.97.17.20` and
 the R640 Ed25519 key `/home/ash/.ssh/arbor-r640-evolver-deployer`.
 Desktop uses `t320-0-desktop` with `/home/ash/.ssh/cluster-leader-ed25519`.
 T320 authorizes both public keys for Ash.
+From Ash's shell on R640, `root@t320-0` selects
+`/home/ash/.ssh/arbor-r640-evolver-deployer-mldsa44` for hybrid
+ML-DSA/Ed25519 authentication and requires ML-KEM/X25519 key exchange.
+T320's root grant already includes the matching public key.
+Activate the T320 configuration locally before relying on root SSH for
+deployment. Run the following from R640 as Ash after activating both hosts.
+
+```sh
+ssh -v -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 id -un
+```
+
+The command should print `root`. The debug output should show
+`mlkem768x25519-sha256` as the key exchange and `ssh-mldsa44-ed25519`
+as the accepted user key type.
+
 These routes use the shared static catalog without Registry. Source identities
 and Tailscale reachability must already exist.
 Laptop Toodle has no verified source identity/route in the inspected sources.
