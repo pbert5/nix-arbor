@@ -15,6 +15,8 @@ fixtures = json.loads(Path(sys.argv[1]).read_text())
 hosts = fixtures["hosts"]
 snapshot = fixtures["snapshot"]
 processes = []
+romm = snapshot["services"]["romm"]
+romm_stats = {"PLATFORMS": 3, "ROMS": 24, "SAVES": 7, "STATES": 2}
 grafana = snapshot["services"]["grafana"]
 uids = {"Host metrics": "arbor-hosts", "Service health": "arbor-http", "Security controls": "arbor-security"}
 dashboard_urls = {title: grafana["url"] + "/d/" + uid for title, uid in uids.items()}
@@ -163,7 +165,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.close_connection = True
             return
-        data = json.dumps([self.server.name, self.path, dict(self.headers)]).encode()
+        if self.server.name == "romm" and self.path == "/api/stats":
+            data = json.dumps(romm_stats).encode()
+        else:
+            data = json.dumps([self.server.name, self.path, dict(self.headers)]).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -219,12 +224,13 @@ def check_http():
         widget_upstream = f"127.0.0.1:{snapshot['infrastructure']['homepageGrafanaWidget']}"
         yaml = yaml.replace(widget_upstream, f"127.0.0.1:{widget_port}").replace(
             f"{collector_ip}/arbor-grafana-widget", f"127.0.0.1:{21200 + collector_index}/arbor-grafana-widget")
-        (dashboard / "services.yaml").write_text(yaml)
         for service in snapshot["services"].values():
             if service["homepage"]["enable"]:
                 assert service["url"] in yaml and service["healthUrl"] in yaml
                 if service["direct"]:
                     assert service["directUrl"] in yaml
+        yaml = yaml.replace("url: " + romm["directUrl"], "url: " + backends[romm["upstreamUrl"]])
+        (dashboard / "services.yaml").write_text(yaml)
         home = start("homepage", env=dict(os.environ, HOMEPAGE_CONFIG_DIR=str(dashboard),
                      NIXPKGS_HOMEPAGE_CACHE_DIR=str(dashboard / "cache"),
                      HOMEPAGE_ALLOWED_HOSTS=cfg["allowedHosts"], HOSTNAME="127.0.0.1",
@@ -266,6 +272,13 @@ def check_http():
             service["homepage"]["name"]: service["directUrl"] for service in snapshot["services"].values()
             if service["homepage"]["enable"] and service["direct"] and service["url"] != service["directUrl"]
         }
+        card = next(card for card in groups["Gaming"] if card["name"] == "RomM")
+        assert card["href"] == romm["url"]
+        widget, = card["widgets"]
+        assert widget["type"] == "romm" and widget["fields"] == ["platforms", "totalRoms", "saves", "states"]
+        query = urlencode({"group": "Gaming", "service": "RomM", "endpoint": "statistics", "index": 0})
+        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+        assert status == 200 and json.loads(data) == romm_stats, (status, data)
         card = next(card for card in groups["Services"] if card["name"] == "Grafana")
         assert card["href"] == grafana["url"] and card["siteMonitor"] == grafana["healthUrl"]
         widget, = card["widgets"]

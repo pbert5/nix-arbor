@@ -17,6 +17,18 @@ let
       href = s.url;
       siteMonitor = s.healthUrl;
     }
+    // lib.optionalAttrs (s.name == "romm") {
+      widget = {
+        type = "romm";
+        url = if s.direct then s.directUrl else s.url;
+        fields = [
+          "platforms"
+          "totalRoms"
+          "saves"
+          "states"
+        ];
+      };
+    }
     // lib.optionalAttrs (s.name == "grafana" && widgetUrl != null) {
       widget = {
         type = "grafana";
