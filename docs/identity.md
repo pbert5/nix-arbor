@@ -2,7 +2,11 @@
 
 ## Web application rollout
 
-Run `tools/machines/deploy r640-0 t320-0` from the primary R640 checkout.
+For a fresh install, first read the [administrator setup](authentik.md#first-install)
+and [native client prerequisites](authentik.md#application-sign-in).
+Keep RomM OIDC disabled on T320 until the backup, account checks and
+root-only client file are ready. For an approved rollout, run
+`tools/machines/deploy r640-0 t320-0` from the primary R640 checkout.
 The normal switch starts HTTPS and Authentik automatically. The first
 switch needs the existing private CA's public certificate and the two host
 certificates and keys in the layout made by `scripts/arbor-identity-ca` at
@@ -25,13 +29,16 @@ or the offline guide below. The authentication host serves the guide and
 its public certificate files over plain HTTP. Verify the root fingerprint
 independently.
 See [first sign-in](authentik.md#first-install) for the administrator
-credential, enrollment and recovery.
+credential. Use [local invitations](identity-enrollment.md) for onboarding
+and resets. Each person sets up MFA before their first session. For a lost
+administrator or R640 outage, use the [recovery runbook](identity-recovery.md).
 
 The default `arbor.services.identity.webSSO` profile puts Authentik in front of
 Homepage, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
 providers and restricts each application to its group. Assign users explicitly
 to `arbor-homepage`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
-Existing application logins still apply. Depot profiles remain shared within
+Grafana and RomM also support native Arbor sign-in with a verified address.
+Both retain local login behind the gateway. Other application logins still apply. Depot profiles remain shared within
 the permitted group. Review access before adding anyone. Munda's independent
 Supabase endpoints are outside this web gateway.
 
@@ -71,38 +78,43 @@ for both hosts. The timer prepares requests before expiry and applies the
 signed certificates after they are staged. A new CA requires another client
 trust rollout.
 
-## Later native account migration
+## Homepage and account switching
 
-1. Preserve both current system generations, SSH access, service data, images
-   and LAN relay state. Follow the Warhammer checkout's
-   `docs/arbor-identity.md` for backups, profile ownership and loopback-only
-   bindings. Audit Munda's independent Supabase endpoints and callbacks.
-   Never assume a protected web page secures a separate database or API.
-2. On R640, create the shared key once as root with
-   `(umask 077; set -C; openssl rand -hex 32 > /var/lib/arbor-identity/depot-proxy-key)`.
-   Prepare the files in [Authentik first install](authentik.md).
-   Restrict access to the operator during enrollment. Keep Depot stopped
-   until the new account bindings and gateway are ready.
-3. Set both `arbor.services.identity.webSSO = false;` and `arbor.services.identity.homepageOnly = false;` in the R640 machine module.
-   Evaluate and build the system before authorized activation. During the
-   transition use R640 DNS exclusively on the test client. Complete the
-   Authentik bootstrap, blueprint, application bindings and passkey steps.
-   Check sign-in and recovery from separate sessions. Map only verified
-   Authentik UIDs to the existing Depot profile UUIDs, then start the
-   identity overlays. Verify the only web bindings are loopback 19099,
-   19095 and 19097. Rotate the proxy key on both sides together and
-   restart arbor-depot-key, nginx and the Depot API after rotation.
-4. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
-   before setting the same options on T320. Restore dual DNS after both
-   serve identical records. The old T320 dashboard redirects to Homepage
-   on R640. Keep the T320 hostname in the R640 certificate for web SSO.
-5. Test the apex, home, both machine names, apps and direct IPs from a
-   tailnet device. Anonymous API requests must return 401 or 403. Browser
-   navigation should redirect to sign-in. Check permitted and rejected
-   groups, loss of Authentik, logout, profile isolation, backups and app
-   recovery. Dashboard probes measure ingress availability, including
-   redirects. Verify backend behavior separately. Revoke access before
-   rollback because the previous deployments restore anonymous routes.
+Open the account menu for security settings and active sessions. The shared
+Homepage configuration contains only the account card. Nginx uses the
+outpost's authenticated username and groups to select additional links.
+`arbor-homepage` alone opens no other application. The `authentik Admins`
+group controls the administration links and CrowdSec counts. The similarly
+named `arbor-administrators` cohort grants neither. An app's gateway still
+checks each request. A visible card cannot establish account ownership.
+
+Before switching, sign out of individual apps and close their tabs.
+Use **Switch account** for a different Arbor login or **Sign out** to end
+the Homepage and Authentik sessions. Neither can guarantee other apps have
+cleared their own cookies. On shared devices use a separate browser profile
+or a fresh private session per person. Close all private windows at handoff.
+If sign-out fails, keep the browser private and revoke sessions separately.
+
+## Access verification
+
+Keep the full web gateway enabled. Do not switch to the separate native
+migration profile to enable Grafana or RomM. The Warhammer pin has its own
+release process. Before any future migration, verify trusted subject ownership
+for each Depot profile, explicit sharing, Munda user UUIDs and database row
+policies. Keep direct upstream ports closed and test unauthorized API calls.
+
+Run `tests/services/authentik-mfa.sh` with the pinned images cached to check
+the actual Authentik policies for all seven gateway applications and both
+OIDC clients. It uses disposable containers and synthetic accounts. It checks
+single-group grants, unrelated groups, inherited access and its removal.
+The test does not exercise live browser callbacks or application-local roles.
+
+After an authorized switch, use separate browser sessions with ordinary
+allowed and denied users for each app. Check direct URLs and APIs as well
+as Homepage links. Confirm the expected Grafana Viewer permissions and
+existing RomM account ID, role and saves. Revoke grants and sessions in
+both systems, then verify access is gone. Check fail-closed behavior in an
+isolated environment. A healthy redirect alone cannot prove authorization.
 
 Run `nix build --no-link .#checks.x86_64-linux.arbor-identity` for a disposable
 two-host nginx test. It uses test certificates, synthetic auth responses and

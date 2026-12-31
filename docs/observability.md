@@ -9,16 +9,18 @@ source before the normal Tailscale and container firewall rules, and the
 exporter depends on the guard starting successfully.
 
 The [Arbor service inventory](service-discovery.md) publishes
-[Grafana](http://grafana.arbor.home.arpa) through the existing private DNS,
+[Grafana](https://grafana.arbor.home.arpa) through the existing private DNS,
 Nginx and Homepage. Grafana requires login. Its backend on port 3200,
 Prometheus on 9090, Blackbox Exporter on 9115, Alertmanager on 9093 and R640's
 Node Exporter on 9100 listen on loopback. The monitoring modules live in the
 [standalone Arbor Observability flake](../components/arbor-observability/README.md)
 inside this checkout pending publication.
 
-Arbor Homepage links directly to **Host metrics**, **Service
-health**, **Security controls** and **Registry & coordination** in the
-**Observability** group.
+With the full [web gateway](identity.md), users with `arbor-grafana`
+see **Monitoring** on Homepage. It links to **Host metrics**, **Service
+health**, **Security controls**, **Sign-in and recovery** and **Registry &
+coordination**. See the [recovery runbook](identity-recovery.md) for backup,
+restore drill, authentication and certificate checks.
 Each Grafana dashboard links to the other dashboards and to the inventory DNS
 name for Homepage on R640. The **Probe success** panel links to the
 applications published in Homepage. The **Service health** dashboard also
@@ -50,7 +52,7 @@ historical counts while their reports are healthy.
 
 ### Registry and coordination
 
-On Homepage, open **Nix Arbor** and select **Registry** for identity
+On the protected Homepage, open **Monitoring** and select **Registry** for identity
 and record counts or **Coordination** for relationships, transport and sync.
 These read-only pages show R640, the monitored Registry participant. eVolver has a separate local Registry without a
 Node Exporter target.
@@ -60,8 +62,8 @@ Sign-in opens the **Registry & coordination** dashboard. Choose **Open registry*
 or **Open coordination** there. **History in Grafana** returns to the dashboard.
 Nginx checks the browser's permission to read this dashboard. Queries run with
 the viewer's Grafana access to Prometheus. The Homepage widget token grants
-no browser access. The [private HTTPS profile](identity.md) keeps Grafana's native login
-even when Authentik protects Homepage.
+no browser access. Use [Arbor sign-in](authentik.md#application-sign-in)
+for Viewer access. Keep Grafana's local credentials for recovery.
 
 On R640, `arbor-registry-metrics.timer` samples the local Registry summary,
 sync worker and transport every minute through authenticated Unix sockets.
@@ -164,10 +166,9 @@ is provisioned separately.
 
 ### Homepage Grafana widget
 
-The [native Grafana widget](https://gethomepage.dev/widgets/services/grafana/)
-in the Grafana card shows the number of visible Arbor overview dashboards and
+The Grafana card shows the number of visible Arbor overview dashboards and
 data sources. The count excludes detail dashboards. The card still links to Grafana
-and monitors its `/api/health` endpoint if these counts are unavailable.
+when these counts are unavailable.
 Prometheus alerts stay in Alertmanager and can be investigated through the
 authenticated monitoring tools.
 
@@ -182,8 +183,10 @@ authenticated monitoring tools.
 Homepage 2.8 expects server-admin counts from `/api/admin/stats`. The R640
 adapter reads the Arbor dashboard and data-source counts with the Viewer
 token through Grafana's loopback listener. It returns only two integer counts.
-Homepage fetches the result over loopback. The browser receives the counts through its
-Homepage's widget API. Grafana dashboard data still requires a login.
+In the full web profile nginx checks the authenticated Homepage user's
+`arbor-grafana` membership before fetching the counts from loopback at the
+fixed path. The browser requests `/api/arbor/stats` without receiving the
+Viewer token. Grafana dashboard data still requires a login.
 
 ## Verification
 

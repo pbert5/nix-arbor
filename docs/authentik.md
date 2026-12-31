@@ -30,31 +30,20 @@ to provision Homepage and a separate `arbor-web.yaml` batch. It validates
 existing providers and preserves memberships. Check all seven required outpost
 providers before inviting users. See [web application rollout](identity.md).
 
-With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
-both enabled, the first install also starts `arbor-authentik-homepage.service`.
-The switch waits for both Docker health checks and retries provisioning
-while the default flows load. Allow several minutes on first boot. If the
-bounded wait fails, systemd retries the service after 30 seconds. On a fresh instance it provisions just the two
-Homepage applications with group policies, attaches them to the embedded
-outpost, and adds **Trust Arbor on this device** to the sign-in footer.
-The public guide lives at `https://auth.arbor.home.arpa/trust/`. Browsers
-that do not trust the root yet can show a warning before rendering that
-page. Use the [offline setup folder](identity.md#device-setup) or the instructions at
-`http://auth.arbor.home.arpa/trust/`. Compare the certificate fingerprint
-through an independent trusted channel before installing it.
+Use the full web SSO profile for household accounts. The legacy
+`homepageOnly` profile provisions only the two Homepage gateways and skips
+the household MFA and native client setup. Do not use it for recovery.
 
-Check for `/var/lib/arbor-identity/authentik/homepage-installed` before
-retiring the first-install marker in this mode. If it does not appear,
-inspect `journalctl -u arbor-authentik-homepage.service`. The installer
-requires a matching HTTPS origin, validates both Homepage group restrictions,
-preserves existing outpost attachments and footer links, and grants no
-group memberships. Conflicting pre-existing records need operator review.
-Assign approved ordinary users to `arbor-homepage` before testing access.
+The public guide lives at `https://auth.arbor.home.arpa/trust/`. On a new
+device use the [offline setup folder](identity.md#device-setup) or the
+instructions at `http://auth.arbor.home.arpa/trust/`. Verify the certificate
+fingerprint through an independent trusted channel before installation.
 
 After activating R640, check the three `docker-arbor-authentik-{db,worker,server}`
 units and `https://auth.arbor.home.arpa/-/health/ready/`. Sign in as
-`akadmin` at that HTTPS origin. Change the password, configure a recovery
-address, enroll a second factor and verify sign-in in a new browser session.
+`akadmin` at that HTTPS origin. Complete mandatory factor setup, change the
+password and register a separate backup factor. Verify sign-in in a new
+browser session. Keep the original administrator session available.
 Then retire the one-use worker secret and restart the application containers.
 
 ```bash
@@ -63,45 +52,21 @@ cd /var/lib/arbor-identity/authentik && test -s postgres/PG_VERSION &&
   systemctl restart docker-arbor-authentik-worker docker-arbor-authentik-server
 ```
 
-## Applications and passkeys
+## Household login and recovery
 
-For native account migration after disabling web SSO,
-review any existing names beginning with `arbor-` before applying the
-blueprint. It manages those application, provider and binding records.
-Wait for the default flows to finish importing. Check the dry run before
-applying and inspect the resulting records in the admin interface.
+Follow [local enrollment and recovery](identity-enrollment.md) for invitations,
+password resets, lost devices, revocation and audit. Issue a ten-minute
+single-use link with `apps/authentik/account invite USERNAME` on a private
+R640 terminal after confirming the person's identity. Use the same command
+for resets. Keep links out of chat and logs. There is no SMTP delivery.
+The recipient opens the link in a signed-out browser, enrolls or confirms
+a factor, sets a password and signs in separately.
 
-```bash
-docker exec arbor-authentik-worker ak apply_blueprint --dry-run arbor.yaml
-docker exec arbor-authentik-worker ak apply_blueprint arbor.yaml
-```
-
-* Check that the two Homepage entries require `arbor-homepage`. The
-  `arbor-home` provider serves `https://arbor.home.arpa`, with a separate
-  provider for `r640-0`. An existing `arbor-t320-0` provider is left in place
-  on upgrades. The old T320 dashboard and `home` hostnames redirect
-  to the apex. The Depot, launcher and Munda entries require
-  `arbor-warhammer`. Each uses a separate single-application provider with
-  no unauthenticated paths. Add all five to the embedded outpost, retaining
-  existing entries. Set its Authentik host to `https://auth.arbor.home.arpa`.
-* Create a confidential OAuth2/OIDC provider and application with slug
-  `romm`, a signing key, openid, email and profile scopes, and only the
-  strict redirect URI `https://romm.arbor.home.arpa/api/oauth/openid`.
-  Require `arbor-romm` on the application. Transfer the client credentials
-  to T320 through the operator's secret channel. Keep RomM's existing
-  administrator until account ownership and saves have been verified.
-* In the WebAuthn setup stage require resident keys and user verification.
-  Enroll two independent authenticators from user settings and keep
-  recovery codes offline. Test the imported `/if/flow/arbor-passkey/`
-  in a signed-out browser. Set the identification stage's **Passwordless
-  flow** to **Arbor passkey** and customize the brand title to **Arbor**.
-  Keep the existing authentication flow available for recovery. Limit
-  registration to operator-created accounts.
-* Use ordinary users with and without each group. Verify anonymous requests
-  cannot retrieve Homepage APIs or widgets, a permitted user gets SSO,
-  a denied user sees no protected content, and session revocation takes
-  effect. Check both hosts and verify the applications fail closed during
-  an outpost outage. Confirm Depot profile mappings before granting access.
+Every fresh login requires a password and a second factor. A new user must
+enroll a user-verified passkey or authenticator app before a session opens.
+Keep another device and offline recovery codes. The legacy passkey URL also
+requires a password. Leave passwordless sign-in disabled. Existing sessions
+survive bootstrap, so review them separately.
 
 ## Backup and recovery
 
@@ -139,43 +104,22 @@ incomplete identity state from backup before retrying a failed check.
 
 Manage accounts and additional group grants in **Directory → Users**.
 
-Homepage displays the username returned by the authenticated nginx request
-beside the Arbor heading. The label clears when the tab is hidden and
-refreshes when you return. It stays hidden without a verified username.
-Both the nginx configuration and Homepage bundle must be active.
+The [application grants table](identity-enrollment.md#invite-a-person)
+covers both Homepage hosts, the shared Warhammer gateway group and the
+two applications with native clients. The family, friends, gaming and
+administrators cohorts confer no default privileges. Assign an application
+group as a parent of a cohort only after checking everyone who inherits it.
 
-## Household login and recovery
+## External account verification
 
-Use [My Account](https://auth.arbor.home.arpa/if/user/settings) for password
-changes, passkeys and recovery codes. An administrator can open **Directory →
-Users**, select an active user and create a short-lived, single-use recovery
-link. Deliver it privately and have the recipient open it in a signed-out
-browser on a trusted device. The link sets a password without revealing it
-to the administrator. A direct visit without a token is denied. Configured
-factors are checked and the flow neither creates users nor starts a session.
-There is no public registration or automatic email delivery.
+A fresh install starts with no verified email claims. Follow the
+[ownership checks](identity-enrollment.md#approve-native-sign-in) before
+running `apps/authentik/account verify-email USERNAME`. One approval covers
+both clients and binds an exact address to an immutable UID. Review the
+existing accounts in both services. Revoke the claim before reassigning an
+address. Changing an address or reusing a username cannot transfer approval.
 
-After first login, register two independent discoverable passkeys and save
-recovery codes offline. Test each key from a signed-out browser before
-retiring a device. Keep an independent administrator session open. Recovery
-codes replace a second factor. They do not replace a forgotten password.
-
-### External account verification
-
-A fresh install starts with no verified email claims. Grafana and RomM need
-a verified email for native sign-in. Only after verifying
-Ash and Madeline's addresses against their existing RomM accounts and
-entering them in Authentik, run the one-time binding from R640.
-
-```sh
-docker exec -i arbor-authentik-worker ak shell < apps/authentik/verify-emails.py
-```
-
-The binding requires an empty verification scope. It records confirmed
-addresses against immutable UIDs. Changing an address or reusing a username
-does not transfer verification. Existing verified installations skip this step.
-
-## Staged application sign-in
+## Application sign-in
 
 Keep `webSSO` enabled. Native clients are separate from the existing proxy
 providers. Each client allows authorization code only, has one strict
@@ -187,7 +131,8 @@ callback, and requires its application group. Keep local recovery logins.
   Keep the initial password login for recovery. The Grafana button signs users in
   as Viewer. Authentik administration does not grant Grafana administration.
   Check the redirect to /login/generic_oauth and verify dashboard permissions.
-* On T320, follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
+* T320 enables `arbor.services.identity.rommOIDC` by default with the full web
+  gateway. For a fresh installation set it to `false` first. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
   for backup, verification and the root-only client file. Enable
   `arbor.services.identity.rommOIDC` on T320 only after approval. Verify
   existing account IDs, roles and saves before inviting additional users.
@@ -201,7 +146,24 @@ granting private profile access. Munda requires a Supabase identity link
 preserving existing user IDs and row-level security. Both remain behind the
 gateway. Do not treat shared Depot profiles as private.
 
-Linux accounts, PAM, sudo and SSH remain independent so an Authentik outage
-does not prevent machine recovery. Additional application users need no host
-account. Revisit a directory service if multiple hosts need centralized
-interactive Linux login.
+## Linux login assessment
+
+Keep Linux users, PAM, sudo and SSH independent. Household application access
+requires no shell account. R640 must be recoverable even when Authentik,
+DNS or the network is down. Retain tested local console credentials and
+SSH keys on each host.
+
+For a future shared Linux login pilot, an [Authentik LDAP provider](https://docs.goauthentik.io/add-secure-apps/providers/ldap/)
+and separate LDAP outpost could serve [SSSD](https://integrations.goauthentik.io/infrastructure/sssd/).
+SSSD would supply directory identities through NSS and authentication through
+PAM. The LDAP bind cannot perform the browser passkey ceremony or first-login
+enrollment. It needs a separate MFA bind flow and a supported pre-enrolled
+code factor. Passkey-only users could be locked out. Cached credentials or
+directory data could delay revocation.
+
+Before considering activation, use a disposable VM with verified LDAPS,
+a dedicated Linux access group, unique stable UID/GID ranges and no cached
+offline login. Check existing file ownership and shared volumes. Test a
+missing factor, denied user, revoked membership, directory outage and local
+recovery. Keep sudo and SSH grants separate. No LDAP listener, directory
+credentials or host login changes are part of this rollout.

@@ -6,6 +6,7 @@ from base64 import b32decode
 from django.test import Client
 from django.urls import reverse
 from authentik.core.models import AuthenticatedSession
+from authentik.policies.engine import PolicyEngine
 from authentik.stages.authenticator.oath import totp
 from authentik.stages.password.models import PasswordDevice
 
@@ -108,7 +109,48 @@ def test_invitation():
     print("PASS local invitation enrolls MFA and sets password without a session")
 
 
+def test_access():
+    grants = {
+        "homepage": {"arbor-home", "arbor-r640-0"},
+        "warhammer": {"arbor-depot", "arbor-launcher", "arbor-munda"},
+        "grafana": {"arbor-grafana", "grafana"},
+        "romm": {"arbor-romm", "romm"},
+    }
+    applications = [Application.objects.get(slug=slug)
+                    for slug in sorted(set.union(*grants.values()))]
+
+    def check(user, expected):
+        user = User.objects.get(pk=user.pk)
+        allowed = {app.slug for app in applications if PolicyEngine(app, user).build().passing}
+        assert allowed == expected, (user.username, allowed, expected)
+
+    check(User.objects.get(username="synthetic"), grants["homepage"])
+    for name, allowed in grants.items():
+        user = User.objects.create_user(username="access-" + name, name="Test")
+        group = Group.objects.get(name="arbor-" + name)
+        user.groups.add(group)
+        check(user, allowed)
+        user.groups.remove(group)
+        check(user, set())
+
+    for name in ("family", "friends", "gaming", "administrators"):
+        cohort = Group.objects.get(name="arbor-" + name)
+        user = User.objects.create_user(username="access-" + name, name="Test")
+        user.groups.add(cohort)
+        check(user, set())
+    cohort = Group.objects.get(name="arbor-gaming")
+    user = User.objects.get(username="access-gaming")
+    group = Group.objects.get(name="arbor-romm")
+    cohort.parents.add(group)
+    bootstrap()
+    check(user, grants["romm"])
+    cohort.parents.remove(group)
+    check(user, set())
+    print("PASS all seven gateways and two OIDC clients, direct and inherited grants and removal")
+
+
 with transaction.atomic():
+    test_access()
     test_flows()
     test_invitation()
     transaction.set_rollback(True)
