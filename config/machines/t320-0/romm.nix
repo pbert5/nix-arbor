@@ -9,6 +9,13 @@
 let
   # Standalone defaults survive removal of the discovery module.
   romm = config.arbor.services.snapshot.services.romm or { };
+  identity = config.arbor.services.identity.enable or false;
+  direct = !identity && (romm.direct or false);
+  snapshot = config.arbor.services.snapshot;
+  authHost = "auth.${snapshot.zone}";
+  origin = "https://${romm.fqdn}";
+  ca = "/var/lib/arbor-identity/ca.pem";
+  oidc = "${state}/secrets/oidc.env";
   port = romm.port or 8095;
   state = "/var/lib/romm";
   runtime = "${state}/secrets/runtime.env";
@@ -19,12 +26,12 @@ in
   virtualisation.oci-containers.backend = "podman";
   # Accept direct traffic independently of HTTP ingress. FreeBind permits
   # either startup order without making RomM wait for tailnet enrollment.
-  systemd.sockets.romm-direct = lib.mkIf (romm.direct or false) {
+  systemd.sockets.romm-direct = lib.mkIf direct {
     wantedBy = [ "sockets.target" ];
     listenStreams = [ "${config.arbor.services.snapshot.hosts.${romm.host}}:${toString port}" ];
     socketConfig.FreeBind = true;
   };
-  systemd.services.romm-direct = lib.mkIf (romm.direct or false) {
+  systemd.services.romm-direct = lib.mkIf direct {
     requires = [ "romm-direct.socket" ];
     after = [ "romm-direct.socket" ];
     serviceConfig = {
@@ -103,14 +110,25 @@ in
         DB_NAME = "romm";
         DB_USER = "romm-user";
         ROMM_PORT = "8080";
-        ROMM_BASE_URL = romm.url or "http://t320-0:${toString port}";
+        ROMM_BASE_URL = if identity then origin else romm.url or "http://t320-0:${toString port}";
         SCAN_WORKERS = "10";
         TZ = config.time.timeZone;
+      }
+      // lib.optionalAttrs identity {
+        OIDC_ENABLED = "true";
+        OIDC_PROVIDER = "authentik";
+        OIDC_SERVER_APPLICATION_URL = "https://${authHost}/application/o/romm";
+        OIDC_REDIRECT_URI = "${origin}/api/oauth/openid";
+        OIDC_TLS_CACERTFILE = "/etc/arbor-ca.pem";
+        ROMM_SESSION_SECURE_COOKIE = "true";
+        # Keep the existing local admin available during provider outages.
+        DISABLE_USERPASS_LOGIN = "false";
       };
       environmentFiles = [
         runtime
         providers
-      ];
+      ]
+      ++ lib.optional identity oidc;
       # A wildcard Podman publish can bypass the host INPUT firewall via DNAT.
       ports = [ "127.0.0.1:${toString port}:8080" ];
       volumes = [
@@ -118,9 +136,14 @@ in
         "/fast/GameLibrary:/romm/library"
         "${state}/assets:/romm/assets"
         "${state}/config:/romm/config"
-      ];
+      ]
+      ++ lib.optional identity "${ca}:/etc/arbor-ca.pem:ro";
       networks = [ "romm" ];
-      extraOptions = [ "--network-alias=romm" ];
+      # The T320 uses --accept-dns=false and Podman has its own resolver.
+      extraOptions = [
+        "--network-alias=romm"
+      ]
+      ++ lib.optional identity "--add-host=${authHost}:${snapshot.hosts.r640-0}";
     };
   };
   systemd.services.podman-romm-db = {
@@ -135,6 +158,23 @@ in
     unitConfig.RequiresMountsFor = [ state ];
   };
   systemd.services.podman-romm = {
+    # Only the application needs these inputs. Keep MariaDB independent.
+    serviceConfig.ExecStartPre = lib.mkIf identity (
+      lib.mkBefore [
+        (pkgs.writeShellScript "romm-check-oidc" ''
+          set -eu
+          test -s ${ca}
+          test -f ${oidc}
+          test "$(${pkgs.coreutils}/bin/stat -c '%u:%g:%a' ${oidc})" = 0:0:600
+          ${pkgs.gawk}/bin/awk '
+            /^OIDC_CLIENT_ID=[^[:space:]]+$/ { id++; next }
+            /^OIDC_CLIENT_SECRET=[^[:space:]]+$/ { secret++; next }
+            { invalid = 1 }
+            END { exit (invalid || id != 1 || secret != 1) }
+          ' ${oidc}
+        '')
+      ]
+    );
     requires = [
       "romm-state.service"
       "romm-podman-network.service"

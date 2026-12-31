@@ -47,6 +47,36 @@ an accidental application/database upgrade. The operator must verify the
 existing root Podman image cache and image versions before switching.
 No runtime state or image cache was inspected during preparation.
 
+## RomM sign-in through Authentik
+
+Enabling `arbor.services.identity.enable` removes the direct RomM listener and
+sets the browser origin to `https://romm.arbor.home.arpa`. Keep it disabled
+until HTTPS and Authentik work on the private network.
+
+1. Verify a restorable MariaDB backup and preserve the existing RomM state and
+   image IDs. Confirm the cached image supports
+   [OIDC with a private CA](https://docs.romm.app/5.5.0/administration/oidc/).
+   Audit local accounts and existing env files for authentication overrides.
+   Password login remains available to **all** existing password accounts
+   during migration. Keep a tested local recovery admin.
+2. Register a confidential [Authentik application](https://docs.romm.app/5.5.0/administration/oidc/authentik/)
+   with slug `romm`, a group restriction, and the exact redirect
+   `https://romm.arbor.home.arpa/api/oauth/openid`. Supply the OpenID, profile
+   and verified email claims. Only assert verification for addresses the
+   operator or provider has verified. Check for password-account email
+   conflicts before inviting users. RomM 5.5 refuses to link these by email.
+3. Provision the public signing CA at `/var/lib/arbor-identity/ca.pem`, readable
+   by the container. Create `/var/lib/romm/secrets/oidc.env` as root:root,
+   mode 0600, with exactly two unquoted, nonempty `KEY=value` lines for
+   `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Never put credentials in Nix or
+   in the shared MariaDB env file. Restart `podman-romm.service` after rotation.
+4. After switching, confirm that tailnet port 8095 is closed and HTTPS works.
+   Test a permitted login, a denied account and local recovery in separate
+   browser sessions. Check saved games and account ownership before widening
+   access. If sign-in fails, use the recovery admin and revert to the previous
+   known-good generation. Reverting reopens direct access and leaves any
+   newly created database accounts in place.
+
 ## SSH and unresolved migration dependencies
 
 The static catalog uses the historical bootstrap Tailscale address
