@@ -2,6 +2,7 @@
 {
   lib,
   inventory,
+  secure ? false,
   network ? "tailscale",
 }:
 let
@@ -12,6 +13,7 @@ let
     mapAttrsToList
     filterAttrs
     ;
+  scheme = if secure then "https" else "http";
   label = types.strMatching "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
   port = types.addCheck types.port (p: p > 0);
   option = type: default: mkOption { inherit type default; };
@@ -89,7 +91,7 @@ let
       directUrl = endpoint hosts.${s.host};
       url =
         if s.dns.enable && s.proxy.enable then
-          "http://${fqdn}"
+          "${scheme}://${fqdn}"
         else if s.dns.enable then
           endpoint fqdn
         else
@@ -101,13 +103,13 @@ let
       fqdn = if s.dns.enable then fqdn else null;
       proxyHost = if s.proxy.enable then fqdn else null;
       directUrl = if s.direct then directUrl else null;
-      healthUrl = (if s.direct then directUrl else "http://${fqdn}") + s.healthPath;
+      healthUrl = (if s.direct then directUrl else "${scheme}://${fqdn}") + s.healthPath;
       upstreamUrl = endpoint s.upstream;
     }
   ) eligible;
   homepages = mapAttrs (host: _: {
     fqdn = "${host}.${zone}";
-    url = "http://${host}.${zone}";
+    url = "${scheme}://${host}.${zone}";
   }) hosts;
   records = {
     ${zone} = values hosts;

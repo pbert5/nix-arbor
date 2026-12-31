@@ -4,6 +4,7 @@
   lib,
   tcp,
   udp,
+  blocked ? [ ],
 }:
 let
   ports = list: lib.concatMapStringsSep ", " toString list;
@@ -19,6 +20,7 @@ in
   table inet arbor_services {
     chain ingress {
       type filter hook prerouting priority raw; policy accept;
+      ${lib.optionalString (blocked != [ ]) "iifname != \"lo\" fib daddr type local tcp dport { ${ports blocked} } counter drop"}
       iifname { "lo", "tailscale0" } return
       fib daddr type != local return
       ${drop "tcp" tcp}

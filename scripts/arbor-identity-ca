@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Create a fresh private CA and two distinct leaf keys. Never overwrite a CA.
+set -euo pipefail
+umask 077
+mkdir -m 700 -- "${1:?supply a new private directory outside the repository}"
+cd -- "$1"
+openssl rand -hex 32 > signing-password
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -passout file:signing-password -keyout signing-key.pem -out ca.pem \
+  -days 3650 -sha256 -subj '/CN=Arbor Home Private CA' \
+  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+  -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -addext 'nameConstraints=critical,permitted;DNS:arbor.home.arpa'
+issue() {
+  local host=$1 name sans=DNS:arbor.home.arpa
+  shift
+  mkdir "$host"
+  for name in home t320-0 "$@"; do
+    sans+=",DNS:$name.arbor.home.arpa"
+  done
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+    -keyout "$host/key.pem" -out "$host/request.pem" -subj "/CN=$host.arbor.home.arpa"
+  openssl x509 -req -in "$host/request.pem" -out "$host/fullchain.pem" \
+    -CA ca.pem -CAkey signing-key.pem -passin file:signing-password \
+    -days 180 -sha256 -extfile <(printf '%s\n' \
+    'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' \
+    'extendedKeyUsage=serverAuth' "subjectAltName=$sans")
+  openssl verify -CAfile ca.pem -purpose sslserver -verify_hostname "$host.arbor.home.arpa" "$host/fullchain.pem"
+}
+# R640 also terminates the secondary dashboard's outpost subrequests.
+issue r640-0 r640-0 auth launcher depot munda grafana
+issue t320-0 romm
+openssl x509 -in ca.pem -outform DER -out Arbor-Home-CA.cer
+openssl x509 -in ca.pem -noout -fingerprint -sha256

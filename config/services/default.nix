@@ -7,9 +7,12 @@
 }:
 let
   cfg = config.arbor.services;
+  secure = cfg.identity.enable;
+  inventory = import ./inventory.nix;
   snapshot = import ./snapshot.nix {
     inherit lib;
-    inventory = import ./inventory.nix;
+    inherit secure;
+    inventory = if secure then import ./identity-inventory.nix { inherit lib inventory; } else inventory;
   };
   inherit (snapshot)
     services
@@ -22,8 +25,7 @@ let
     zone
     "home.${zone}"
     snapshot.homepages.${host}.fqdn
-    hosts.${host}
-  ];
+  ] ++ lib.optional (!secure) hosts.${host};
   ingress = cfg.proxy.enable || cfg.homepage.enable;
   grafana = services.grafana or null;
   widgetPath = "/arbor-grafana-widget";
@@ -33,7 +35,7 @@ let
   widgetUrl =
     if serveGrafanaWidget then
       widgetLocalUrl
-    else if grafana != null && host != grafana.host then
+    else if !secure && grafana != null && host != grafana.host then
       "http://${hosts.${grafana.host}}${widgetPath}"
     else
       null;
@@ -41,9 +43,10 @@ let
   tcp =
     lib.optional cfg.dns.enable infrastructure.dns
     ++ lib.optional ingress infrastructure.http
+    ++ lib.optional secure infrastructure.https
     ++ lib.mapAttrsToList (_: s: s.port) direct;
   udp = lib.optional cfg.dns.enable infrastructure.dns;
-  guard = pkgs.writeText "arbor-services.nft" (import ./guard.nix { inherit lib tcp udp; });
+  guard = pkgs.writeText "arbor-services.nft" (import ./guard.nix { inherit lib tcp udp; blocked = lib.optionals secure (lib.mapAttrsToList (_: s: s.port) (lib.filterAttrs (_: s: s.host == host && (s.direct or false)) inventory.services) ++ lib.optionals (host == services.depot.host) [ services.depot.port services.auth.port ]); });
   # A fixed-IP socket survives interface recreation. Retry late address assignment
   # indefinitely without holding the host's boot transaction open.
   listener = {
@@ -55,6 +58,7 @@ let
   };
 in
 {
+  imports = [ ./identity.nix ];
   options.arbor.services = {
     snapshot = lib.mkOption {
       type = lib.types.attrs;
@@ -126,7 +130,7 @@ in
       };
     };
     services.nginx = lib.mkIf ingress (
-      import ./proxy.nix {
+      if secure then import ./identity-proxy.nix { inherit lib snapshot host; } else import ./proxy.nix {
         inherit
           lib
           snapshot
@@ -140,6 +144,7 @@ in
     );
     services.homepage-dashboard = lib.mkIf cfg.homepage.enable (
       import ./homepage.nix {
+        inherit secure;
         inherit
           lib
           snapshot
