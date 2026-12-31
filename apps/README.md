@@ -134,3 +134,5 @@ Homepage and RomM files under config are relative compatibility symlinks.
 Run `tools/arbor/test-apps` as a regular user for pin selection tests and
 `apps/warhammer/tools/test-release-guard` for isolated release tests.
 Both use disposable Git histories and no live Compose commands.
+
+See [Arbor media on T320](media/README.md) for the independent, offline-by-default media release and recovery workflow.
