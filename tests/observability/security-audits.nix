@@ -77,7 +77,7 @@ pkgs.testers.runNixOSTest {
         mtime = machine.succeed(f"stat -c %Y /var/lib/arbor-{scanner}/report").strip()
         assert f'arbor_audit_report_timestamp_seconds{{check="{scanner}"}} {mtime}' in metrics
     lynis = machine.succeed("cat /var/lib/arbor-lynis/report").splitlines()
-    for metric, field in [("tests", "tests_executed"), ("hardening_index", "hardening_index")]:
+    for metric, field in [("tests", "lynis_tests_done"), ("hardening_index", "hardening_index")]:
         value = next(line.split("=")[1] for line in lynis if line.startswith(field + "="))
         assert f'arbor_lynis_{metric}{{check="lynis"}} {int(value)}' in metrics
     suggestions = sum(line.startswith("suggestion[]=") for line in lynis)

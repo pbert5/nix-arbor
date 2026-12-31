@@ -79,7 +79,7 @@ in
         /^warning\[\]=/ { warnings++ }
         /^suggestion\[\]=/ { suggestions++ }
         /^hardening_index=[0-9]+$/ { hardening=$2 }
-        /^tests_executed=[0-9]+$/ { tests=$2 }
+        /^lynis_tests_done=[0-9]+$/ { tests=$2 }
         END {
           if (hardening == "" || hardening > 100 || tests == "") exit 1
           print warnings+0
