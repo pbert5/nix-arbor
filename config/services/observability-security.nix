@@ -105,10 +105,10 @@ in
       ${lib.getExe' config.services.openssh.package "sshd"} -T -f /etc/ssh/sshd_config
     )" || exit 2
     grep=${lib.getExe pkgs.gnugrep}
-    "$grep" -Fxq 'pubkeyauthentication yes' <<< "$settings" &&
-      "$grep" -Fxq 'passwordauthentication no' <<< "$settings" &&
-      "$grep" -Fxq 'kbdinteractiveauthentication no' <<< "$settings" &&
-      "$grep" -Exq 'permitrootlogin (prohibit-password|without-password|no)' <<< "$settings"
+    "$grep" -Fixq 'pubkeyauthentication yes' <<< "$settings" &&
+      "$grep" -Fixq 'passwordauthentication no' <<< "$settings" &&
+      "$grep" -Fixq 'kbdinteractiveauthentication no' <<< "$settings" &&
+      "$grep" -Eixq 'permitrootlogin (prohibit-password|without-password|no)' <<< "$settings"
   '';
   fail2ban-sshd = { config, pkgs, ... }: ''
     ${active pkgs "fail2ban.service"}

@@ -293,7 +293,7 @@ in
             central.succeed(f"{auth}/api/dashboards/uid/{uid} | jq -e '.dashboard.panels | length >= 5'")
         for uid, expected in {
             "arbor-hosts": {"dashlist", "stat", "bargauge", "timeseries", "state-timeline"},
-            "arbor-http": {"stat", "timeseries", "state-timeline"},
+            "arbor-http": {"stat", "timeseries", "state-timeline", "bargauge", "piechart"},
         }.items():
             board = json.loads(central.succeed(f"{auth}/api/dashboards/uid/{uid}"))["dashboard"]
             assert "arbor" in board["tags"]
@@ -308,7 +308,7 @@ in
                     f"--data-urlencode {quote('query=' + query)} | "
                     "jq -e '.data.result | length > 0'"
                 )
-        central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 4'")
+        central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 6'")
         dashboard_uids = ("arbor-hosts", "arbor-http", "arbor-security")
         for uid in dashboard_uids:
             central.succeed(f"{auth}/d/{uid} -L >/dev/null")

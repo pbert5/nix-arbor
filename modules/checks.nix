@@ -29,6 +29,11 @@ in
     in
     {
       checks = {
+        arbor-security-metrics = import ../tests/observability/securitydata.nix { inherit pkgs; };
+        arbor-appdata = pkgs.runCommand "arbor-appdata-test" { } ''
+          ${pkgs.python3}/bin/python3 -I ${../.}/tests/observability/grafana-appdata.py
+          touch "$out"
+        '';
         arbor-services = import ../tests/services { inherit config lib pkgs; };
         web-protection = import ../tests/web-protection { inherit pkgs; };
         arbor-observability = import ../tests/observability { inherit config lib pkgs; };

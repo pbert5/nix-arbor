@@ -21,7 +21,7 @@ def query(*command):
 
 def ssh_policy():
     # Match the default policy in observability-security.nix, without Match overrides.
-    settings = query("sshd", "-T", "-f", "/etc/ssh/sshd_config")
+    settings = query("sshd", "-T", "-f", "/etc/ssh/sshd_config").lower()
     for label, key, allowed in (
         ("pubkey", "pubkeyauthentication", ("yes",)),
         ("password", "passwordauthentication", ("no",)),

@@ -110,6 +110,9 @@ assert lib.all
   (
     node:
     node.systemd.timers ? arbor-fail2ban-metrics
+    && node.systemd.timers ? arbor-security-metrics
+    && node.systemd.timers ? arbor-appdata
+    && node.systemd.timers ? arbor-clamav-metrics
     &&
       lib.all
         (
@@ -121,6 +124,9 @@ assert lib.all
         [
           "arbor-security-observability"
           "arbor-fail2ban-metrics"
+          "arbor-clamav-metrics"
+          "arbor-appdata"
+          "arbor-security-metrics"
         ]
   )
   [

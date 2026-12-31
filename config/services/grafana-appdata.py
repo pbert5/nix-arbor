@@ -2,7 +2,9 @@
 
 import http.client
 import json
+import math
 import os
+import re
 import sys
 import time
 from contextlib import closing
@@ -32,9 +34,12 @@ def fetch(port, path):
         unavailable = path == "/api/ready" and response.status == 503
         if response.status != 200 and not unavailable:
             raise ValueError
-        body = response.read(MAX_BYTES + 1)
-        if len(body) > MAX_BYTES:
+        limit = 2**21 if path == "/metrics" else MAX_BYTES
+        body = response.read(limit + 1)
+        if len(body) > limit:
             raise ValueError
+        if path == "/metrics":
+            return crowdsec_totals(body.decode("utf-8"))
         if path == "/":
             parser = Launcher()
             parser.feed(body.decode("utf-8"))
@@ -66,7 +71,40 @@ ROUTES = {
 }
 
 
+def crowdsec_totals(body):
+    # Collapse all dimensions locally. Source labels can contain file paths.
+    allowed = {
+        "cs_filesource_hits_total",
+        "cs_journalctlsource_hits_total",
+        "cs_parser_hits_ok_total",
+        "cs_parser_hits_ko_total",
+        "cs_bucket_overflowed_total",
+        "cs_alerts",
+        "cs_active_decisions",
+    }
+    totals = {}
+    for line in body.splitlines():
+        match = re.fullmatch(r"(cs_[a-z_]+)(?:\{.*\})?\s+(\S+)", line)
+        if not match or match[1] not in allowed:
+            continue
+        name, raw = match.groups()
+        value = float(raw)
+        if not math.isfinite(value) or not 0 <= value < 2**63 or not value.is_integer():
+            raise ValueError
+        totals[name] = totals.get(name, 0) + int(value)
+    return totals
+
+
 def metrics(ports):
+    if "crowdsec" in ports:
+        try:
+            totals = fetch(ports["crowdsec"], "/metrics")
+        except (OSError, ValueError, http.client.HTTPException):
+            totals = {}
+        for name, value in totals.items():
+            yield f"arbor_{name} {value}\n"
+        yield f'arbor_appdata_success{{service="crowdsec"}} {int(bool(totals))}\n'
+
     for service, routes in ROUTES.items():
         if service not in ports:
             continue

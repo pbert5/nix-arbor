@@ -1,18 +1,10 @@
 {
   lib,
   dashboard,
-  panel,
-  snapshot,
-  status,
-  timeline,
-  successRate,
-  at,
-  controls,
+  ui,
   probes,
-  securityState,
-  auditScanners,
+  controls,
   auditQuery,
-  host,
 }:
 let
   # Grafana UIDs are limited to 40 characters. Keep arbitrary service names
@@ -36,55 +28,33 @@ let
       } panels
     );
 
-  service =
+  titles = {
+    host-firewall = "Host firewall";
+    arbor-ingress-guard = "Service ingress";
+    node-exporter-ingress-guard = "Node Exporter ingress";
+    tailscale = "Tailscale";
+    ssh-key-only = "SSH key policy";
+    fail2ban-sshd = "Fail2ban · SSH jail";
+    crowdsec = "CrowdSec";
+    auditd = "Linux Audit";
+    lynis = "Lynis · host hardening";
+    vulnix = "Vulnix · advisories";
+    clamav-update = "ClamAV · signatures";
+    clamav-staging-scan = "ClamAV · staging scans";
+  };
+  applications = {
+    grafana = "Grafana";
+    romm = "RomM · game library";
+    munda = "Munda Manager";
+    launcher = "Warhammer launcher";
+    depot = "Warhammer Depot";
+  };
+  display =
     name:
-    let
-      labels = ''job="http-probe",service=${builtins.toJSON name}'';
-      route = "{{host}} · {{route}}";
-      metric =
-        title: unit: key:
-        panel title unit "${key}{${labels}}" route;
-      probe = status "Failed" "Passed" (metric "HTTP probe" "short" "probe_success");
-    in
-    detail "service" name "Service · ${name}" [
-      (at 0 0 8 5 (snapshot probe))
-      (at 8 0 8 5 (successRate "Successful samples" "probe_success{${labels}}" route))
-      (at 16 0 8 5 (snapshot (metric "HTTP status" "short" "probe_http_status_code")))
-      (at 0 5 24 5 (timeline (probe // { title = "Route history"; })))
-      (at 0 10 12 8 (metric "Response time" "s" "probe_duration_seconds"))
-      (at 12 10 12 8 (
-        panel "Time by HTTP phase" "s" "probe_http_duration_seconds{${labels}}"
-          "{{host}} · {{route}} · {{phase}}"
-      ))
-      (at 0 18 12 6 (metric "HTTP status history" "short" "probe_http_status_code"))
-      (at 12 18 12 6 (
-        timeline (status "Unavailable" "Collected" (metric "Probe collection" "short" "up"))
-      ))
-    ];
-
-  monitoring =
-    name:
-    let
-      labels = ''job="arbor-monitoring",instance="${name}"'';
-      health = status "Down" "Up" (panel "Scrape health" "short" "up{${labels}}" host);
-    in
-    detail "monitor" name "Monitoring · ${name}" [
-      (at 0 0 8 5 (snapshot health))
-      (at 8 0 8 5 (successRate "Successful scrapes" "up{${labels}}" host))
-      (at 16 0 8 5 (
-        snapshot (
-          panel "Process uptime" "dtdurations" "time() - process_start_time_seconds{${labels}}" host
-        )
-      ))
-      (at 0 5 24 5 (timeline (health // { title = "Scrape history"; })))
-      (at 0 10 12 7 (panel "Resident memory" "bytes" "process_resident_memory_bytes{${labels}}" host))
-      (at 12 10 12 7 (
-        panel "CPU cores used" "short" "rate(process_cpu_seconds_total{${labels}}[5m])" host
-      ))
-      (at 0 17 12 7 (panel "Scrape duration" "s" "scrape_duration_seconds{${labels}}" host))
-      (at 12 17 12 7 (panel "Samples per scrape" "short" "scrape_samples_scraped{${labels}}" host))
-    ];
-
+    if lib.hasPrefix "homepage-" name then
+      "Homepage · " + lib.removePrefix "homepage-" name
+    else
+      applications.${name} or name;
   descriptions = {
     host-firewall = "The firewall service is active and INPUT jumps to nixos-fw for IPv4 and each enabled IPv6 stack.";
     arbor-ingress-guard = "The Arbor service ingress chain contains a drop rule. This check does not test every network path.";
@@ -99,82 +69,41 @@ let
     clamav-update = "The FreshClam timer is active and a successful update ran within four hours.";
     clamav-staging-scan = "The staging scan timer is active and its last successful run is within 36 hours. Inspect scan details locally.";
   };
-  jail = key: ''
-    arbor_fail2ban_jail_${key}{job="node",jail="sshd"}
-    and on(instance,jail) (arbor_fail2ban_jail_collect_success{job="node",jail="sshd"} == 1)
-    and on(instance,jail) (time() - arbor_fail2ban_jail_sample_timestamp_seconds{job="node",jail="sshd"} < 180)
-    and on(instance,jail) (time() - arbor_fail2ban_jail_sample_timestamp_seconds{job="node",jail="sshd"} > -60)
-  '';
-  extras =
-    check:
-    if lib.elem check auditScanners then
-      [
-        (at 0 15 24 7 (
-          panel (
-            if check == "lynis" then "Warnings" else "Derivations with advisories"
-          ) "short" (auditQuery check) host
-        ))
-      ]
-    else if check == "fail2ban-sshd" then
-      [
-        (at 0 15 12 5 (snapshot (panel "Active bans" "short" (jail "currently_banned") host)))
-        (at 12 15 12 5 (snapshot (panel "Current failures" "short" (jail "currently_failed") host)))
-        (at 0 20 12 7 (panel "Jail bans · cumulative" "short" (jail "banned_total") host))
-        (at 12 20 12 7 (panel "Jail failures · cumulative" "short" (jail "failed_total") host))
-      ]
-    else if check == "tailscale" then
-      [
-        (at 0 15 12 7 (
-          panel "Tailscale receive" "Bps"
-            ''rate(node_network_receive_bytes_total{job="node",device="tailscale0"}[5m])''
-            host
-        ))
-        (at 12 15 12 7 (
-          panel "Tailscale transmit" "Bps"
-            ''rate(node_network_transmit_bytes_total{job="node",device="tailscale0"}[5m])''
-            host
-        ))
-      ]
-    else
-      [ ];
+  monitors = import ./monitor-dashboards.nix { inherit ui probes; };
+  service =
+    name:
+    detail "service" name (display name) (
+      import ./service-dashboards.nix {
+        inherit
+          ui
+          lib
+          probes
+          name
+          ;
+      }
+    );
   control =
     check:
-    let
-      state = ''arbor_security_check_state{check="${check}"}'';
-      current = securityState "Control status" state host;
-    in
-    detail "control" check "Control · ${check}" (
-      [
-        (at 0 0 8 5 (snapshot current))
-        (at 8 0 8 5 (
-          snapshot (
-            panel "Age of sampler result" "dtdurations"
-              ''time() - arbor_security_check_timestamp_seconds{job="node",check="${check}"}''
-              host
-          )
-        ))
-        (at 16 0 8 5 (snapshot (panel "State changes in range" "short" "changes(${state}[$__range])" host)))
-        (at 0 5 24 4 {
-          title = "What this check verifies";
-          type = "text";
-          options = {
-            mode = "markdown";
-            content =
-              descriptions.${check}
-                or "Local security check `${check}`. Unknown means no fresh result was received.";
-          };
-        })
-        (at 0 9 24 6 (timeline (current // { title = "Control history"; })))
-      ]
-      ++ extras check
+    detail "control" check (titles.${check} or check) (
+      import ./control-dashboards.nix {
+        inherit ui check auditQuery;
+        description =
+          descriptions.${check} or "Local check ${check}. Unknown means no fresh result was received.";
+      }
     );
 in
 builtins.listToAttrs (
-  (map monitoring [
-    "prometheus"
-    "alertmanager"
-    "blackbox"
-  ])
-  ++ (map control controls)
-  ++ (map service (lib.unique (map (p: p.service) probes)))
+  lib.mapAttrsToList (
+    name: panels:
+    detail "monitor" name (
+      {
+        prometheus = "Prometheus";
+        alertmanager = "Alertmanager";
+        blackbox = "Blackbox Exporter";
+      }
+      .${name}
+    ) panels
+  ) monitors
+  ++ map control controls
+  ++ map service (lib.unique (map (p: p.service) probes))
 )

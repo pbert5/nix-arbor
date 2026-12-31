@@ -49,11 +49,46 @@ the check returned a result. It does not measure the age of a scan or signature
 database. Tailscale also shows interface throughput. Lynis and Vulnix show
 historical counts while their reports are healthy.
 
-On **Control · fail2ban-sshd**, the local collector samples SSH jail statistics
+On **Fail2ban · SSH jail**, the local collector samples SSH jail statistics
 every minute. Current bans and failures are gauges. Cumulative counts can
 reset when the jail restarts. Missing or stale samples leave gaps. Inspect
 `arbor-fail2ban-metrics.service` locally if the jail is healthy but counts
 are missing. No addresses or individual login attempts are exported.
+
+### Reading the detail dashboards
+
+R640 and T320 publish numeric summaries once a minute. A missing series
+means the collector could not establish a value. Check the corresponding
+timer and service on the host before treating an empty chart as zero.
+The HTTP probes and the local measurements run independently.
+
+| Dashboard | What to check |
+| --- | --- |
+| RomM | Compare library and save totals with direct and proxy heartbeat checks. Counts depend on anonymous access to `/api/stats`. |
+| Munda Manager | The gang and campaign endpoints can cache counts for 24 hours. Null results stay blank. |
+| Warhammer Depot | Compare web reachability with the local API's database readiness check. A healthy database connection does not prove saves work. |
+| Warhammer launcher | The local page should contain four expected link IDs. Destination probes cover the two backend services. They cannot verify browser link rewriting. |
+| Homepage | Compare both landing pages, then check the applications on that host. Widget rendering is outside the probe. |
+| Grafana | Check page, API and proxy response codes and dashboard search time. A quiet interval can leave the search chart empty. |
+| Prometheus | Compare head series, ingestion rate and persisted block size. Check for missed rules and failed compactions. |
+| Alertmanager | Firing and pending rules are local. Incoming updates include repeats. The local receiver sends no notifications. |
+| Blackbox Exporter | Compare exporter reloads and scrape reachability against target failures and probe timeout use. |
+
+`arbor-appdata` connects only to loopback. It also sums selected CrowdSec
+metrics locally and discards all source labels. A missing CrowdSec series
+can mean that the source has never produced an event. Decisions include
+multiple origins and do not prove a packet was blocked.
+
+`arbor-security-metrics` samples SSH defaults, firewall jumps and counters,
+and kernel audit backlog and loss. Packet counters can reset when rules
+are reloaded. The service ingress guard counts drops before destination NAT.
+Host firewall refusal counts cover only terminal verdicts in
+`nixos-fw-refuse`. The remote Node Exporter guard has its own drop counter.
+
+`arbor-clamav-metrics` reads systemd completion times and the installed
+daily signature database header. Completion timestamps can disappear on
+reboot. A successful update may leave the database unchanged. Inspect scan
+failures locally to distinguish detections from operational errors.
 
 Grafana loads the Prometheus plugin from the pinned Nix packages. Declare
 any additional plugins in `services.grafana.declarativePlugins` before
@@ -183,7 +218,7 @@ to one hour for FreshClam or 24 hours for the staging scan. An active job that
 exceeds its window reports Failing. To diagnose missing results,
 check the node scrape target and `arbor-security-observability.timer` on that
 host. Ban effectiveness, full firewall policy, SSH `Match` overrides, Tailscale
-grants, malware detection coverage, and signature age require separate checks.
+grants, malware detection coverage, and signature currency require separate checks.
 The `host-security` build check covers the configured Nix dependency and CA
 mitigations and evaluates deployment settings for these controls.
 
@@ -208,7 +243,11 @@ Treat matches as leads for review. Neither scanner remediates or blocks traffic.
 
 On R640 and T320 the **Security controls** dashboard shows Lynis warning
 counts and the number of derivations with Vulnix advisories. It omits unhealthy
-scans. The status panel shows scan health, including pending first runs
+scans. After the next successful reports, Lynis also shows the hardening
+index, test count and suggestions. Vulnix counts distinct advisories in
+affected derivations and groups them by CVSS v3 score. Missing scores remain
+unclassified. These summaries exclude individual package and advisory IDs.
+The control timeline shows scan health, including pending first runs
 and failures. An empty panel does not imply zero findings. Check the timer,
 service and report locally. Scans time out after two hours. eVolver and the
 desktop keep results local.

@@ -3,10 +3,15 @@ pkgs.testers.runNixOSTest {
   name = "arbor-security-audits";
   globalTimeout = 600;
   nodes.machine = { config, lib, ... }: {
+    imports = [
+      ../../components/arbor-observability/node.nix
+      ../../config/services/grafana-securitydata.nix
+    ];
     options.arbor.machine.profiles = lib.mkOption { default = [ "server" ]; };
     config = lib.mkMerge [
       {
         services.openssh.enable = true;
+        arbor.observability.node.enable = true;
         virtualisation.memorySize = 2048;
         environment.systemPackages =
           let
@@ -50,6 +55,13 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_unit("auditd.service")
     machine.succeed("check-auditd")
+    machine.wait_for_unit("prometheus-node-exporter.service")
+    machine.wait_for_unit("sshd.service")
+    machine.succeed("systemctl start arbor-security-metrics.service")
+    machine.succeed("curl -fsS http://127.0.0.1:9100/metrics > /run/exported-metrics")
+    for metric in ("arbor_ssh_policy_pass", "arbor_audit_backlog", "arbor_audit_lost_total", "arbor_firewall_jump_present"):
+        machine.succeed(f"grep -q '^{metric}[{{ ]' /run/exported-metrics")
+    machine.succeed("grep -Fx 'node_textfile_scrape_error 0' /run/exported-metrics")
     machine.succeed("systemctl is-active audit-rules-nixos.service && auditctl -l | grep arbor-privilege")
     for syscall in ["setuid32", "setreuid32", "setresuid32"]:
         machine.succeed(f"auditctl -l | grep arbor-privilege | grep {syscall}")

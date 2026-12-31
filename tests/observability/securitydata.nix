@@ -10,10 +10,10 @@ let
     case "$*" in
       "-T -f /etc/ssh/sshd_config")
         echo "hostkey SENSITIVE"
-        echo "pubkeyauthentication yes"
+        echo "PubkeyAuthentication yes"
         echo "passwordauthentication yes"
         echo "kbdinteractiveauthentication no"
-        echo "permitrootlogin without-password"
+        echo "PermitRootLogin without-password"
         ;;
       "-S INPUT")
         echo "-P INPUT ACCEPT"

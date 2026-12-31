@@ -12,6 +12,10 @@ from threading import Thread
 collector = Path(__file__).resolve().parents[2] / "config/services/grafana-appdata.py"
 requests = []
 responses = {
+    "/metrics": (
+        200,
+        'cs_alerts{path="secret"} 3\ncs_alerts{source="other"} 4\ncs_private 9\n',
+    ),
     "/api/stats": (
         200,
         '{"ROMS":2,"PLATFORMS":1,"SAVES":0,"STATES":3,"FILESIZE":50,"TOTAL_FILESIZE_BYTES":60}',
@@ -63,13 +67,14 @@ def sample():
 with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as directory:
     Thread(target=server.serve_forever, daemon=True).start()
     ports = Path(directory) / "ports.json"
-    services = ["depot", "romm", "munda", "launcher"]
+    services = ["crowdsec", "depot", "romm", "munda", "launcher"]
     ports.write_text(json.dumps(dict.fromkeys(services, server.server_port)))
     values = sample()
     assert values.pop("arbor_appdata_timestamp_seconds") > 0
     for service in services:
         assert values.pop(f'arbor_appdata_success{{service="{service}"}}') == 1
     assert values == {
+        "arbor_cs_alerts": 7,
         "arbor_romm_roms": 2,
         "arbor_romm_platforms": 1,
         "arbor_romm_saves": 0,
@@ -94,6 +99,7 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as di
     assert "arbor_munda_gangs" not in values and "arbor_launcher_links" not in values
     for service in ("romm", "munda", "launcher"):
         assert values[f'arbor_appdata_success{{service="{service}"}}'] == 0
+    responses["/metrics"] = (200, "cs_alerts NaN")
     responses["/api/stats"] = (200, '{"ROMS":2}' + " " * 65536)
     responses["/api/ready"] = (200, '{"ok":1}')
     responses["/api/stats/campaign-count"] = (200, "not JSON")

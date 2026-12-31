@@ -207,6 +207,22 @@ in
           }) cfg.nodeTargets;
         }
         {
+          job_name = "grafana";
+          static_configs = [
+            {
+              targets = [ (local cfg.grafana.port) ];
+              labels.instance = "grafana";
+            }
+          ];
+          metric_relabel_configs = [
+            {
+              source_labels = [ "__name__" ];
+              action = "keep";
+              regex = "grafana_((page|api|proxy)_response_status_total|api_dashboard_search_milliseconds_(sum|count)|stat_totals_dashboard)|process_start_time_seconds";
+            }
+          ];
+        }
+        {
           job_name = "arbor-monitoring";
           static_configs =
             lib.mapAttrsToList

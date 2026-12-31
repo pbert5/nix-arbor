@@ -113,49 +113,31 @@ let
     // {
       options = {
         graphMode = "none";
+        wideLayout = false;
+        text = {
+          titleSize = 13;
+          valueSize = 29;
+        };
         textMode = "value_and_name";
         colorMode = if entry.fieldConfig.defaults ? mappings then "value" else "none";
       };
     };
-  gauge =
-    entry:
-    (instantStat entry)
-    // {
-      type = "bargauge";
-      options = {
-        orientation = "horizontal";
-        displayMode = "basic";
-        showUnfilled = true;
-      };
-      fieldConfig.defaults = entry.fieldConfig.defaults // {
-        min = 0;
-        max = 100;
-        color.mode = "thresholds";
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            {
-              color = "green";
-              value = null;
-            }
-            {
-              color = "orange";
-              value = 80;
-            }
-            {
-              color = "red";
-              value = 90;
-            }
-          ];
-        };
-      };
-    };
+  ui = import ./panels.nix {
+    inherit
+      lib
+      panel
+      snapshot
+      timeline
+      status
+      securityState
+      ;
+  };
+  gauge = ui.meter 100 80 90;
   status =
     down: up: entry:
     entry
     // {
       fieldConfig.defaults = {
-        color.mode = "thresholds";
         mappings = [
           {
             type = "value";
@@ -166,7 +148,7 @@ let
               };
               "1" = {
                 text = up;
-                color = "green";
+                color = "#39B7A0";
               };
             };
           }
@@ -180,6 +162,7 @@ let
       type = "state-timeline";
       options = {
         mergeValues = true;
+        rowHeight = 0.58;
         showValue = "never";
         legend.showLegend = false;
       };
@@ -190,14 +173,14 @@ let
   nodeHealth = status "Unreachable" "Up" (
     panel "Host map · node exporter" "short" ''up{job="node"}'' host
   );
-  cpu = panel "CPU utilization" "percent" ''
+  cpu = ui.chart "CPU utilization" "percent" ''
     100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])))
   '' host;
-  memory = panel "Memory utilization" "percent" ''
+  memory = ui.chart "Memory utilization" "percent" ''
     100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
   '' host;
   filesystems = ''job="node",fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|autofs"'';
-  availableSpace = panel "Available filesystem space" "bytes" ''
+  availableSpace = ui.chart "Available filesystem space" "bytes" ''
     node_filesystem_avail_bytes{${filesystems}}
   '' mount;
   probe = status "Failed" "Passed" (
@@ -240,7 +223,7 @@ let
             };
             "1" = {
               text = "Healthy";
-              color = "green";
+              color = "#39B7A0";
             };
             "2" = {
               text = "Awaiting result";
@@ -255,49 +238,58 @@ let
     ''arbor_audit_findings{job="node",check="${scanner}"} and on(instance,check) (arbor_security_check_state == 1)'';
   auditPanels = lib.imap0 (
     i: scanner:
-    instantStat (
-      panel (
-        if scanner == "lynis" then "Lynis warnings" else "Vulnix derivations with advisories"
-      ) "short" (auditQuery scanner) "{{instance}}"
+    at (i * 12) 20 12 5 (
+      ui.value (
+        if scanner == "lynis" then "Lynis warnings" else "Vulnix · affected derivations"
+      ) "short" (auditQuery scanner) host
     )
-    // {
-      gridPos = {
-        x = i * 12;
-        y = 22;
-        w = 12;
-        h = 8;
-      };
-    }
   ) auditScanners;
-  securityDashboard = panels: dashboard catalog.security (panels ++ auditPanels);
-  securityStatus =
-    securityState "Security controls" "arbor_security_check_state"
-      "{{instance}} · {{check}}";
+  checkCount =
+    title: state:
+    lib.recursiveUpdate
+      (ui.value title "short" "sum by(instance) (arbor_security_check_state == bool ${state})" host)
+      {
+        options.colorMode = "value";
+        fieldConfig.defaults.thresholds = {
+          mode = "absolute";
+          steps = [
+            {
+              color = "#8D99AC";
+              value = null;
+            }
+            {
+              color =
+                {
+                  "0" = "red";
+                  "-1" = "orange";
+                  "1" = "green";
+                  "2" = "blue";
+                }
+                .${state};
+              value = 1;
+            }
+          ];
+        };
+      };
+  diskRate =
+    direction: metric:
+    ui.chart direction "Bps"
+      ''sum by(instance) (rate(node_disk_${metric}_bytes_total{job="node",device!~"loop.*|ram.*|dm-.*"}[5m]))''
+      host;
 in
 pkgs.linkFarm "arbor-observability-dashboards" (
   {
     "hosts.json" = dashboard catalog.hosts [
-      (at 0 0 8 5 (
-        (snapshot nodeHealth)
-        // {
-          options = {
-            colorMode = "background_solid";
-            graphMode = "none";
-            textMode = "value_and_name";
-          };
-        }
-      ))
-      (at 8 0 9 5 (
-        snapshot (
-          panel "Uptime since boot" "dtdurations" ''time() - node_boot_time_seconds{job="node"}'' host
-        )
+      (at 0 0 7 5 (snapshot nodeHealth))
+      (at 7 0 10 5 (
+        ui.value "Uptime since boot" "dtdurations" ''time() - node_boot_time_seconds{job="node"}'' host
       ))
       (at 17 0 7 5 (directory "Arbor dashboards" "arbor"))
-      (at 0 5 12 5 (gauge cpu))
-      (at 12 5 12 5 (gauge memory))
-      (at 0 10 12 7 (cpu // { title = "CPU history"; }))
-      (at 12 10 12 7 (memory // { title = "Memory history"; }))
-      (at 0 17 12 9 (
+      (at 0 5 6 6 (gauge cpu))
+      (at 6 5 6 6 (cpu // { title = "CPU history"; }))
+      (at 12 5 6 6 (gauge memory))
+      (at 18 5 6 6 (memory // { title = "Memory history"; }))
+      (at 0 11 12 9 (
         gauge (
           panel "Writable filesystems · used and reserved" "percent" ''
             sort_desc(
@@ -307,92 +299,108 @@ pkgs.linkFarm "arbor-observability-dashboards" (
           '' mount
         )
       ))
-      (at 12 17 12 9 availableSpace)
-      (at 0 26 12 6 (panel "Five-minute load" "short" ''node_load5{job="node"}'' host))
+      (at 12 11 12 9 availableSpace)
+      (at 0 20 12 6 (diskRate "Disk reads" "read"))
+      (at 12 20 12 6 (diskRate "Disk writes" "written"))
+      (at 0 26 12 6 (ui.chart "Five-minute load" "short" ''node_load5{job="node"}'' host))
       (at 12 26 12 6 (successRate "Node scrape success" ''up{job="node"}'' host))
       (at 0 32 24 5 (timeline (nodeHealth // { title = "Node exporter reachability"; })))
     ];
     "services.json" = dashboard catalog.services [
       (at 0 0 16 10 (timeline (probe // { links = grafana.serviceLinks; })))
-      (at 16 0 8 10 (directory "Service dashboards" "arbor-service"))
-      (at 0 27 24 8 (successRate "HTTP probe success rate" ''probe_success{job="http-probe"}'' route))
-      (at 0 10 12 8 (panel "HTTP status" "short" ''probe_http_status_code{job="http-probe"}'' route))
-      (at 12 10 12 8 (panel "HTTP probe duration" "s" ''probe_duration_seconds{job="http-probe"}'' route))
-      (at 0 18 16 9 (
-        timeline (
-          status "Unavailable" "Collected" (panel "Probe collection" "short" ''up{job="http-probe"}'' route)
-        )
+      (at 16 0 8 14 (directory "Service dashboards" "arbor-service"))
+      (at 0 10 5 4 (ui.value "Routes passing" "short" ''sum(probe_success{job="http-probe"})'' "Now"))
+      (at 5 10 5 4 (
+        ui.value "Routes failing" "short" ''sum(probe_success{job="http-probe"} == bool 0)'' "Now"
       ))
-      (at 16 18 8 9 (
+      (at 10 10 6 4 (
+        ui.value "Missing probes" "short" ''sum(up{job="http-probe"} == bool 0)'' "Scrape failures"
+      ))
+      (at 0 14 14 10 (
+        (instantStat (
+          panel "Response time · p95" "s"
+            ''sort_desc(quantile_over_time(0.95, probe_duration_seconds{job="http-probe"}[$__range]))''
+            route
+        ))
+        // {
+          type = "bargauge";
+          fieldConfig.defaults = {
+            unit = "s";
+            min = 0;
+            color = {
+              mode = "fixed";
+              fixedColor = "#45CADA";
+            };
+          };
+          options = {
+            orientation = "horizontal";
+            displayMode = "basic";
+          };
+        }
+      ))
+      (at 14 14 10 10 (
+        (instantStat (
+          panel "HTTP responses · current" "short"
+            ''count_values("code", probe_http_status_code{job="http-probe"})''
+            "HTTP {{code}}"
+        ))
+        // {
+          type = "piechart";
+          options = {
+            pieType = "donut";
+            legend = {
+              showLegend = true;
+              placement = "right";
+              values = [ "value" ];
+            };
+          };
+          fieldConfig.defaults = {
+            color.mode = "palette-classic";
+            unit = "short";
+          };
+        }
+      ))
+      (at 0 24 16 8 (
+        ui.chart "Response time by route" "s" ''probe_duration_seconds{job="http-probe"}'' route
+      ))
+      (at 16 24 8 8 (
         timeline (
           status "Down" "Up" (panel "Monitoring component health" "short" ''up{job="arbor-monitoring"}'' host)
         )
       ))
+      (at 0 32 14 10 (
+        timeline (
+          status "Unavailable" "Collected" (panel "Probe collection" "short" ''up{job="http-probe"}'' route)
+        )
+      ))
+      (at 14 32 10 10 (successRate "Successful samples" ''probe_success{job="http-probe"}'' route))
     ];
   }
   // (import ./detail-dashboards.nix {
     inherit
       lib
       dashboard
-      panel
-      snapshot
-      status
-      timeline
-      successRate
-      at
-      controls
+      ui
       probes
-      securityState
-      auditScanners
+      controls
       auditQuery
-      host
       ;
   })
   // lib.optionalAttrs securityEnabled {
-    "security.json" = securityDashboard [
-      (
-        (instantStat securityStatus)
-        // {
-          gridPos = {
-            x = 0;
-            y = 0;
-            w = 16;
-            h = 14;
-          };
-          options = {
-            colorMode = "value";
-            graphMode = "none";
-            textMode = "value_and_name";
-          };
-        }
-      )
-      (at 16 0 8 14 (directory "Control dashboards" "arbor-control"))
-      (
-        (panel "Failing checks by host" "short" "sum by(instance) (arbor_security_check_state == bool 0)"
-          "{{instance}}"
-        )
-        // {
-          gridPos = {
-            x = 0;
-            y = 14;
-            w = 12;
-            h = 8;
-          };
-        }
-      )
-      (
-        (panel "Unknown checks by host" "short" "sum by(instance) (arbor_security_check_state == bool -1)"
-          "{{instance}}"
-        )
-        // {
-          gridPos = {
-            x = 12;
-            y = 14;
-            w = 12;
-            h = 8;
-          };
-        }
-      )
-    ];
+    "security.json" = dashboard catalog.security (
+      [
+        (at 0 0 6 4 (checkCount "Failing" "0"))
+        (at 6 0 6 4 (checkCount "Unknown" "-1"))
+        (at 12 0 6 4 (checkCount "Awaiting result" "2"))
+        (at 18 0 6 4 (checkCount "Healthy" "1"))
+        (at 0 4 16 16 (
+          timeline (
+            securityState "Control history by host" "arbor_security_check_state" "{{instance}} · {{check}}"
+          )
+        ))
+        (at 16 4 8 16 (directory "Control dashboards" "arbor-control"))
+      ]
+      ++ auditPanels
+    );
   }
 )
