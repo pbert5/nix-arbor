@@ -14,7 +14,6 @@ let
   homepage = {
     home = "homepage";
     r640-0 = "homepage";
-    t320-0 = "homepage";
   };
   games = {
     depot = "warhammer";

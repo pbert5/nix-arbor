@@ -16,15 +16,13 @@ Node Exporter on 9100 listen on loopback. The monitoring modules live in the
 [standalone Arbor Observability flake](../components/arbor-observability/README.md)
 inside this checkout pending publication.
 
-Both Arbor Homepage instances link directly to **Host metrics**, **Service
+Arbor Homepage links directly to **Host metrics**, **Service
 health**, **Security controls** and **Registry & coordination** in the
 **Observability** group.
 Each Grafana dashboard links to the other dashboards and to the inventory DNS
-name for each Homepage instance. The **Probe success** panel links to the
+name for Homepage on R640. The **Probe success** panel links to the
 applications published in Homepage. The **Service health** dashboard also
-probes each Homepage by its host-specific DNS name through the normal ingress.
-This gives a separate result for each host even when the shared Homepage name
-resolves to either one.
+probes Homepage through the R640 DNS name. Node Exporter still monitors both hosts.
 
 **Host metrics** opens with a compact map of node exporter reachability,
 uptime since boot, and a dashboard list that keeps your selected time range.
@@ -52,10 +50,9 @@ historical counts while their reports are healthy.
 
 ### Registry and coordination
 
-On either Homepage, open **Nix Arbor** and select **Registry** for identity
+On Homepage, open **Nix Arbor** and select **Registry** for identity
 and record counts or **Coordination** for relationships, transport and sync.
-These read-only pages show R640, the monitored Registry participant. T320
-hosts a second Homepage. eVolver has a separate local Registry without a
+These read-only pages show R640, the monitored Registry participant. eVolver has a separate local Registry without a
 Node Exporter target.
 
 The pages use `/arbor/registry` and `/arbor/coordination` on the Grafana host.
@@ -99,7 +96,7 @@ The HTTP probes and the local measurements run independently.
 | Munda Manager | The gang and campaign endpoints can cache counts for 24 hours. Null results stay blank. |
 | Warhammer Depot | Compare web reachability with the local API's database readiness check. A healthy database connection does not prove saves work. |
 | Warhammer launcher | The local page should contain four expected link IDs. Destination probes cover the two backend services. They cannot verify browser link rewriting. |
-| Homepage | Compare both landing pages, then check the applications on that host. Widget rendering is outside the probe. |
+| Homepage | Check R640 ingress and Authentik. Widget rendering is outside the probe. |
 | Grafana | Check page, API and proxy response codes and dashboard search time. A quiet interval can leave the search chart empty. |
 | Prometheus | Compare head series, ingestion rate and persisted block size. Check for missed rules and failed compactions. |
 | Alertmanager | Firing and pending rules are local. Incoming updates include repeats. The local receiver sends no notifications. |
@@ -185,9 +182,7 @@ authenticated monitoring tools.
 Homepage 2.8 expects server-admin counts from `/api/admin/stats`. The R640
 adapter reads the Arbor dashboard and data-source counts with the Viewer
 token through Grafana's loopback listener. It returns only two integer counts.
-T320's Homepage fetches the result through a single path on R640's existing
-Tailscale HTTP listener, restricted to T320's inventory address. R640's
-Homepage fetches it on loopback. The browser receives the counts through its
+Homepage fetches the result over loopback. The browser receives the counts through its
 Homepage's widget API. Grafana dashboard data still requires a login.
 
 ## Verification

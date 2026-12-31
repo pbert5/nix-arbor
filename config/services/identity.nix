@@ -27,8 +27,12 @@ in
   config = lib.mkIf cfg.identity.enable {
     assertions = [
       {
-        assertion = cfg.dns.enable && cfg.proxy.enable && cfg.homepage.enable && cfg.firewall.enable;
-        message = "Arbor identity needs the complete private service participant.";
+        assertion =
+          cfg.dns.enable
+          && cfg.proxy.enable
+          && (cfg.homepage.enable == (cfg.snapshot.homepages ? ${host}))
+          && cfg.firewall.enable;
+        message = "Arbor identity requires DNS, proxy, firewall and Homepage on its designated host.";
       }
     ];
     # Do not interpolate secrets in a store path or a unit environment.

@@ -73,6 +73,7 @@ try:
             assert guard.index("fib daddr type local tcp dport") < guard.index('iifname { "lo", "tailscale0" }')
         assert ("19096" if not i else "8095") in guard
         conf = Path(cfg["nginx"]).read_text()
+        assert ("127.0.0.1:3080" in conf) == (i == 0)
         if i and not staged:
             assert "proxy_cookie_flags ~ secure;" in conf
         assert all(line.strip().startswith("listen " + cfg["ip"] + ":")
@@ -142,7 +143,10 @@ try:
                 response = connection.getresponse()
                 assert response.status == 308 and response.headers["Location"] == f"https://{domain}/?a=1"
                 connection.close()
-        for name in ["", host] + apps:
+        if i:
+            request(port, "", "/", "yes", 404)
+            request(port, host, "/?a=1", "", 308)
+        for name in ([] if i else ["", host]) + apps:
             before = len(calls)
             request(port, name, "/", "", 302)
             request(port, name, "/api/services", "", 401)

@@ -178,10 +178,12 @@ assert lib.elem infrastructure.nodeExporter
 assert !(lib.elem infrastructure.nodeExporter monitored.networking.firewall.allowedTCPPorts);
 assert lib.length observability.probes == expected;
 assert lib.length probeEntries.static_configs == expected;
-assert probe "grafana" "proxy" (grafana.url + grafana.healthPath) false;
-assert probe "romm" "direct" (snapshot.services.romm.directUrl + "/api/heartbeat") false;
-assert probe "romm" "proxy" (snapshot.services.romm.url + "/api/heartbeat") false;
-assert probe "launcher" "direct" (snapshot.services.launcher.directUrl + "/") true;
+assert probe "grafana" "proxy" (grafana.url + "/") true;
+assert probe "romm" "proxy" (snapshot.services.romm.url + "/") true;
+assert probe "launcher" "proxy" (snapshot.services.launcher.url + "/") true;
+assert lib.all (
+  target: target.route == "proxy" && target.service != "homepage-t320-0"
+) observability.probes;
 assert lib.all (
   host:
   probe "homepage-${host}" "proxy" (

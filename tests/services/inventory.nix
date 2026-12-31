@@ -6,6 +6,12 @@ let
   change = override: compile (lib.recursiveUpdate inventory { services.romm = override; });
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
 in
+assert builtins.attrNames snapshot.homepages == [ "r640-0" ];
+assert snapshot.records."arbor.home.arpa" == [ snapshot.hosts.r640-0 ];
+assert snapshot.records."home.arbor.home.arpa" == [ snapshot.hosts.r640-0 ];
+assert snapshot.records."t320-0.arbor.home.arpa" == [ snapshot.hosts.t320-0 ];
+assert snapshot.records."romm.arbor.home.arpa" == [ snapshot.hosts.t320-0 ];
+assert fails (compile (inventory // { homepageHost = "missing"; }));
 assert snapshot.services.romm.url == "http://romm.arbor.home.arpa";
 assert snapshot.services.launcher.fqdn == null;
 assert snapshot.services.launcher.directUrl == "http://100.110.27.100:19095";

@@ -88,7 +88,7 @@ for name in "${names[@]}"; do
   targets+=("$flake#$name")
 done
 
-# The secondary dashboard depends on the primary embedded outpost. On
+# RomM web SSO depends on the R640 embedded outpost. On
 # first activation do not switch T320 before R640 can handle sign-in.
 if $local_r640 && $needs_homepage; then
   tools/machines/r640-0/switch --expected-head "$revision"

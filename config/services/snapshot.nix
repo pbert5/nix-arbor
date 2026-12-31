@@ -59,6 +59,7 @@ let
     options = {
       services = mkOption { type = types.attrsOf (types.submodule service); };
       infrastructure = mkOption { type = types.attrsOf port; };
+      homepageHost = mkOption { type = types.nonEmptyStr; };
       ttl = mkOption { type = types.ints.positive; };
       zone = mkOption { type = types.strMatching "[a-z0-9.-]+"; };
       hosts = mkOption { type = types.attrsOf (types.attrsOf types.nonEmptyStr); };
@@ -113,12 +114,12 @@ let
   homepages = mapAttrs (host: _: {
     fqdn = "${host}.${zone}";
     url = "${scheme}://${host}.${zone}";
-  }) hosts;
+  }) (filterAttrs (name: _: name == cfg.homepageHost) hosts);
   records = {
-    ${zone} = values hosts;
-    "home.${zone}" = values hosts;
+    ${zone} = [ hosts.${cfg.homepageHost} ];
+    "home.${zone}" = [ hosts.${cfg.homepageHost} ];
   }
-  // lib.mapAttrs' (host: page: lib.nameValuePair page.fqdn [ hosts.${host} ]) homepages
+  // lib.mapAttrs' (host: ip: lib.nameValuePair "${host}.${zone}" [ ip ]) hosts
   // lib.mapAttrs' (_: s: lib.nameValuePair s.fqdn [ hosts.${s.host} ]) (
     filterAttrs (_: s: s.dns.enable) published
   );
@@ -131,6 +132,7 @@ assert valid (lib.allUnique labels) "duplicate DNS name";
 assert valid (
   lib.allUnique (names infrastructure ++ names services) && lib.allUnique (values ports)
 ) "duplicate port reservation";
+assert valid (hosts ? ${cfg.homepageHost}) "unknown Homepage host";
 assert valid (lib.allUnique (values hosts)) "duplicate host address";
 assert valid (
   network != "tailscale"

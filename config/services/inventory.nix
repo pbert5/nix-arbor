@@ -1,5 +1,6 @@
 {
   zone = "arbor.home.arpa";
+  homepageHost = "r640-0";
   ttl = 60;
   hosts = {
     r640-0.tailscale = "100.110.27.100";

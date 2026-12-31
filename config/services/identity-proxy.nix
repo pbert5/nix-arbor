@@ -37,7 +37,7 @@ let
     proxy_set_header X-Forwarded-Port 443;
     proxy_set_header Forwarded "";
   '';
-  # The secondary dashboard reaches the embedded outpost through the
+  # The RomM proxy reaches the embedded outpost through the
   # primary's HTTPS listener, using the original app hostname and SNI.
   outpost = {
     "/outpost.goauthentik.io/" = {
@@ -170,11 +170,12 @@ in
         default = true;
         locations."/".return = 404;
       };
-      "${zone}" = home;
+      "${zone}" = if snapshot.homepages ? ${host} then home else tls // { locations."/".return = 404; };
       "home.${zone}" = tls // {
         locations."/".return = redirect zone;
       };
-      "${host}.${zone}" = home;
+      "${host}.${zone}" =
+        if snapshot.homepages ? ${host} then home else tls // { locations."/".return = redirect zone; };
       "arbor-http" = {
         listen = [
           {
@@ -227,7 +228,7 @@ in
         };
       };
       "t320-0.${zone}" = tls // {
-        # T320 verifies this relay's certificate with its dashboard SNI,
+        # T320 verifies this relay's certificate with the T320 SNI,
         # while the HTTP Host header selects the correct outpost application.
         serverAliases = lib.optional webSSO services.romm.fqdn;
         locations = outpost // {

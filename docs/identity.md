@@ -12,6 +12,12 @@ verified SSH. It switches R640 first and waits for the sign-in redirect.
 Subsequent starts use the installed files under `/var/lib/arbor-identity`.
 No Nix expression reads private keys. Keep the CA signing key offline.
 
+Only R640 runs Homepage. Both DNS servers return R640 for the apex and
+`home`. The old T320 dashboard URL redirects to the apex. T320 still serves
+RomM through its own Nginx and uses R640 for Authentik. During an R640
+outage T320 can answer DNS, but Homepage and authenticated RomM web
+access are unavailable. Keep the T320 certificate name for the outpost relay.
+
 Open `https://arbor.home.arpa/`. HTTP and the old `home` alias redirect
 there. Signed-out browsers go through the outpost to Authentik. A device
 that does not trust Arbor yet can use `http://auth.arbor.home.arpa/trust/`
@@ -86,8 +92,8 @@ and restart nginx. A new CA requires another client trust rollout.
    restart arbor-depot-key, nginx and the Depot API after rotation.
 4. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
    before setting the same options on T320. Restore dual DNS after both
-   serve identical records. The secondary forwards outpost requests over
-   verified HTTPS to R640. Both dashboards require R640 for sign-in.
+   serve identical records. The old T320 dashboard redirects to Homepage
+   on R640. Keep the T320 hostname in the R640 certificate for web SSO.
 5. Test the apex, home, both machine names, apps and direct IPs from a
    tailnet device. Anonymous API requests must return 401 or 403. Browser
    navigation should redirect to sign-in. Check permitted and rejected

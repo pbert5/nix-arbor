@@ -1,6 +1,6 @@
 # Arbor service discovery and rollout
 
-See [private sign-in](identity.md) for the optional HTTPS configuration. The HTTP endpoints below describe the original profile.
+See [private sign-in](identity.md) for the default HTTPS configuration. The HTTP endpoints below describe the original profile.
 
 **Activation and tailnet administration require separate approval.** Building these
 systems changes neither server nor the Tailscale console. Leave the existing
@@ -10,9 +10,9 @@ resolvers alone until both authorities pass direct tests.
 
 | Name under `arbor.home.arpa` | Tailscale IPv4 | Owner and fallback |
 | --- | --- | --- |
-| zone apex, `home` | both below | Homepage on both hosts, HTTP port 80 |
+| zone apex, `home` | 100.110.27.100 | Homepage on R640, HTTP port 80 |
 | `r640-0` | 100.110.27.100 | [R640 dashboard](http://100.110.27.100) |
-| `t320-0` | 100.97.17.20 | [T320 dashboard](http://100.97.17.20) |
+| `t320-0` | 100.97.17.20 | T320 DNS authority and RomM host |
 | `romm` | 100.97.17.20 | [RomM](http://100.97.17.20:8095), retained Podman service |
 | `depot` | 100.110.27.100 | [Warhammer Depot](http://100.110.27.100:19096), Compose |
 | `munda` | 100.110.27.100 | [Munda Manager](http://100.110.27.100:19097), Compose |
@@ -33,16 +33,16 @@ CoreDNS refuses other zones. Fixed IPv4 listeners and restart retries tolerate
 late address assignment. The hosts retain DNS acceptance off. Homepage uses
 direct IP health checks and fallback links. Status dots describe reachability
 from the dashboard host, not a client's permissions or a successful login.
-The two apex A records provide choices without health-based failover. Use a
-surviving IP if a browser sticks to the failed host.
+Both DNS authorities publish the single R640 address for Homepage.
+The machine records remain independent of Homepage placement.
 
 The Gaming card reads [RomM statistics](https://gethomepage.dev/widgets/services/romm/)
 from the direct Tailscale endpoint. The installed API permits anonymous stats.
 Before upgrading to RomM 5.5 or later, plan for authenticated widget access.
 
-Each [CrowdSec widget](https://gethomepage.dev/widgets/services/crowdsec/)
-shows the named dashboard host’s own alerts over 24 hours and active bans.
-The two dashboards can show different counts. The loopback-only
+The [CrowdSec widget](https://gethomepage.dev/widgets/services/crowdsec/)
+shows R640 alerts over 24 hours and active bans.
+The loopback-only
 `arbor-homepage-crowdsec-widget.service` uses the existing machine credential
 through systemd and returns arrays of nulls so Homepage can count entries
 without receiving addresses, alert details or the CrowdSec token.
@@ -212,14 +212,14 @@ sudo ss -lntup
    reach the new DNS/HTTP listeners, including traffic routed to the tail IP.
    Confirm the relay matches its original state. Stop on any discrepancy.
 3. On T320 from its verified clean checkout run `./tools/machines/t320-0/switch`.
-   Expect a RomM container restart. Confirm SSH, the same four units, and
+   Expect a RomM container restart. Confirm SSH, `systemctl is-active coredns nginx firewall`, and
    `systemctl is-active podman-romm podman-romm-db romm-direct.socket`.
    Test `curl -f http://100.97.17.20:8095/api/heartbeat` and
    `curl -f --resolve romm.arbor.home.arpa:80:100.97.17.20 http://romm.arbor.home.arpa/api/heartbeat`.
    Confirm the direct socket works after restart and no wildcard publication remains.
 4. From an authorized Tailscale client run `tools/arbor/services dns-test`
    for **both full zones over TCP and UDP** and `tools/arbor/services status`.
-   Confirm both dashboards via IP, the fallback cards, unknown Host 404,
+   Confirm the R640 dashboard via IP, the fallback cards, unknown Host 404,
    unrelated DNS query refusal, existing internet DNS, and the original LAN
    resolver. Test unauthorized peers, LAN and Yggdrasil separately.
    Only then proceed to the console.
@@ -262,14 +262,14 @@ Resolve-DnsName munda.arbor.home.arpa
 Resolve-DnsName www.google.com
 ```
 
-Open both dashboard names over explicit HTTP in a browser or on a phone.
+Open the apex and home alias over explicit HTTP in a browser or on a phone.
 Exercise login, credentialed API calls, a permitted download and WebSocket
 connections in RomM. Check Depot and Munda origin-sensitive actions. With
 separate authorization for disruption, test the relay switch both ways and
 restore its original state. Stop one CoreDNS at a time with
 `sudo systemctl stop coredns`, wait past the TTL, repeat lookups from the
 client, and immediately restore it with `sudo systemctl start coredns` before
-testing the other. Verify the surviving dashboard IP and other host's apps
+testing the other. Verify DNS and the surviving host's apps
 during an approved single-host outage. Use direct links with DNS disabled.
 An offline application's own URL cannot fail over to another machine.
 

@@ -50,10 +50,14 @@ let
     assert lib.hasInfix "ARBOR_SERVICE_FQDN=\n" etc."arbor/services/launcher.env".text;
     assert builtins.elem "--accept-dns=false" c.services.tailscale.extraSetFlags;
     assert c.cluster.networking.networks.publicYggPeering.serviceExposure == "none";
-    assert c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+    assert homepage.enable == (host == "r640-0");
     assert
-      c.systemd.services.arbor-homepage-crowdsec-widget.serviceConfig.LoadCredential
-      == "crowdsec.yaml:/var/lib/crowdsec/data/local_api_credentials.yaml";
+      !homepage.enable || c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+    assert
+      !homepage.enable
+      ||
+        c.systemd.services.arbor-homepage-crowdsec-widget.serviceConfig.LoadCredential
+        == "crowdsec.yaml:/var/lib/crowdsec/data/local_api_credentials.yaml";
     assert c.services.crowdsec.settings.config.api.server.listen_uri == "127.0.0.1:8080";
     assert
       !(builtins.elem snapshot.infrastructure.homepageCrowdsecWidget (
@@ -66,7 +70,7 @@ let
       inherit ip;
       core = c.services.coredns.config;
       nginx = etc."nginx/nginx.conf".source;
-      inherit (homepage) allowedHosts;
+      allowedHosts = if homepage.enable then homepage.allowedHosts else null;
       dashboard = lib.mapAttrs' (
         name: entry: lib.nameValuePair (lib.removePrefix "homepage-dashboard/" name) entry.source
       ) (lib.filterAttrs (name: _: lib.hasPrefix "homepage-dashboard/" name) etc);
@@ -93,6 +97,7 @@ assert
   (legacy "r640-0").systemd.services.arbor-homepage-grafana-widget.serviceConfig.LoadCredential
   == "grafana-token:/var/lib/arbor-observability/homepage-grafana-token";
 assert !(t320.systemd.services ? arbor-homepage-grafana-widget);
+assert !(t320.systemd.services ? arbor-homepage-crowdsec-widget);
 pkgs.runCommand "arbor-services"
   {
     nativeBuildInputs = with pkgs; [

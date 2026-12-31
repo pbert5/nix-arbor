@@ -22,7 +22,6 @@ uids = {"Host metrics": "arbor-hosts", "Service health": "arbor-http", "Security
         "Registry & coordination": "arbor-registry"}
 pages = {"Registry": "/arbor/registry", "Coordination": "/arbor/coordination"}
 dashboard_urls = {title: grafana["url"] + "/d/" + uid for title, uid in uids.items()}
-widget_path = "/arbor-grafana-widget/api/admin/stats"
 
 
 def start(*args, **kwargs):
@@ -301,8 +300,6 @@ def stream(port, host):
 def check_http():
     widget_port, widget_token = start_widget()
     start_crowdsec()
-    collector_index = list(hosts).index(grafana["host"])
-    collector_ip = hosts[grafana["host"]]["ip"]
     backends = {}
     for name, service in snapshot["services"].items():
         if service["proxy"]["enable"]:
@@ -316,24 +313,26 @@ def check_http():
         home_port = 21300 + i
         dashboard = Path(host).resolve()
         dashboard.mkdir()
-        for name, source in cfg["dashboard"].items():
-            (dashboard / name).write_bytes(Path(source).read_bytes())
-        yaml = (dashboard / "services.yaml").read_text()
-        widget_upstream = f"127.0.0.1:{snapshot['infrastructure']['homepageGrafanaWidget']}"
-        yaml = yaml.replace(widget_upstream, f"127.0.0.1:{widget_port}").replace(
-            f"{collector_ip}/arbor-grafana-widget", f"127.0.0.1:{21200 + collector_index}/arbor-grafana-widget")
-        for service in snapshot["services"].values():
-            if service["homepage"]["enable"]:
-                assert service["url"] in yaml and service["healthUrl"] in yaml
-                if service["direct"]:
-                    assert service["directUrl"] in yaml
-        yaml = yaml.replace("url: " + romm["directUrl"], "url: " + backends[romm["upstreamUrl"]])
-        (dashboard / "services.yaml").write_text(yaml)
-        home = start("homepage", env=dict(os.environ, HOMEPAGE_CONFIG_DIR=str(dashboard),
-                     NIXPKGS_HOMEPAGE_CACHE_DIR=str(dashboard / "cache"),
-                     HOMEPAGE_ALLOWED_HOSTS=cfg["allowedHosts"], HOSTNAME="127.0.0.1",
-                     PORT=str(home_port), LOG_TARGETS="stdout"))
-        ready(home, home_port)
+        if host in snapshot["homepages"]:
+            for name, source in cfg["dashboard"].items():
+                (dashboard / name).write_bytes(Path(source).read_bytes())
+            yaml = (dashboard / "services.yaml").read_text()
+            widget_upstream = f"127.0.0.1:{snapshot['infrastructure']['homepageGrafanaWidget']}"
+            yaml = yaml.replace(widget_upstream, f"127.0.0.1:{widget_port}")
+            for service in snapshot["services"].values():
+                if service["homepage"]["enable"]:
+                    assert service["url"] in yaml and service["healthUrl"] in yaml
+                    if service["direct"]:
+                        assert service["directUrl"] in yaml
+            yaml = yaml.replace("url: " + romm["directUrl"], "url: " + backends[romm["upstreamUrl"]])
+            (dashboard / "services.yaml").write_text(yaml)
+            home = start("homepage", env=dict(os.environ, HOMEPAGE_CONFIG_DIR=str(dashboard),
+                         NIXPKGS_HOMEPAGE_CACHE_DIR=str(dashboard / "cache"),
+                         HOMEPAGE_ALLOWED_HOSTS=cfg["allowedHosts"], HOSTNAME="127.0.0.1",
+                         PORT=str(home_port), LOG_TARGETS="stdout"))
+            ready(home, home_port)
+        else:
+            assert not cfg["dashboard"]
         conf = Path(cfg["nginx"]).read_text()
         listeners = [line.strip() for line in conf.splitlines() if line.strip().startswith("listen ")]
         assert listeners and all(line.startswith(f"listen {ip}:80") for line in listeners)
@@ -345,85 +344,80 @@ def check_http():
                 .replace("127.0.0.1:3080", f"127.0.0.1:{home_port}"))
         for url, local in backends.items():
             conf = conf.replace(url, local)
-        if host == grafana["host"]:
-            conf = conf.replace(widget_upstream, f"127.0.0.1:{widget_port}")
-            for peer, address in snapshot["hosts"].items():
-                if peer != host:
-                    assert f"allow {address};" in conf
-                    conf = conf.replace(f"allow {address};", "allow 127.0.0.1;")
-            conf = conf.replace(f"server_name {snapshot['zone']} ", f"server_name {snapshot['zone']} 127.0.0.1 ")
+        assert "/arbor-grafana-widget" not in conf
         path = dashboard / "nginx.conf"
         path.write_text(conf)
         proc = start("nginx", "-e", "stderr", "-c", str(path))
         ready(proc, port)
         assert get(port, "unknown.invalid")[0] == 404
-        assert get(port, ip, source="127.0.0.2")[0] == 403
-        for alias in cfg["allowedHosts"].split(","):
-            status, data = get(port, alias)
-            assert status == 200 and b"html" in data, (alias, status, data[:200])
-        home_fqdn = snapshot["homepages"][host]["fqdn"]
-        status, data = get(port, home_fqdn, "/api/services")
-        assert status == 200
-        groups = {group["name"]: group["services"] for group in json.loads(data)}
-        assert {card["name"]: card["href"] for card in groups["Observability"]} == dashboard_urls
-        assert {card["name"]: card["href"] for card in groups["Nix Arbor"]} == {
-            name: grafana["url"] + path for name, path in pages.items()
-        }
-        assert {card["name"]: card["href"] for card in groups["IP fallbacks"]} == {
-            service["homepage"]["name"]: service["directUrl"] for service in snapshot["services"].values()
-            if service["homepage"]["enable"] and service["direct"] and service["url"] != service["directUrl"]
-        }
-        security, = groups["Security"]
-        assert security["name"] == "CrowdSec" and security["description"] == host
-        widget, = security["widgets"]
-        assert widget["type"] == "crowdsec" and widget["fields"] == ["alerts", "bans"]
-        assert not {"url", "username", "password"}.intersection(widget)
-        for endpoint, count in [("alerts", 3), ("bans", 1)]:
-            query = urlencode({"group": "Security", "service": "CrowdSec", "endpoint": endpoint, "index": 0})
+        if host in snapshot["homepages"]:
+            assert get(port, ip, source="127.0.0.2")[0] == 403
+            for alias in cfg["allowedHosts"].split(","):
+                status, data = get(port, alias)
+                assert status == 200 and b"html" in data, (alias, status, data[:200])
+            home_fqdn = snapshot["homepages"][host]["fqdn"]
+            status, data = get(port, home_fqdn, "/api/services")
+            assert status == 200
+            groups = {group["name"]: group["services"] for group in json.loads(data)}
+            assert {card["name"]: card["href"] for card in groups["Observability"]} == dashboard_urls
+            assert {card["name"]: card["href"] for card in groups["Nix Arbor"]} == {
+                name: grafana["url"] + path for name, path in pages.items()
+            }
+            assert {card["name"]: card["href"] for card in groups["IP fallbacks"]} == {
+                service["homepage"]["name"]: service["directUrl"] for service in snapshot["services"].values()
+                if service["homepage"]["enable"] and service["direct"] and service["url"] != service["directUrl"]
+            }
+            security, = groups["Security"]
+            assert security["name"] == "CrowdSec" and security["description"] == host
+            widget, = security["widgets"]
+            assert widget["type"] == "crowdsec" and widget["fields"] == ["alerts", "bans"]
+            assert not {"url", "username", "password"}.intersection(widget)
+            for endpoint, count in [("alerts", 3), ("bans", 1)]:
+                query = urlencode({"group": "Security", "service": "CrowdSec", "endpoint": endpoint, "index": 0})
+                status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+                assert status == 200 and json.loads(data) == [None] * count, (status, data)
+            card = next(card for card in groups["Gaming"] if card["name"] == "RomM")
+            assert card["href"] == romm["url"]
+            widget, = card["widgets"]
+            assert widget["type"] == "romm" and widget["fields"] == ["platforms", "totalRoms", "saves", "states"]
+            query = urlencode({"group": "Gaming", "service": "RomM", "endpoint": "statistics", "index": 0})
             status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
-            assert status == 200 and json.loads(data) == [None] * count, (status, data)
-        card = next(card for card in groups["Gaming"] if card["name"] == "RomM")
-        assert card["href"] == romm["url"]
-        widget, = card["widgets"]
-        assert widget["type"] == "romm" and widget["fields"] == ["platforms", "totalRoms", "saves", "states"]
-        query = urlencode({"group": "Gaming", "service": "RomM", "endpoint": "statistics", "index": 0})
-        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
-        assert status == 200 and json.loads(data) == romm_stats, (status, data)
-        card = next(card for card in groups["Services"] if card["name"] == "Grafana")
-        assert card["href"] == grafana["url"] and card["siteMonitor"] == grafana["healthUrl"]
-        widget, = card["widgets"]
-        assert widget["type"] == "grafana" and widget["version"] == 2 and widget["alerts"] == "stats"
-        assert widget["fields"] == ["dashboards", "datasources"] and widget["hide_errors"]
-        assert not {"url", "headers", "username", "password"}.intersection(widget)
-        query = urlencode({"group": "Services", "service": "Grafana", "endpoint": "stats", "index": 0})
-        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
-        assert status == 200 and json.loads(data) == {"dashboards": len(uids), "datasources": 1}, (status, data)
-        widget_token.unlink()
-        status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
-        assert status == 503 and b"fixture-viewer" not in data and b"secret-backend" not in data
-        assert get(port, home_fqdn)[0] == 200
-        status, data = get(port, home_fqdn, "/api/services")
-        assert status == 200 and grafana["healthUrl"].encode() in data
-        widget_token.write_text("fixture-viewer\n")
-        if host == grafana["host"]:
-            fqdn = grafana["fqdn"]
-            assert get(port, fqdn, "/arbor/access", Cookie="session=viewer")[0] == 404
-            for page in pages.values():
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                conn.request("GET", page, headers={"Host": fqdn, "Authorization": "spoof"})
-                login = conn.getresponse()
-                assert login.status == 302
-                assert login.getheader("Location").endswith("/login?redirectTo=/d/arbor-registry")
-                conn.close()
-                assert get(port, fqdn, page, Cookie="session=denied")[0] == 403
-                assert get(port, fqdn, page, "127.0.0.2", Cookie="session=viewer")[0] == 403
-                status, data = get(port, fqdn, page, Cookie="session=viewer")
-                assert status == 200 and b"/d/arbor-registry" in data and b"/arbor/status.js" in data
-            assert get(port, fqdn, "/arbor/status.js")[0] == 401
-            status, script = get(port, fqdn, "/arbor/status.js", Cookie="session=viewer")
-            assert status == 200 and b"/api/datasources/proxy/uid/arbor-prometheus/" in script
-            assert get(port, home_fqdn, widget_path, source="127.0.0.2")[0] == 403
-            assert get(port, home_fqdn, widget_path)[0] == 200
+            assert status == 200 and json.loads(data) == romm_stats, (status, data)
+            card = next(card for card in groups["Services"] if card["name"] == "Grafana")
+            assert card["href"] == grafana["url"] and card["siteMonitor"] == grafana["healthUrl"]
+            widget, = card["widgets"]
+            assert widget["type"] == "grafana" and widget["version"] == 2 and widget["alerts"] == "stats"
+            assert widget["fields"] == ["dashboards", "datasources"] and widget["hide_errors"]
+            assert not {"url", "headers", "username", "password"}.intersection(widget)
+            query = urlencode({"group": "Services", "service": "Grafana", "endpoint": "stats", "index": 0})
+            status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+            assert status == 200 and json.loads(data) == {"dashboards": len(uids), "datasources": 1}, (status, data)
+            widget_token.unlink()
+            status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+            assert status == 503 and b"fixture-viewer" not in data and b"secret-backend" not in data
+            assert get(port, home_fqdn)[0] == 200
+            status, data = get(port, home_fqdn, "/api/services")
+            assert status == 200 and grafana["healthUrl"].encode() in data
+            widget_token.write_text("fixture-viewer\n")
+            if host == grafana["host"]:
+                fqdn = grafana["fqdn"]
+                assert get(port, fqdn, "/arbor/access", Cookie="session=viewer")[0] == 404
+                for page in pages.values():
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn.request("GET", page, headers={"Host": fqdn, "Authorization": "spoof"})
+                    login = conn.getresponse()
+                    assert login.status == 302
+                    assert login.getheader("Location").endswith("/login?redirectTo=/d/arbor-registry")
+                    conn.close()
+                    assert get(port, fqdn, page, Cookie="session=denied")[0] == 403
+                    assert get(port, fqdn, page, "127.0.0.2", Cookie="session=viewer")[0] == 403
+                    status, data = get(port, fqdn, page, Cookie="session=viewer")
+                    assert status == 200 and b"/d/arbor-registry" in data and b"/arbor/status.js" in data
+                assert get(port, fqdn, "/arbor/status.js")[0] == 401
+                status, script = get(port, fqdn, "/arbor/status.js", Cookie="session=viewer")
+                assert status == 200 and b"/api/datasources/proxy/uid/arbor-prometheus/" in script
+        else:
+            assert get(port, snapshot["zone"])[0] == 404
         for name, service in snapshot["services"].items():
             if not service["proxy"]["enable"]:
                 continue

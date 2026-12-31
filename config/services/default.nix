@@ -42,17 +42,10 @@ let
   ++ lib.optional (!secure) hosts.${host};
   ingress = cfg.proxy.enable || cfg.homepage.enable;
   grafana = services.grafana or null;
-  widgetPath = "/arbor-grafana-widget";
   serveGrafanaWidget =
     cfg.homepage.enable && cfg.proxy.enable && grafana != null && host == grafana.host;
   widgetLocalUrl = "http://127.0.0.1:${toString infrastructure.homepageGrafanaWidget}";
-  widgetUrl =
-    if serveGrafanaWidget then
-      widgetLocalUrl
-    else if !secure && grafana != null && host != grafana.host then
-      "http://${hosts.${grafana.host}}${widgetPath}"
-    else
-      null;
+  widgetUrl = if serveGrafanaWidget then widgetLocalUrl else null;
   direct = lib.filterAttrs (_: s: s.host == host && s.direct) services;
   tcp =
     lib.optional cfg.dns.enable infrastructure.dns
@@ -180,7 +173,6 @@ in
             ;
           proxy = cfg.proxy.enable;
           homepage = cfg.homepage.enable;
-          grafanaWidget = if serveGrafanaWidget then { inherit widgetPath widgetLocalUrl; } else null;
         }
     );
     services.homepage-dashboard = lib.mkIf cfg.homepage.enable (

@@ -27,7 +27,7 @@ issue() {
     'extendedKeyUsage=serverAuth' "subjectAltName=$sans")
   openssl verify -CAfile ca.pem -purpose sslserver -verify_hostname "$host.arbor.home.arpa" "$host/fullchain.pem"
 }
-# R640 also terminates the secondary dashboard's outpost subrequests.
+# R640 also terminates outpost subrequests from the T320 RomM proxy.
 issue r640-0 r640-0 auth launcher depot munda grafana
 issue t320-0 romm
 openssl x509 -in ca.pem -outform DER -out Arbor-Home-CA.cer

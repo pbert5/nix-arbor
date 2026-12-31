@@ -22,7 +22,7 @@ def bootstrap():
     if origin != environ["AUTHENTIK_WEB__BASE_URL"].rstrip("/"):
         raise RuntimeError("Awaiting the Authentik HTTPS base URL")
     zone = urlsplit(origin).hostname.removeprefix("auth.")
-    names = {"arbor-home": zone, "arbor-r640-0": f"r640-0.{zone}", "arbor-t320-0": f"t320-0.{zone}"}
+    names = {"arbor-home": zone, "arbor-r640-0": f"r640-0.{zone}"}
     outpost = Outpost.objects.select_for_update().get(managed=MANAGED_OUTPOST)
     if outpost.config.authentik_host.rstrip("/") != origin:
         raise RuntimeError("Check the embedded outpost's Authentik host")

@@ -35,12 +35,14 @@ let
       19099
     ];
     assert s.records."auth.arbor.home.arpa" == [ s.hosts.r640-0 ];
-    assert lib.any (
-      card: card.Registry.href or null == "${s.services.grafana.url}/arbor/registry"
-    ) cards;
-    assert lib.any (
-      card: card.Coordination.href or null == "${s.services.grafana.url}/arbor/coordination"
-    ) cards;
+    assert
+      host != "r640-0"
+      || lib.any (card: card.Registry.href or null == "${s.services.grafana.url}/arbor/registry") cards;
+    assert
+      host != "r640-0"
+      || lib.any (
+        card: card.Coordination.href or null == "${s.services.grafana.url}/arbor/coordination"
+      ) cards;
     assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
       builtins.attrValues s.services
     );
@@ -53,7 +55,8 @@ let
           p: p.route == "proxy" && lib.hasPrefix "https://" p.url
         ) c.arbor.observability.central.probes
       );
-    assert c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+    assert
+      host != "r640-0" || c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
     {
       nginx = c.environment.etc."nginx/nginx.conf".source;
       guard = c.environment.etc."arbor/services/ingress.nft".source;
@@ -93,6 +96,8 @@ let
           c = config.flake.nixosConfigurations.${host}.config;
           s = c.arbor.services.snapshot;
         in
+        assert c.services.homepage-dashboard.enable == (host == "r640-0");
+        assert c.services.coredns.enable && c.services.nginx.enable;
         assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
         assert s.services.depot.port == 19096 && !(c.systemd.services ? arbor-depot-key);
         assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (

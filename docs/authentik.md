@@ -27,14 +27,14 @@ paste the output into logs or chat. Use the value after the equals sign.
 
 The default web SSO switch runs `arbor-authentik-homepage.service`
 to provision Homepage and a separate `arbor-web.yaml` batch. It validates
-existing providers and preserves memberships. Check all eight outpost
+existing providers and preserves memberships. Check all seven required outpost
 providers before inviting users. See [web application rollout](identity.md).
 
 With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
 both enabled, the first install also starts `arbor-authentik-homepage.service`.
 The switch waits for both Docker health checks and retries provisioning
 while the default flows load. Allow several minutes on first boot. If the
-bounded wait fails, systemd retries the service after 30 seconds. On a fresh instance it provisions just the three
+bounded wait fails, systemd retries the service after 30 seconds. On a fresh instance it provisions just the two
 Homepage applications with group policies, attaches them to the embedded
 outpost, and adds **Trust Arbor on this device** to the sign-in footer.
 The public guide lives at `https://auth.arbor.home.arpa/trust/`. Browsers
@@ -46,7 +46,7 @@ through an independent trusted channel before installing it.
 Check for `/var/lib/arbor-identity/authentik/homepage-installed` before
 retiring the first-install marker in this mode. If it does not appear,
 inspect `journalctl -u arbor-authentik-homepage.service`. The installer
-requires a matching HTTPS origin, validates all three group restrictions,
+requires a matching HTTPS origin, validates both Homepage group restrictions,
 preserves existing outpost attachments and footer links, and grants no
 group memberships. Conflicting pre-existing records need operator review.
 Assign approved ordinary users to `arbor-homepage` before testing access.
@@ -76,12 +76,13 @@ docker exec arbor-authentik-worker ak apply_blueprint --dry-run arbor.yaml
 docker exec arbor-authentik-worker ak apply_blueprint arbor.yaml
 ```
 
-* Check that the three Homepage entries require `arbor-homepage`. The
-  `arbor-home` provider serves `https://arbor.home.arpa`, with separate
-  providers for `r640-0` and `t320-0`. The old `home` hostname redirects
+* Check that the two Homepage entries require `arbor-homepage`. The
+  `arbor-home` provider serves `https://arbor.home.arpa`, with a separate
+  provider for `r640-0`. An existing `arbor-t320-0` provider is left in place
+  on upgrades. The old T320 dashboard and `home` hostnames redirect
   to the apex. The Depot, launcher and Munda entries require
   `arbor-warhammer`. Each uses a separate single-application provider with
-  no unauthenticated paths. Add all six to the embedded outpost, retaining
+  no unauthenticated paths. Add all five to the embedded outpost, retaining
   existing entries. Set its Authentik host to `https://auth.arbor.home.arpa`.
 * Create a confidential OAuth2/OIDC provider and application with slug
   `romm`, a signing key, openid, email and profile scopes, and only the

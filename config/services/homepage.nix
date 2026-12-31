@@ -184,7 +184,7 @@ in
           // lib.optionalAttrs (!secure) {
             siteMonitor = "http://${ip}";
           };
-        }) snapshot.hosts;
+        }) (lib.intersectAttrs snapshot.homepages snapshot.hosts);
       }
     ]
     ++ lib.optional (fallbacks != [ ]) { "IP fallbacks" = map directCard fallbacks; };
