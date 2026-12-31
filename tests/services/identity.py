@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 hosts = json.loads(Path(sys.argv[1]).read_text())
 root = Path.cwd()
@@ -20,6 +20,7 @@ calls = []
 recovery_requests = []
 canary = "fixture-secret-never-log"
 errors = root / "nginx-errors.log"
+tape_uuid = "ba8a5550-3f23-4fe9-b071-344d745fa80a"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -151,6 +152,17 @@ def start_annex(name, cfg):
         env["ARBOR_ANNEX_PRESENT"] = uuid
         assert not git(*get) and not git(*drop)
         assert git("annex", "wanted", ".").strip() == b"include=missing"
+        if name == "big":
+            # An explicit Sync Now should service a new peer's request while
+            # leaving the automatic startup scan and work tree watcher off.
+            peer = home / "peer"
+            git("clone", "-q", repo, peer)
+            git("-C", peer, "annex", "init", "peer")
+            git("remote", "add", "peer", peer)
+            git("annex", "sync", "--no-content", "peer")
+            git("annex", "wanted", "peer", "include=present")
+            assert not (peer / "present").exists()
+        git("config", "remote.test-tape.annex-uuid", tape_uuid)
         git("config", "remote.test-tape.annex-externaltype", "ltfs")
         git("config", "remote.test-tape.annex-ignore", "true")
         git("config", "remote.test-tape.annex-sync", "false")
@@ -184,14 +196,36 @@ def test_annex(port, host, cfg):
         request(port, host, prefix + "static/css/bootstrap.css", "annex", 200)
         action = prefix + "start-automation"
         request(port, host, action + query, "admin", 403, "POST")
-        request(port, host, action, "annex", 403, "POST")
+        request(port, host, action, "annex", 401, "POST")
         request(port, host, prefix + query, "annex", 200, contains=b"Background automation is paused")
         if name == "local":
             request(port, host, action + query, "annex", 303, "POST")
             request(port, host, prefix + query, "annex", 200, contains=b"Background automation is active")
         else:
-            sentinel = root / name / "archive" / "untracked"
+            repo = root / name / "archive"
+            config_before = (repo / ".git/config").read_bytes()
+            remote = f'UUID "{tape_uuid}"'
+            for url in ["sync/enable/" + quote("RepoUUID (" + remote + ")"),
+                        "edit/" + quote('RepoName "test-tape"'), "syncnow/" + quote(remote)]:
+                request(port, host, prefix + "config/repository/" + url + query, "annex", 403)
+            assert (repo / ".git/config").read_bytes() == config_before
+            if name == "big":
+                peer = root / name / "peer"
+                peer_uuid = subprocess.check_output(
+                    ["git", "-C", peer, "config", "annex.uuid"], text=True).strip()
+                sync = prefix + "config/repository/syncnow/" + quote(f'UUID "{peer_uuid}"')
+                time.sleep(3)
+                assert not (peer / "present").exists()
+                request(port, host, sync + query, "annex", 303)
+                for _ in range(150):
+                    if (peer / "present").exists():
+                        break
+                    time.sleep(0.1)
+                assert (peer / "present").read_text() == "present"
+                request(port, host, prefix + query, "annex", 200, contains=b"Background automation is paused")
+            sentinel = repo / "untracked"
             assert not sentinel.is_symlink() and sentinel.read_text() == "untouched"
+            assert (repo / "present").read_text() == "present" and not (repo / "missing").exists()
 
 
 def test_recovery(port):

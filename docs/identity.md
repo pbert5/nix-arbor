@@ -67,11 +67,12 @@ and `/fast/GameLibrary` trees as their owner. Both mounts, repository
 formats and UUIDs must match. The service namespace exposes only the disk
 trees and private state for persistent writes. It excludes nested mounts,
 Ash's other files, tape lab, LTFS helper, IBM library devices and container
-socket. Existing LTFS remotes stay ignored with automatic sync disabled.
+socket. The app excludes LTFS remotes by type, name and UUID and rejects actions
+that would change their settings. Existing tape configuration stays intact.
 
 Each app uses the [patched Git-annex webapp](../config/services/annex-webapp.patch)
 on an nginx-only socket. The dashboard and configuration work immediately.
-Background scans, watchers, schedules and transfers start only after
+Automatic scans, the working tree watcher and schedules start only after
 **Start background automation**. This affects all users of that repository
 until the process stops. Closing the browser does not stop it. Use the
 webapp shutdown control to end the session. A restart or repository switch
@@ -85,7 +86,14 @@ Required content still applies. **Use saved placement rules** opts back
 into the repositories' own preferences when starting automation. This
 can download or drop files. Even with `present`, starting automation can
 add files, merge changes, run jobs and sync peers. Explicit actions take
-effect immediately. Leave automation paused for initial inspection.
+effect immediately. For example, **Sync Now** can transfer content even
+while automation is paused. Leave automation paused for initial inspection.
+
+When automation is active, the watcher checks for open writers using Linux
+read leases as well as Git-annex's normal process check. It skips automatic
+adds if it cannot verify an inode, including files owned by another user or
+on a filesystem without lease support. This keeps host writers protected
+across the service's private process namespace.
 
 ## Trust and files
 

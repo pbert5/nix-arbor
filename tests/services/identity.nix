@@ -200,6 +200,7 @@ pkgs.runCommand "arbor-identity"
       diffutils
       git
       lsof
+      rsync
       nginx
       python3
     ];

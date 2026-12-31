@@ -27,14 +27,33 @@
 +import qualified System.Environment as Env
  import qualified Annex
  import Assistant.Common
-@@ -183,5 +185,16 @@
+@@ -149,4 +151,5 @@
+ 		let webappthread = []
+ #endif
++		let managed = maybe False ("/annex/" `isPrefixOf`) listenhost && isNothing cannotrun
+ 		let threads = if isJust cannotrun
+ 			then webappthread
+@@ -173,5 +176,5 @@
+ 				, assist $ upgradeWatcherThread urlrenderer
+ 				, assist netWatcherFallbackThread
+-				, assist $ transferScannerThread urlrenderer
++				, assist $ if managed then initialRemoteScan else transferScannerThread urlrenderer
+ 				, assist $ cronnerThread urlrenderer
+ 				, assist configMonitorThread
+@@ -183,5 +186,22 @@
  				]
  	
 -		mapM_ (startthread urlrenderer) threads
 +		-- Socket-activated webapps wait for an explicit action before
-+		-- starting any watchers, startup scans, schedules or transfers.
-+		if maybe False ("/annex/" `isPrefixOf`) listenhost && isNothing cannotrun
++		-- starting automatic scans, the work tree watcher or schedules.
++		if managed
 +			then do
++				-- Empty queues only receive work from explicit web actions.
++				-- startNamedThread avoids duplicate workers on activation.
++				let ready (NamedThread _ n a) = NamedThread False n a
++				mapM_ (startNamedThread urlrenderer . ready)
++					[ transfererThread, transferPollerThread, transferWatcherThread
++					, requestedRemoteScans urlrenderer ]
 +				mapM_ (startthread urlrenderer) webappthread
 +				void $ liftIO $ forkIO $ runAssistant d $ do
 +					stored <- liftIO . readMVar =<< getAssistant startAutomation
@@ -82,16 +101,34 @@
  	-- The webapp thread does not wait for the startupSanityCheckThread
 --- a/Assistant/WebApp/Types.hs
 +++ b/Assistant/WebApp/Types.hs
-@@ -61,9 +61,17 @@
+@@ -32,4 +32,5 @@
+ 
+ import Yesod.Static
++import qualified System.Environment as Env
+ import Text.Hamlet
+ import Data.Text (Text, pack, unpack)
+@@ -61,9 +62,28 @@
  instance Yesod WebApp where
  	{- Require an auth token be set when accessing any (non-static) route -}
+-	isAuthorized r _ = checkAuthToken authToken r excludeStatic
 +	isAuthorized DashboardR _ = do
 +		app <- getYesod
 +		param <- lookupGetParam "auth"
 +		if maybe False ("/annex/" `isPrefixOf`) (listenHost app) && isNothing param
 +			then redirect DashboardR
 +			else checkAuthToken authToken DashboardR excludeStatic
- 	isAuthorized r _ = checkAuthToken authToken r excludeStatic
++	isAuthorized r _ = do
++		result <- checkAuthToken authToken r excludeStatic
++		-- Match parsed route values, including encoded RepoId and UUID
++		-- segments. Tape configuration belongs to the tape tooling.
++		tape <- liftIO $ maybe [] lines <$> Env.lookupEnv "ARBOR_ANNEX_TAPE"
++		let protected piece = case fromPathPiece piece of
++				Just (RepoName name) -> name `elem` tape
++				Just (RepoUUID u) -> fromUUID u `elem` tape
++				Nothing -> maybe False (\u -> fromUUID (u :: UUID) `elem` tape) (fromPathPiece piece)
++		if not (null tape) && any protected (fst (renderRoute r))
++			then permissionDenied "This remote is managed by the tape library."
++			else return result
  
  	{- Add the auth token to every url generated, except static subsite
  	 - urls (which can show up in Permission Denied pages). -}
@@ -224,3 +261,113 @@
 +	unless (repo `elem` map snd choices) notFound
  	let repo' = toOsPath repo
  	liftIO $ addAutoStartFile repo' -- make this the new default repo
+--- a/Assistant/Threads/TransferScanner.hs
++++ b/Assistant/Threads/TransferScanner.hs
+@@ -42,5 +42,14 @@
+ transferScannerThread urlrenderer = namedThread "TransferScanner" $ do
+ 	startupScan
+-	go S.empty
++	processRemoteScans urlrenderer
++
++initialRemoteScan :: NamedThread
++initialRemoteScan = namedThread "InitialRemoteScan" startupScan
++
++requestedRemoteScans :: UrlRenderer -> NamedThread
++requestedRemoteScans = namedThread "TransferScanner" . processRemoteScans
++
++processRemoteScans :: UrlRenderer -> Assistant ()
++processRemoteScans urlrenderer = go S.empty
+   where
+ 	go scanned = do
+@@ -79,5 +88,6 @@
+ 	 -   to determine if the remote has been emptied.
+ 	 -}
+-	startupScan = do
++startupScan :: Assistant ()
++startupScan = do
+ 		reconnectRemotes =<< syncGitRemotes <$> getDaemonStatus
+ 		addScanRemotes True =<< scannableRemotes
+--- a/Assistant/Threads/Committer.hs
++++ b/Assistant/Threads/Committer.hs
+@@ -22,4 +22,6 @@
+ import Utility.ThreadScheduler
+ import qualified Utility.Lsof as Lsof
++import qualified System.Environment as Env
++import qualified Utility.Process as Proc
+ import qualified Utility.DirWatcher as DirWatcher
+ import Types.KeySource
+@@ -479,5 +481,13 @@
+ 				findopenfiles (map (keySource . lockedDown) inprocess')
+ 			else pure S.empty
+-		let openfiles' = S.map toOsPath openfiles
++		-- lsof inside a private PID namespace cannot see host writers.
++		-- Probe the locked-down inodes across namespaces before adding.
++		probe <- liftIO $ Env.lookupEnv "ARBOR_ANNEX_WRITERS"
++		busy <- case probe of
++			Nothing -> pure []
++			Just cmd -> liftIO $ do
++				let paths = map (fromOsPath . contentLocation . keySource . lockedDown) inprocess'
++				concat <$> forM (segmentXargsUnordered paths) (checkwriters cmd)
++		let openfiles' = S.map toOsPath (S.union openfiles (S.fromList busy))
+ 		let checked = map (check openfiles') inprocess'
+ 
+@@ -491,4 +501,9 @@
+ 			else return checked
+   where
++	checkwriters cmd paths = do
++		flags <- Proc.readProcess cmd paths
++		unless (length flags == length paths) $ giveup "writer check failed"
++		return [p | (p, flag) <- zip paths flags, flag /= '0']
++
+ 	check openfiles change@(InProcessAddChange { lockedDown = ld })
+ 		| S.member (contentLocation (keySource ld)) openfiles = Left change
+--- a/Remote/List.hs
++++ b/Remote/List.hs
+@@ -9,4 +9,5 @@
+ 
+ import qualified Data.Map as M
++import qualified System.Environment as Env
+ 
+ import Annex.Common
+@@ -20,4 +21,5 @@
+ import Remote.Helper.ExportImport
+ import qualified Git
++import qualified Data.Char as Char
+ 
+ import qualified Remote.Git
+@@ -109,7 +111,12 @@
+ 	let rs = RemoteStateHandle cu
+ 	let c = adjustconfig (fromMaybe M.empty $ M.lookup cu m)
+-	generate t g u c gc rs >>= \case
+-		Nothing -> return Nothing
+-		Just r -> Just <$> adjustExportImport (adjustReadOnly (addHooks r)) rs
++	-- Don't load a tape helper or expose it to sync, edits or reordering.
++	managed <- liftIO $ Env.lookupEnv "ARBOR_ANNEX_TAPE"
++	if isJust managed && (fmap (map Char.toLower) (remoteAnnexExternalType gc) == Just "ltfs"
++		|| fromUUID u `elem` maybe [] lines managed)
++		then return Nothing
++		else generate t g u c gc rs >>= \case
++			Nothing -> return Nothing
++			Just r -> Just <$> adjustExportImport (adjustReadOnly (addHooks r)) rs
+ 
+ {- Updates a local git Remote, re-reading its git config. -}
+--- a/Assistant/Threads/TransferWatcher.hs
++++ b/Assistant/Threads/TransferWatcher.hs
+@@ -20,4 +20,5 @@
+ 
+ import Control.Concurrent
++import qualified System.Environment as Env
+ import qualified Data.Map as M
+ 
+@@ -100,4 +101,11 @@
+ 			(M.lookup (transferKey t) m)
+ 
++		-- Host-side transfers also appear here. While paused, keep the
++		-- status cleanup but never cascade a completion into drops/uploads.
++		managed <- liftIO $ Env.lookupEnv "ARBOR_ANNEX_SELECTION"
++		paused <- liftIO . isEmptyMVar =<< getAssistant startAutomation
++		unless (isJust managed && paused) $ followup t minfo
++  where
++	followup t minfo = do
+ 		finished <- asIO2 finishedTransfer
+ 		void $ liftIO $ forkIO $ do

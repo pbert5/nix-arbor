@@ -46,9 +46,13 @@ cd "$repo"
 # Keep the lab's tape protections in force even if a disk's config drifts.
 # No external LTFS helper, library mount, devices or container socket is exposed.
 options=()
+export ARBOR_ANNEX_TAPE=""
 while read -r key kind; do
   [[ ${kind,,} == ltfs ]] || continue
   remote=${key%.annex-externaltype}
+  tape_uuid=$(git config --local --get "$remote.annex-uuid") || fail 'missing tape UUID'
+  [[ -n $tape_uuid ]] || fail 'empty tape UUID'
+  ARBOR_ANNEX_TAPE+="${remote#remote.}"$'\n'"$tape_uuid"$'\n'
   options+=(-c "$remote.annex-ignore=true" -c "$remote.annex-sync=false")
 done < <(git config --local --get-regexp '^remote\..*\.annex-externaltype$' || true)
 export ARBOR_ANNEX_PRESENT="${ARBOR_ANNEX_PRESENT:-} $uuid"

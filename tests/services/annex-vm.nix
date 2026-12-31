@@ -60,6 +60,19 @@ pkgs.testers.runNixOSTest {
         assert int(pid) > 1
         for path in ["/run/docker.sock", "/mnt/ibmle", "/home/ash/tape-mounts", "/big/GameLibrary/nested/hidden", "/dev/tape"]:
             vm.fail(f"test -e /proc/{pid}/root{path}")
+    # A native restart must return through the socket, still paused.
+    central.succeed('curl -fsS --max-time 15 --unix-socket /run/arbor-annex-local.sock "http://localhost/restart?$(cut -d? -f2 /tmp/url)" -o /dev/null')
+    central.wait_until_succeeds("systemctl is-active --quiet arbor-annex-local.socket && ! systemctl is-active --quiet arbor-annex-local.service", timeout=15)
+    central.succeed("curl -fsS --max-time 15 --unix-socket /run/arbor-annex-local.sock http://localhost/ -o /dev/null -w '%{redirect_url}' >/tmp/url")
+    central.succeed('curl -fsS --max-time 15 --unix-socket /run/arbor-annex-local.sock "http://localhost/?$(cut -d? -f2 /tmp/url)" -o /tmp/response && grep -q "Background automation is paused" /tmp/response')
+    # A host process holding a different hard link open must be detected
+    # even though the service has a private PID namespace.
+    disks.succeed("su ash -c 'ln /fast/GameLibrary/untracked /fast/GameLibrary/alias'")
+    probe = disks.succeed("systemctl show arbor-annex-fast.service -p Environment --value | tr ' ' '\\n' | sed -n 's/^ARBOR_ANNEX_WRITERS=//p'").strip()
+    assert probe.startswith("/nix/store/")
+    check = f"systemd-run --quiet --wait --pipe -p PrivatePIDs=true --uid=ash {probe} /fast/GameLibrary/alias"
+    assert disks.succeed(f"exec 4>>/fast/GameLibrary/untracked; {check} 4>&-").strip() == "1"
+    assert disks.succeed(check).strip() == "0"
     disks.succeed("test -f /fast/GameLibrary/untracked && test -f /big/GameLibrary/untracked")
     disks.succeed("systemctl stop arbor-annex-fast.service && test $(systemctl show arbor-annex-fast.service -p Result --value) = success", timeout=15)
     disks.succeed("su ash -c 'git -C /fast/GameLibrary config annex.uuid wrong'")

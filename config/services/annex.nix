@@ -10,6 +10,10 @@ let
   repos = (import ./annex-inventory.nix).${host};
   package = pkgs.haskell.lib.appendPatch pkgs.git-annex ./annex-webapp.patch;
   start = pkgs.writeShellScript "start-arbor-annex" (builtins.readFile ./annex-start.sh);
+  writers = pkgs.writeScript "annex-writers" ''
+    #!${pkgs.python3}/bin/python3 -I
+    ${builtins.readFile ./annex-writers.py}
+  '';
   units = f: lib.mapAttrs' (name: repo: lib.nameValuePair "arbor-annex-${name}" (f name repo)) repos;
   disks = lib.filterAttrs (_: r: r ? uuid) repos;
   bind = path: "${path}:${path}:norbind";
@@ -50,6 +54,7 @@ in
           GIT_AUTHOR_EMAIL = "annex@${host}.arbor.home.arpa";
           GIT_COMMITTER_NAME = "Arbor Git-annex";
           GIT_COMMITTER_EMAIL = "annex@${host}.arbor.home.arpa";
+          ARBOR_ANNEX_WRITERS = toString writers;
           ARBOR_ANNEX_PRESENT = lib.concatStringsSep " " (lib.mapAttrsToList (_: r: r.uuid) disks);
         };
         path = with pkgs; [
