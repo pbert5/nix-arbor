@@ -68,13 +68,26 @@ let
     options timeout:1 attempts:2
   '';
   securityEnabled = cfg.expectedSecurityChecks != { };
+  identityProbe = lib.findFirst (probe: probe.service == "auth") null cfg.probes;
+  identityEnabled = identityProbe != null;
   securityRules = import ./security-rules.nix {
     inherit lib;
     expected = cfg.expectedSecurityChecks;
   };
   rules = pkgs.writeText "arbor-alert-rules.yml" (
     builtins.toJSON {
-      groups = (import ./rules.nix).groups ++ lib.optional securityEnabled securityRules;
+      groups =
+        (import ./rules.nix).groups
+        ++ lib.optional securityEnabled securityRules
+        ++ lib.optional identityEnabled (
+          import ./identity-rules.nix {
+            inherit lib;
+            host = identityProbe.host;
+            tlsHosts = lib.filter (
+              host: lib.any (probe: probe.host == host && lib.hasPrefix "https://" probe.url) cfg.probes
+            ) (builtins.attrNames cfg.nodeTargets);
+          }
+        );
     }
   );
   dashboards = import ./dashboards.nix {
@@ -83,6 +96,7 @@ let
       pkgs
       datasourceUid
       securityEnabled
+      identityEnabled
       ;
     inherit (cfg) grafana probes;
     controls = lib.unique (lib.flatten (builtins.attrValues cfg.expectedSecurityChecks));

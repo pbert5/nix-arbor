@@ -41,6 +41,9 @@ in
         '';
         arbor-services = import ../tests/services { inherit config lib pkgs; };
         arbor-identity = import ../tests/services/identity.nix { inherit config lib pkgs; };
+        arbor-identity-resilience = import ../tests/services/identity-resilience.nix {
+          inherit config lib pkgs;
+        };
         web-protection = import ../tests/web-protection { inherit pkgs; };
         arbor-observability = import ../tests/observability { inherit config lib pkgs; };
         fastfetch-status =

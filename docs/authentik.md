@@ -105,22 +105,9 @@ docker exec arbor-authentik-worker ak apply_blueprint arbor.yaml
 
 ## Backup and recovery
 
-Before upgrades or policy changes, pause application writes and use a
-protected root session with `umask 077` in an encrypted backup directory.
-Use `docker exec arbor-authentik-db pg_dump -U authentik -Fc authentik > authentik.dump`
-and check the exit status. Verify the archive with
-`docker exec -i arbor-authentik-db pg_restore --list < authentik.dump`.
-Back up `data/`, both nonempty environment files and the empty
-`bootstrap.env` together. Retain the pinned image references. Test a restore
-on an isolated host before proceeding.
-
-Restore files with their original permissions. Start only the database
-against a fresh isolated PostgreSQL 16 instance, restore into an empty
-`authentik` database with `pg_restore --exit-on-error --no-owner -U authentik -d authentik`
-and validate ownership before starting the worker and server. Never generate
-a replacement secret key or run first install over a failed database.
-Roll back the database and image versions together. If identity is unavailable,
-recover through SSH while keeping application ingress closed.
+See the [identity recovery runbook](identity-recovery.md) for scheduled
+encrypted backups, certificate renewal, emergency access and recovery after
+loss of R640.
 
 See the [upstream bootstrap options](https://docs.goauthentik.io/install-config/automated-install/),
 [forward authentication](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_nginx)
