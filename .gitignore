@@ -7,3 +7,4 @@ result-*
 packages/tiling-desktop/*.qcow2
 /.worktrees/
 install-images/*
+human-review-53cf73c.zip
