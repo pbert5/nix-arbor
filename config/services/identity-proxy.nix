@@ -62,6 +62,11 @@ let
   guide = {
     "/trust/".extraConfig = ''
       alias ${root}/public/;
+      types {
+        text/html html;
+        application/x-x509-ca-cert cer;
+        application/x-pem-file crt;
+      }
       default_type text/html;
       add_header Cache-Control "no-store";
       add_header X-Content-Type-Options nosniff;

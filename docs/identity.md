@@ -21,8 +21,9 @@ access are unavailable. Keep the T320 certificate name for the outpost relay.
 Open `https://arbor.home.arpa/`. HTTP and the old `home` alias redirect
 there. Signed-out browsers go through the outpost to Authentik. A device
 that does not trust Arbor yet can use `http://auth.arbor.home.arpa/trust/`
-or the offline guide below. Only the guide is available over plain HTTP
-on the authentication host. Verify the root fingerprint independently.
+or the offline guide below. The authentication host serves the guide and
+its public certificate files over plain HTTP. Verify the root fingerprint
+independently.
 See [first sign-in](authentik.md#first-install) for the administrator
 credential, enrollment and recovery.
 
@@ -125,9 +126,10 @@ replaced. For a CA rotation, create a fresh folder and redistribute the
 new fingerprint separately.
 
 Transfer the generated folder over a trusted channel. Open `index.html`
-locally in a browser. It embeds the public certificate, checks selected
+locally in a browser. It links to the adjacent .cer and .crt, checks selected
 files offline and offers device-specific installation and removal steps.
-The adjacent .cer and .crt contain the same public root for viewers that
-block downloads. Never share the original CA working directory.
+Both files contain the same public root. On iPhone or iPad, open the hosted
+guide in Safari and use the **Open certificate in Safari** link under the
+device instructions. Never share the original CA working directory.
 A matching file confirms consistency with that guide. Confirm the displayed
 fingerprint independently before trusting any certificate.

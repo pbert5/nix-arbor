@@ -46,6 +46,7 @@ openssl x509 -in "$source_dir/ca.pem" -outform DER -out "$tmp/root.cer"
 if [[ $host == r640-0 ]]; then
   python3 "$guide" "$tmp/root.cer" "$tmp/public" --sha256 "$(sha256sum "$tmp/root.cer" | cut -d' ' -f1)"
   install -d -m 0755 "$state/public"
+  install -m 0644 "$tmp/public/Arbor-Home-CA.cer" "$tmp/public/arbor-home-ca.crt" "$state/public/"
   install -m 0644 "$tmp/public/index.html" "$state/public/index.html"
 fi
 if [[ $source_dir == "$tmp" ]]; then

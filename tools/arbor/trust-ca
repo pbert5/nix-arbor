@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Package an Arbor public root and offline trust guide without changing trust."""
 import argparse
-import base64
 import hashlib
 from pathlib import Path
 import ssl
@@ -40,8 +39,6 @@ try:
     template = Path(__file__).with_name("trust-ca.html").read_text()
     fingerprint = bytes.fromhex(digest).hex(":").upper()
     guide = template.replace("{{fingerprint}}", fingerprint).replace("{{sha256}}", digest)
-    guide = guide.replace("{{der}}", base64.b64encode(der).decode())
-    guide = guide.replace("{{pem}}", base64.b64encode(pem.encode()).decode())
     args.directory.mkdir()
     (args.directory / "Arbor-Home-CA.cer").write_bytes(der)
     (args.directory / "arbor-home-ca.crt").write_text(pem)

@@ -1,5 +1,4 @@
 """Test offline enrollment using only the ephemeral identity check CA."""
-import base64
 import hashlib
 from pathlib import Path
 import ssl
@@ -39,5 +38,6 @@ assert ssl.PEM_cert_to_DER_cert(pem) == der
 guide = (folder / "index.html").read_text()
 assert digest.hex() in guide and digest.hex(":").upper() in guide
 assert "PRIVATE KEY" not in guide and "{{" not in guide
-for data in [der, pem.encode()]:
-    assert base64.b64encode(data).decode() in guide
+assert 'href="Arbor-Home-CA.cer"' in guide
+assert 'href="arbor-home-ca.crt"' in guide
+assert 'href="data:' not in guide

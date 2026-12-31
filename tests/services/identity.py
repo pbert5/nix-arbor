@@ -87,6 +87,7 @@ try:
                 .replace("/run/nginx/nginx.pid", str(root / f"{host}.pid"))
                 .replace("/var/log/nginx/access.log", str(root / "access.log"))
                 .replace("/var/lib/arbor-identity/ca.pem", str(root / "pki/ca.pem"))
+                .replace("/var/lib/arbor-identity/public/", str(root / "central/public") + "/")
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
@@ -98,9 +99,6 @@ try:
         else:
             conf = conf.replace("proxy_ssl_verify on;", "proxy_bind 127.0.0.2; proxy_ssl_verify on;")
         conf = conf.replace("allow 127.0.0.1;", "allow 127.0.0.2;")
-        public = root / "pki" / host / "public"
-        public.mkdir(exist_ok=True)
-        (public / "index.html").write_bytes((root / "guide/index.html").read_bytes())
         file = root / f"{host}.conf"
         file.write_text(conf)
         proc = subprocess.Popen(["nginx", "-e", "stderr", "-c", str(file)])
@@ -125,6 +123,16 @@ try:
             connection.request("GET", "/trust/", headers={"Host":"auth.arbor.home.arpa"})
             response = connection.getresponse()
             assert response.status == 200 and b"Trust Arbor on this device" in response.read()
+            for filename, mime_type in [
+                ("Arbor-Home-CA.cer", "application/x-x509-ca-cert"),
+                ("arbor-home-ca.crt", "application/x-pem-file"),
+            ]:
+                connection.request("GET", "/trust/" + filename, headers={"Host": "auth.arbor.home.arpa"})
+                response = connection.getresponse()
+                assert response.status == 200, (filename, response.status)
+                assert response.headers["Content-Type"] == mime_type
+                assert response.headers["Cache-Control"] == "no-store"
+                assert response.read() == (root / "guide" / filename).read_bytes()
             connection.close()
         if not i and not staged:
             for path in ["/arbor/registry", "/arbor/coordination"]:

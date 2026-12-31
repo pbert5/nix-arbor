@@ -28,9 +28,9 @@ details[open] summary{color:#08725a}li{padding:3px 0}ol{padding-left:24px}small{
 <p>Confirm this SHA-256 fingerprint with the person who runs Arbor through a separate trusted channel. Stop if any character differs.</p>
 <code class="hash">{{fingerprint}}</code>
 <p>Use the public <strong>Arbor Home Private CA</strong> certificate only. Never accept a private key or a request to share a device passcode.</p>
-<a download="Arbor-Home-CA.cer" href="data:application/pkix-cert;base64,{{der}}">Save certificate (.cer)</a>
-<a download="arbor-home-ca.crt" href="data:application/x-pem-file;base64,{{pem}}">Linux / Firefox (.crt)</a>
-<small>If your viewer blocks downloads, use the matching file from the setup folder.</small>
+<a download="Arbor-Home-CA.cer" href="Arbor-Home-CA.cer">Save certificate (.cer)</a>
+<a download="arbor-home-ca.crt" href="arbor-home-ca.crt">Linux / Firefox (.crt)</a>
+<small>If your viewer blocks downloads, open this guide in your browser or use the matching file from the setup folder.</small>
 <p><label for="file">Check a saved file</label> <input type="file" id="file" accept=".cer,.crt,.pem"></p>
 <output aria-live="polite" id="result">Files are checked locally. Nothing is uploaded.</output>
 <noscript>Open this page in a browser with JavaScript enabled for local file checks.</noscript>
@@ -38,7 +38,7 @@ details[open] summary{color:#08725a}li{padding:3px 0}ol{padding-left:24px}small{
 <section>
 <h2>2 &nbsp; Choose your device</h2>
 <details id="ios"><summary>iPhone or iPad</summary>
-<ol><li>Open the .cer on the device and allow the profile download. If Files only previews it, transfer the public certificate using AirDrop from a trusted Mac.</li>
+<ol><li>Open this guide in Safari, then tap <a href="Arbor-Home-CA.cer">Open certificate in Safari</a> and allow the profile download. If you are using the offline folder and Files only previews the certificate, transfer the .cer using AirDrop from a trusted Mac.</li>
 <li>In Settings, open <b>Profile Downloaded</b> or <b>General → VPN &amp; Device Management</b>. Check the name and install the profile.</li>
 <li>Go to <b>General → About → Certificate Trust Settings</b>. Enable full trust for Arbor Home Private CA and confirm.</li></ol>
 <p><b>Remove</b> the Arbor profile under General → VPN &amp; Device Management.</p>
