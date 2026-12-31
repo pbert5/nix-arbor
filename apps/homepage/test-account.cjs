@@ -8,11 +8,19 @@ async function test(browser) {
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
   const page = await browser.newPage({ viewport: { width: 375, height: 720 } });
   page.setDefaultTimeout(6000);
-  let headers = { "X-Arbor-User": "<em>Alice</em>",
+  const cards = (...names) => JSON.stringify(names.map(name => ({ name, href: "https://example.org/" })));
+  let headers = {
+    "X-Arbor-User": "<em>Alice</em>",
+    "X-Arbor-Games": cards("Warhammer launcher", "Warhammer Depot", "Munda Manager"),
+    "X-Arbor-RomM": cards("RomM"),
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
-      name: "Git-annex " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
+      name: "Git-annex · " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
     }))),
-    "X-Arbor-Admin": JSON.stringify([{ name: "Manage users", href: "https://example.org/" }]) };
+    "X-Arbor-Grafana": cards("Grafana", "Registry", "Coordination", "Host metrics",
+      "Service health", "Security controls", "Registry & coordination"),
+    // Include one unknown host so a missing mapping on any real card duplicates the fallback.
+    "X-Arbor-Admin": cards("Authentik administration", "Manage users", "r640-0", "fixture-host"),
+  };
   let logout = 503;
   let session = 200;
   const signouts = [];
@@ -28,6 +36,7 @@ async function test(browser) {
       return route.fulfill({ status: session });
     }
     if (request.method() === "HEAD") return route.fulfill({ headers, status: headers ? 200 : 401 });
+    if (url.pathname === "/api/arbor/stats") return route.fulfill({ json: { dashboards: 12, datasources: 3 } });
     if (url.pathname.startsWith("/api/arbor/")) return route.fulfill({ json: [null] });
     return route.continue();
   });
@@ -41,13 +50,37 @@ async function test(browser) {
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
   for (const host of ["r640-0", "t320-0"]) {
-    assert.equal(await portal.getByText("Git-annex " + host).getAttribute("href"),
+    assert.equal(await portal.getByText("Git-annex · " + host).getAttribute("href"),
       "https://" + host + ".arbor.home.arpa/annex/");
   }
   assert.ok((await menu.getByText("Security settings").getAttribute("href")).endsWith("/settings/credentials"));
   assert.ok((await menu.locator("div").boundingBox()).x >= 0);
   await page.keyboard.press("Escape");
   assert.equal(await menu.evaluate(el => el.open), false);
+
+  await portal.getByText("12 dashboards · 3 data sources").waitFor();
+  for (const [selector, expected] of [["h2", 5], [":scope > div > *", 18]]) {
+    const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
+      color: getComputedStyle(item).color,
+      icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
+    })));
+    assert.equal(styles.length, expected);
+    assert.equal(new Set(styles.map(s => s.color)).size, expected);
+    assert.equal(new Set(styles.map(s => s.icon).filter(Boolean)).size, expected);
+  }
+  // External icons are stubbed. The shared Services block must still have local artwork.
+  await page.locator(".service-icon").first().waitFor();
+  const masks = await page.locator(".service-icon > div, .service-group-icon > div")
+    .evaluateAll(icons => icons.map(icon => getComputedStyle(icon).maskImage));
+  assert.equal(new Set(masks).size, 4);
+  assert.ok(masks.every(mask => mask.includes("data:image/svg+xml")));
+  for (const width of [1350, 375]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  const firstCard = portal.locator("a").first();
+  await firstCard.focus();
+  assert.notEqual(await firstCard.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
   headers = { "X-Arbor-User": "Bob" };
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));

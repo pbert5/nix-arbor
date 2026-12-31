@@ -12,6 +12,45 @@
     return node;
   }
 
+  // Local line icons keep the signed-in portal usable without a third-party CDN.
+  // Only the gateway decides which labels and destinations to render.
+  const icons = new Map([
+    ["Warhammer", "M3 3l5 1 12 15-1 1L4 8z M14 20l6-6 M15 8l3-4 3-1-1 5-4 4 M9 14l-5 6-1-1 5-6 M4 14l6 6"],
+    ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
+    ["Git-annex", "M6 8v8m0 0c0-6 12-2 12-8 M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0"],
+    ["Monitoring", "M2 12h5l3-9 4 18 3-9h5"],
+    ["Administration", "M3 7h4m5 0h9M3 17h9m5 0h4 M7 4h5v6H7z M12 14h5v6h-5z"],
+
+    ["Warhammer launcher", "M8 13C10 7 15 3 21 3c0 6-4 11-10 13z M9 10H5l-3 4 6-1 M14 15v4l-4 3 1-6 M6 16l-3 5 5-3 M14 9a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"],
+    ["Warhammer Depot", "M12 2l9 5v10l-9 5-9-5V7z M3 7l9 2 9-2 M3 17l9-8 9 8H3 M12 2v7m-4 8 4 5 4-5"],
+    ["Munda Manager", "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M5 21v-2c0-6 14-6 14 0v2 M5 6a3 3 0 0 0 0 6m14-6a3 3 0 0 1 0 6 M2 18q0-3 3-3m17 3q0-3-3-3"],
+    ["RomM", "M6 2h12a2 2 0 0 1 2 2v13a5 5 0 0 1-5 5H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M7 5h10v7H7z M7 17h4m-2-2v4m5-2h.2m2.8-2h.2"],
+    ["Git-annex · r640-0", "M3 14l3-10h12l3 10v6H3z M3 14h18 M6 17h.5m3 0h.5m4 0h4"],
+    ["Git-annex · t320-0", "M6 2h12v20H6z M9 6h6M9 9h6 M10 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
+    ["Grafana", "M3 20V4m0 16h18 M7 16v-5m6 5V4m6 12V8"],
+    ["Registry", "M4 6a8 3.5 0 1 0 16 0A8 3.5 0 1 0 4 6v12a8 3.5 0 0 0 16 0V6 M4 12a8 3.5 0 0 0 16 0"],
+    ["Coordination", "M9 3h6v6H9z M2 15h6v6H2z M16 15h6v6h-6z M12 9v3m-7 3v-3h14v3"],
+    ["Host metrics", "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"],
+    ["Service health", "M4 13C-3 4 7 0 12 7c5-7 15-3 8 6l-8 8-5-5 M2 13h6l2-4 3 7 2-4h6"],
+    ["Security controls", "M12 2l9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6z M8 12l3 3 5-6"],
+    ["Registry & coordination", "M3 4v16h18 M6 15l5-6 4 3 6-8 M16 4h5v5"],
+    ["Authentik administration", "M3 10V7l9-5 9 5v3z M6 10v8m4-8v8m4-8v8m4-8v8 M4 18h16m-18 3h20"],
+    ["Manage users", "M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M2 21v-2c0-7 14-7 14 0v2 M16 10h6m-3-3v6"],
+    ["r640-0", "M3 3h18v7H3z M3 14h18v7H3z M6 6.5h.5m3 0h.5 M6 17.5h.5m3 0h.5"],
+    ["CrowdSec", "M21 12a9 9 0 1 1-9-9 M17 12a5 5 0 1 1-5-5 M12 12l9-9m-4 0h4v4"],
+  ]);
+
+  function decorate(node, name) {
+    node.dataset.name = name;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", icons.get(name) ?? "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(path);
+    node.prepend(svg);
+  }
+
   const account = element("details");
   account.id = "arbor-account";
   const summary = element("summary");
@@ -102,9 +141,12 @@
       const entries = JSON.parse(read(key) || "[]");
       if (!entries.length) continue;
       const grid = element("div");
-      portal.append(element("h2", title), grid);
+      const heading = element("h2", title);
+      decorate(heading, title);
+      portal.append(heading, grid);
       for (const { name, description, href } of entries) {
         const card = link(name, href);
+        decorate(card, name);
         const detail = element("small", description);
         card.append(detail);
         grid.append(card);
@@ -114,6 +156,7 @@
       }
       if (key === "Admin") {
         const counts = element("div", "CrowdSec");
+        decorate(counts, "CrowdSec");
         for (const path of ["alerts", "bans"]) {
           const value = element("small");
           counts.append(value);
