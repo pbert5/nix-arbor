@@ -63,7 +63,7 @@ Sign-in opens the **Registry & coordination** dashboard. Choose **Open registry*
 or **Open coordination** there. **History in Grafana** returns to the dashboard.
 Nginx checks the browser's permission to read this dashboard. Queries run with
 the viewer's Grafana access to Prometheus. The Homepage widget token grants
-no browser access. The private HTTPS profile keeps Grafana's native login
+no browser access. The [private HTTPS profile](identity.md) keeps Grafana's native login
 even when Authentik protects Homepage.
 
 On R640, `arbor-registry-metrics.timer` samples the local Registry summary,
@@ -138,7 +138,8 @@ require separate approval.
    must allow R640 to reach T320 on TCP 9100, the existing DNS and ingress ports,
    and the configured direct application ports. Restrict Grafana ingress to the
    intended audience using the existing shared ingress policy and application
-   authentication. On this revision the browser uses HTTP inside Tailscale.
+   authentication. The default profile uses HTTP inside Tailscale. The
+   optional identity profile uses HTTPS.
 2. Activate the approved T320 generation and verify its guard and exporter.
    Then activate R640 with the reviewed release procedure. Preserve the Grafana
    database in `/var/lib/grafana` and its encryption key. The admin password

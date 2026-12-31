@@ -22,6 +22,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
             self.send_response({"yes": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
+        elif self.path == "/api/dashboards/uid/arbor-registry":
+            # Homepage's outpost cookie alone must never grant dashboard access.
+            self.send_response({"viewer": 200, "denied": 403}.get(self.headers["Cookie"], 401))
         else:
             calls.append(self.headers)
             self.send_response(200)
@@ -49,7 +52,9 @@ def request(port, name, path, cookie, expected):
                                           "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, path, response.status)
-        if expected == 302:
+        if expected == 302 and name == "grafana":
+            assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
+        elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
 
@@ -77,7 +82,7 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
-        for upstream in (3080, 19099, 19095, 19097):
+        for upstream in (3080, 3200, 19099, 19095, 19097):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
         # On the primary, simulate a distinct peer address for local browser requests.
         if not i:
@@ -96,6 +101,11 @@ try:
                     break
             except OSError:
                 time.sleep(0.05)
+        if not i:
+            for path in ["/arbor/registry", "/arbor/coordination"]:
+                request(port, "grafana", path, "yes", 302)
+                request(port, "grafana", path, "denied", 403)
+                request(port, "grafana", path, "viewer", 200)
         for name in ["home", host] + ([] if i else ["depot", "launcher", "munda"]):
             before = len(calls)
             request(port, name, "/", "", 302)
