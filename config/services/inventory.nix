@@ -10,6 +10,7 @@
     http = 80;
     https = 443;
     homepage = 3080; # loopback only
+    homepageCrowdsecWidget = 3082; # loopback only
     homepageGrafanaWidget = 3081; # loopback only
     nodeExporter = 9100;
     prometheus = 9090; # loopback only

@@ -146,6 +146,7 @@ in
           dashboardHosts
           widgetUrl
           ;
+        crowdsecHost = if config.services.crowdsec.enable then host else null;
         dashboards = inputs.arbor-observability.lib.dashboards;
       }
     );
@@ -156,6 +157,28 @@ in
         environment.HOSTNAME = "127.0.0.1";
         restartTriggers = [ config.environment.etc."homepage-dashboard/services.yaml".source ];
       };
+      arbor-homepage-crowdsec-widget = lib.mkIf (cfg.homepage.enable && config.services.crowdsec.enable) (
+        let
+          api = config.services.crowdsec.settings.config.api;
+          python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
+        in
+        {
+          description = "Local CrowdSec counts for Arbor Homepage";
+          wantedBy = [ "multi-user.target" ];
+          wants = [ "crowdsec.service" ];
+          after = [ "crowdsec.service" ];
+          partOf = [ "crowdsec.service" ];
+          serviceConfig = {
+            ExecStart = "${python}/bin/python ${./homepage-crowdsec-widget.py} ${toString infrastructure.homepageCrowdsecWidget} ${api.server.listen_uri} ${config.services.crowdsec.package.version}";
+            LoadCredential = "crowdsec.yaml:${api.client.credentials_path}";
+            DynamicUser = true;
+            IPAddressDeny = "any";
+            IPAddressAllow = "localhost";
+            RestrictAddressFamilies = [ "AF_INET" ];
+            Restart = "on-failure";
+          };
+        }
+      );
       arbor-homepage-grafana-widget = lib.mkIf serveGrafanaWidget (
         import ./homepage-grafana-widget.nix {
           inherit lib pkgs;

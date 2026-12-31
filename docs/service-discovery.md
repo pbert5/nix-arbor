@@ -34,6 +34,17 @@ from the dashboard host, not a client's permissions or a successful login.
 The two apex A records provide choices without health-based failover. Use a
 surviving IP if a browser sticks to the failed host.
 
+The Gaming card reads [RomM statistics](https://gethomepage.dev/widgets/services/romm/)
+from the direct Tailscale endpoint. The installed API permits anonymous stats.
+Before upgrading to RomM 5.5 or later, plan for authenticated widget access.
+
+Each [CrowdSec widget](https://gethomepage.dev/widgets/services/crowdsec/)
+shows the named dashboard host’s own alerts over 24 hours and active bans.
+The two dashboards can show different counts. The loopback-only
+`arbor-homepage-crowdsec-widget.service` uses the existing machine credential
+through systemd and returns arrays of nulls so Homepage can count entries
+without receiving addresses, alert details or the CrowdSec token.
+
 Each Nginx serves only its own applications. Unrecognized names return 404.
 The private HTTP endpoint carries traffic through Tailscale, but browsers
 still treat it as an insecure origin. Secure cookies, passkeys, service workers

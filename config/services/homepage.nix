@@ -4,6 +4,7 @@
   dashboardHosts,
   dashboards,
   widgetUrl,
+  crowdsecHost,
 }:
 let
   grafana = snapshot.services.grafana or null;
@@ -105,6 +106,25 @@ in
   ];
   services =
     lib.mapAttrsToList (group: entries: { ${group} = map card entries; }) groups
+    ++ lib.optional (crowdsecHost != null) {
+      Security = [
+        {
+          CrowdSec = {
+            icon = "mdi-shield-lock";
+            description = crowdsecHost;
+            widget = {
+              type = "crowdsec";
+              url = "http://127.0.0.1:${toString snapshot.infrastructure.homepageCrowdsecWidget}";
+              fields = [
+                "alerts"
+                "bans"
+              ];
+              hideErrors = true;
+            };
+          };
+        }
+      ];
+    }
     ++ lib.optional showGrafana {
       Observability = with dashboards; [
         (dashboardCard "mdi-chart-line" hosts)

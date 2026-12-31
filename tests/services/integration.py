@@ -137,6 +137,51 @@ def start_widget():
     return port, token
 
 
+class CrowdSecFixture(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        assert self.headers["User-Agent"] == "arbor-homepage/v1.8.2-linux"
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/v1/watchers/login" or body != {
+            "machine_id": "local", "password": "fixture-secret", "scenarios": []
+        }:
+            self.send_error(401)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"token":"private-token"}')
+
+    def do_GET(self):
+        assert self.headers["Authorization"] == "Bearer private-token"
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        assert url.path == "/v1/alerts" and query["include_capi"] == ["false"]
+        if "since" in query:
+            assert query["since"] == ["24h"]
+            count = 3
+        else:
+            assert query["decision_type"] == ["ban"] and query["has_active_decision"] == ["1"]
+            count = 1
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps([{"source": "private-address"}] * count).encode())
+
+
+def start_crowdsec():
+    fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CrowdSecFixture)
+    threading.Thread(target=fixture.serve_forever, daemon=True).start()
+    credentials = Path("widget-credentials").resolve()
+    path = credentials / "crowdsec.yaml"
+    path.write_text("login: local\npassword: invalid\n")
+    port = snapshot["infrastructure"]["homepageCrowdsecWidget"]
+    adapter = start(sys.executable, sys.argv[3], str(port), f"127.0.0.1:{fixture.server_port}", "1.8.2",
+                    env=dict(os.environ, CREDENTIALS_DIRECTORY=str(credentials)))
+    ready(adapter, port)
+    assert get(port, "localhost", "/v1/alerts")[0] == 404
+    alerts = "/v1/alerts?limit=500&since=24h&with_decisions=false&include_capi=false"
+    assert get(port, "localhost", alerts)[0] == 503
+    path.write_text("login: local\npassword: fixture-secret\n")
+
+
 upload_started = threading.Event()
 download_started = threading.Event()
 chunk = b"x" * 65536
@@ -203,6 +248,7 @@ def stream(port, host):
 
 def check_http():
     widget_port, widget_token = start_widget()
+    start_crowdsec()
     collector_index = list(hosts).index(grafana["host"])
     collector_ip = hosts[grafana["host"]]["ip"]
     backends = {}
@@ -272,6 +318,15 @@ def check_http():
             service["homepage"]["name"]: service["directUrl"] for service in snapshot["services"].values()
             if service["homepage"]["enable"] and service["direct"] and service["url"] != service["directUrl"]
         }
+        security, = groups["Security"]
+        assert security["name"] == "CrowdSec" and security["description"] == host
+        widget, = security["widgets"]
+        assert widget["type"] == "crowdsec" and widget["fields"] == ["alerts", "bans"]
+        assert not {"url", "username", "password"}.intersection(widget)
+        for endpoint, count in [("alerts", 3), ("bans", 1)]:
+            query = urlencode({"group": "Security", "service": "CrowdSec", "endpoint": endpoint, "index": 0})
+            status, data = get(port, home_fqdn, "/api/services/proxy?" + query)
+            assert status == 200 and json.loads(data) == [None] * count, (status, data)
         card = next(card for card in groups["Gaming"] if card["name"] == "RomM")
         assert card["href"] == romm["url"]
         widget, = card["widgets"]

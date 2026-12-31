@@ -45,6 +45,14 @@ let
     assert builtins.elem "--accept-dns=false" c.services.tailscale.extraSetFlags;
     assert c.cluster.networking.networks.publicYggPeering.serviceExposure == "none";
     assert c.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+    assert
+      c.systemd.services.arbor-homepage-crowdsec-widget.serviceConfig.LoadCredential
+      == "crowdsec.yaml:/var/lib/crowdsec/data/local_api_credentials.yaml";
+    assert c.services.crowdsec.settings.config.api.server.listen_uri == "127.0.0.1:8080";
+    assert
+      !(builtins.elem snapshot.infrastructure.homepageCrowdsecWidget (
+        tail.allowedTCPPorts ++ firewall.allowedTCPPorts
+      ));
     assert !homepage.openFirewall && homepage.docker == { };
     assert (builtins.fromJSON etc."arbor/services/inventory.json".text) == snapshot;
     assert lib.hasInfix "ARBOR_SERVICE_PORT=19096" etc."arbor/services/depot.env".text;
@@ -82,7 +90,7 @@ assert !(t320.systemd.services ? arbor-homepage-grafana-widget);
 pkgs.runCommand "arbor-services"
   {
     nativeBuildInputs = with pkgs; [
-      python3
+      (python3.withPackages (ps: [ ps.pyyaml ]))
       coredns
       bind.dnsutils
       nginx
@@ -90,6 +98,6 @@ pkgs.runCommand "arbor-services"
     ];
   }
   ''
-    python3 ${./integration.py} ${fixtures} ${../../config/services/homepage-grafana-widget.py}
+    python3 ${./integration.py} ${fixtures} ${../../config/services/homepage-grafana-widget.py} ${../../config/services/homepage-crowdsec-widget.py}
     touch "$out"
   ''
