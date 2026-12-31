@@ -73,6 +73,25 @@ def check_dns():
 
 def check_dashboards():
     provider = Path(fixtures["grafanaDashboards"])
+    details = {}
+    for path in provider.glob("arbor-*.json"):
+        board = json.loads(path.read_text())
+        assert board["uid"] == path.stem and len(path.stem) <= 40
+        details[board["title"]] = board
+    controls = {"arbor-ingress-guard", "auditd", "clamav-staging-scan", "clamav-update",
+                "crowdsec", "fail2ban-sshd", "host-firewall", "lynis", "node-exporter-ingress-guard",
+                "ssh-key-only", "tailscale", "vulnix"}
+    services = set(snapshot["services"]) | {f"homepage-{host}" for host in snapshot["homepages"]}
+    for kind, names in (("control", controls), ("service", services),
+                        ("monitor", {"prometheus", "alertmanager", "blackbox"})):
+        for name in names:
+            prefix = "Monitoring" if kind == "monitor" else kind.title()
+            board = details[f"{prefix} · {name}"]
+            assert board["tags"] == ["arbor-control" if kind == "control" else "arbor-service"]
+            expressions = [t["expr"] for p in board["panels"] for t in p.get("targets", [])]
+            label = {"control": "check", "service": "service", "monitor": "instance"}[kind]
+            assert f'{label}="{name}"' in expressions[0]
+            assert any(p["type"] == "state-timeline" for p in board["panels"])
     for filename in ("hosts.json", "services.json", "security.json"):
         dashboard = json.loads((provider / filename).read_text())
         assert dashboard["uid"] == uids[dashboard["title"]]
@@ -82,7 +101,7 @@ def check_dashboards():
         if filename == "security.json":
             for scanner in ("lynis", "vulnix"):
                 panel, = [p for p in dashboard["panels"]
-                          if f'check="{scanner}"' in p["targets"][0]["expr"]]
+                          if p.get("targets") and f'check="{scanner}"' in p["targets"][0]["expr"]]
                 target, = panel["targets"]
                 assert panel["type"] == "stat" and target["instant"] and not target["range"]
                 assert "arbor_audit_findings" in target["expr"]

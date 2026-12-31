@@ -106,6 +106,27 @@ assert builtins.elem "arbor-grafana-credentials.service" central.systemd.service
 assert builtins.elem "arbor-grafana-credentials.service" central.systemd.services.grafana.after;
 assert central.systemd.services.arbor-grafana-credentials.serviceConfig.Type == "oneshot";
 assert !(monitored.systemd.services ? arbor-grafana-credentials);
+assert lib.all
+  (
+    node:
+    node.systemd.timers ? arbor-fail2ban-metrics
+    &&
+      lib.all
+        (
+          dir:
+          lib.elem (
+            "--collector.textfile.directory=/run/" + dir
+          ) node.services.prometheus.exporters.node.extraFlags
+        )
+        [
+          "arbor-security-observability"
+          "arbor-fail2ban-metrics"
+        ]
+  )
+  [
+    central
+    monitored
+  ];
 assert observability.grafana.rootUrl == grafana.url;
 assert central.services.grafana.settings.server.root_url == grafana.url;
 assert central.services.grafana.settings.server.http_addr == "127.0.0.1";

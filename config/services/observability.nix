@@ -17,6 +17,7 @@ let
       remote = host != grafana.host;
     };
   localNode = { config, pkgs, ... }: {
+    imports = [ ./grafana-fail2ban.nix ];
     systemd.services.arbor-security-observability.postStart = builtins.readFile ./audit-counts.sh;
     arbor.observability.node = {
       enable = true;

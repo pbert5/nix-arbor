@@ -84,7 +84,8 @@ let
       datasourceUid
       securityEnabled
       ;
-    inherit (cfg) grafana;
+    inherit (cfg) grafana probes;
+    controls = lib.unique (lib.flatten (builtins.attrValues cfg.expectedSecurityChecks));
     auditScanners =
       lib.filter
         (name: lib.any (checks: lib.elem name checks) (builtins.attrValues cfg.expectedSecurityChecks))
@@ -279,6 +280,8 @@ in
     ) [ "${resolvConf}:/etc/resolv.conf" ];
 
     services.grafana = {
+      # Grafana 13 distributes the Prometheus datasource separately.
+      declarativePlugins = [ pkgs.grafanaPlugins.prometheus ];
       enable = true;
       openFirewall = false;
       settings = {

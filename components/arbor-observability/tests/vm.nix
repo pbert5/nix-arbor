@@ -280,9 +280,35 @@ in
         central.succeed(
             f"{auth}/api/datasources/uid/arbor-prometheus | jq -e '.url == \"http://127.0.0.1:9090\"'",
         )
-        for uid in ("arbor-hosts", "arbor-http"):
-            central.succeed(f"{auth}/api/dashboards/uid/{uid} | jq -e '.dashboard.panels | length == 4'")
-        central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 3'")
+        # Provisioning alone succeeds even when the datasource plugin is absent.
+        payload = json.dumps({"from": "now-5m", "to": "now", "queries": [{
+            "refId": "A", "datasource": {"type": "prometheus", "uid": "arbor-prometheus"},
+            "expr": 'up{job="node"}', "instant": True, "range": False,
+        }]})
+        central.succeed(
+            f"{auth}/api/ds/query -H 'Content-Type: application/json' --data {quote(payload)} | "
+            "jq -e '.results.A.frames | length > 0'"
+        )
+        for uid in ("arbor-control-healthy", "arbor-service-fixture"):
+            central.succeed(f"{auth}/api/dashboards/uid/{uid} | jq -e '.dashboard.panels | length >= 5'")
+        for uid, expected in {
+            "arbor-hosts": {"dashlist", "stat", "bargauge", "timeseries", "state-timeline"},
+            "arbor-http": {"stat", "timeseries", "state-timeline"},
+        }.items():
+            board = json.loads(central.succeed(f"{auth}/api/dashboards/uid/{uid}"))["dashboard"]
+            assert "arbor" in board["tags"]
+            assert expected <= {panel["type"] for panel in board["panels"]}
+            for panel in board["panels"]:
+                if panel["type"] == "dashlist":
+                    assert panel["options"]["tags"] == (["arbor"] if uid == "arbor-hosts" else ["arbor-service"])
+                    continue
+                query = panel["targets"][0]["expr"].replace("$__range", "6h")
+                central.succeed(
+                    "curl -fsS -G http://127.0.0.1:9090/api/v1/query "
+                    f"--data-urlencode {quote('query=' + query)} | "
+                    "jq -e '.data.result | length > 0'"
+                )
+        central.succeed(f"{auth}/api/dashboards/uid/arbor-security | jq -e '.dashboard.panels | length == 4'")
         dashboard_uids = ("arbor-hosts", "arbor-http", "arbor-security")
         for uid in dashboard_uids:
             central.succeed(f"{auth}/d/{uid} -L >/dev/null")

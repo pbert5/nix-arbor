@@ -25,6 +25,41 @@ probes each Homepage by its host-specific DNS name through the normal ingress.
 This gives a separate result for each host even when the shared Homepage name
 resolves to either one.
 
+**Host metrics** opens with a compact map of node exporter reachability,
+uptime since boot, and a dashboard list that keeps your selected time range.
+CPU and memory gauges show current pressure alongside their history. The
+storage gauges rank writable mounts by used and reserved space. Orange starts
+at 80% and red at 90%. Check the available bytes chart for the rate of decline.
+
+On **Service health**, compare **Probe success** with **Probe collection** to
+distinguish a failed HTTP check from a monitoring outage. Success percentages
+count recorded samples over the selected range. Gaps do not count as passes
+or failures. These timelines use Prometheus metrics. Raw journal and security
+logs stay on the hosts.
+
+Open **Service dashboards** on **Service health** for each probed application
+and Homepage instance. Compare direct and proxy routes where available.
+The HTTP phase chart breaks response time down into connection, processing
+and transfer stages. Prometheus, Alertmanager and Blackbox Exporter have
+separate process and scrape dashboards.
+
+Open **Control dashboards** on **Security controls** for a check's scope,
+current state, transitions and history. Sampler age measures the time since
+the check returned a result. It does not measure the age of a scan or signature
+database. Tailscale also shows interface throughput. Lynis and Vulnix show
+historical counts while their reports are healthy.
+
+On **Control · fail2ban-sshd**, the local collector samples SSH jail statistics
+every minute. Current bans and failures are gauges. Cumulative counts can
+reset when the jail restarts. Missing or stale samples leave gaps. Inspect
+`arbor-fail2ban-metrics.service` locally if the jail is healthy but counts
+are missing. No addresses or individual login attempts are exported.
+
+Grafana loads the Prometheus plugin from the pinned Nix packages. Declare
+any additional plugins in `services.grafana.declarativePlugins` before
+activation. Grafana no longer scans manually installed plugins in its data
+directory.
+
 ## Preflight and activation
 
 Build from the same reviewed revision for both hosts and preserve their current
@@ -66,8 +101,8 @@ is provisioned separately.
 ### Homepage Grafana widget
 
 The [native Grafana widget](https://gethomepage.dev/widgets/services/grafana/)
-in the Grafana card shows the number of provisioned Arbor dashboards and
-data sources visible to its service account. The card still links to Grafana
+in the Grafana card shows the number of visible Arbor overview dashboards and
+data sources. The count excludes detail dashboards. The card still links to Grafana
 and monitors its `/api/health` endpoint if these counts are unavailable.
 Prometheus alerts stay in Alertmanager and can be investigated through the
 authenticated monitoring tools.
