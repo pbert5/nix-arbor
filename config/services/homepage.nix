@@ -16,7 +16,7 @@ let
   card = s: {
     ${s.homepage.name} = {
       inherit (s.homepage) icon description;
-      href = s.url;
+      href = s.url + lib.optionalString (s.name == "auth") "/if/user/library";
     }
     // lib.optionalAttrs (!secure) {
       siteMonitor = s.healthUrl;
@@ -49,6 +49,16 @@ let
       };
     };
   };
+  cards =
+    s:
+    [ (card s) ]
+    ++ lib.optional (s.name == "auth") {
+      "Arbor Certificate Trust Guide" = {
+        icon = "mdi-certificate-outline";
+        description = "Install the Arbor CA on your device";
+        href = s.url + "/trust/";
+      };
+    };
   directCard = s: {
     ${s.homepage.name} = {
       href = s.directUrl;
@@ -112,7 +122,7 @@ in
     }
   ];
   services =
-    lib.mapAttrsToList (group: entries: { ${group} = map card entries; }) groups
+    lib.mapAttrsToList (group: entries: { ${group} = lib.concatMap cards entries; }) groups
     ++ lib.optional (crowdsecHost != null) {
       Security = [
         {

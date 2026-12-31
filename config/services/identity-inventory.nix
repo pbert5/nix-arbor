@@ -16,7 +16,7 @@ let
     proxy.websockets = true;
     homepage = {
       enable = true;
-      name = "My applications";
+      name = "Authentik Dashboard";
       icon = "mdi-account-key";
       description = "Accounts, passkeys and authorized applications";
     };
