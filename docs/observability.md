@@ -105,10 +105,68 @@ The HTTP probes and the local measurements run independently.
 | Alertmanager | Firing and pending rules are local. Incoming updates include repeats. The local receiver sends no notifications. |
 | Blackbox Exporter | Compare exporter reloads and scrape reachability against target failures and probe timeout use. |
 
-`arbor-appdata` connects only to loopback. It also sums selected CrowdSec
-metrics locally and discards all source labels. A missing CrowdSec series
-can mean that the source has never produced an event. Decisions include
-multiple origins and do not prove a packet was blocked.
+### CrowdSec
+
+In Grafana, open **CrowdSec** under Security. **Control status** checks
+the service and its loopback endpoint on each host. **Metrics collection**
+checks whether Prometheus received a successful sample in the last three
+minutes. A healthy service can still have a failed collector.
+
+The Homepage panels use the same local counts as the widget, sampled once
+a minute on the widget host. Alerts cover the last 24 hours (up to 500).
+Active bans count local alerts with an active ban decision. An alert can
+outlive its ban. Neither value includes Central API alerts.
+
+The per-host panels show retained alerts, active decisions from all origins,
+ingestion, parsing and detection overflows. The engine can omit a series
+when there are no matching events. **None reported** means the scrape
+succeeded but the engine supplied no count. A gap means no sample is available.
+Rate panels need at least two samples. Fail2ban enforces SSH bans separately.
+To inspect individual alerts locally, use `sudo cscli alerts list`.
+
+For missing data, check `systemctl status arbor-appdata.timer arbor-appdata.service`
+and `journalctl -u prometheus-node-exporter.service -n 30` on the affected
+host. In Prometheus, query `arbor_appdata_success{service="crowdsec"}`
+and `time() - arbor_appdata_timestamp_seconds`. The collector reads only
+loopback endpoints and publishes numeric totals through Node Exporter.
+It has no CrowdSec credentials and discards source labels.
+
+### CrowdSec Console
+
+After activating the NixOS configuration, run the following on each machine
+you want to connect. For remote use, open a terminal with e.g. `ssh -t t320-0`.
+Keep the enrollment link private.
+
+Finishing enrollment turns on Central API sharing. Supported alerts can
+include source IPs or ranges, timestamps, scenarios and decisions even with
+extra context disabled. The engine also downloads community decisions and
+blocklists. Some Console plans allow remote decision management. Arbor
+keeps optional context, custom and modified scenarios, and manual decision
+sharing off. No firewall bouncer is installed.
+
+1. Run `sudo arbor-crowdsec status` to check the machine's current state.
+2. Run `sudo arbor-crowdsec enroll`. This registers the machine with the
+   Central API and prints a [short-lived browser link](https://docs.crowdsec.net/docs/cscli/cscli_console_enroll/).
+   Sign in to the intended organization and accept the engine. Repeat
+   `enroll` for an expired link. It reuses the pending registration.
+3. Run `sudo arbor-crowdsec finish`. It verifies the online enrollment,
+   activates the credentials and restarts CrowdSec. If online startup
+   fails, the tool restores local configuration and attempts a local restart.
+4. Check `sudo arbor-crowdsec status` and the engine in the
+   [CrowdSec Console](https://app.crowdsec.net/security-engines).
+
+Once online, CrowdSec startup can depend on Central API availability when
+its cached authentication expires. To recover local detection during an
+outage, run `sudo arbor-crowdsec pause`. This restarts in local mode without
+contacting the Console or removing the registration. Run `finish` to reconnect.
+If interrupted, repeat the same command to restart with the intended settings.
+
+The machine credentials stay under
+`/var/lib/crowdsec/data/` with mode `0600`. The unregistered file contains
+an empty YAML mapping. Pending credentials stay separate until approval.
+Do not copy either file to other machines or into Git.
+
+### Other security collectors
 
 `arbor-security-metrics` samples SSH defaults, firewall jumps and counters,
 and kernel audit backlog and loss. Packet counters can reset when rules

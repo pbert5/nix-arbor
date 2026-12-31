@@ -109,9 +109,17 @@ assert !(monitored.systemd.services ? arbor-grafana-credentials);
 assert lib.all
   (
     node:
+    let
+      appdata = node.systemd.services.arbor-appdata.serviceConfig;
+    in
     node.systemd.timers ? arbor-fail2ban-metrics
     && node.systemd.timers ? arbor-security-metrics
     && node.systemd.timers ? arbor-appdata
+    && !(appdata.DynamicUser or false)
+    && node.users.users.${appdata.User}.isSystemUser
+    && appdata.Group == node.systemd.services.prometheus-node-exporter.serviceConfig.Group
+    && appdata.RuntimeDirectoryMode == "0750"
+    && appdata.RuntimeDirectoryPreserve == "yes"
     && node.systemd.timers ? arbor-clamav-metrics
     &&
       lib.all
@@ -125,7 +133,7 @@ assert lib.all
           "arbor-security-observability"
           "arbor-fail2ban-metrics"
           "arbor-clamav-metrics"
-          "arbor-appdata"
+          appdata.RuntimeDirectory
           "arbor-security-metrics"
         ]
   )

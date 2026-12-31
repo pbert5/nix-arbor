@@ -81,7 +81,26 @@ let
   events = key: "${activity (jailName key)} and on(instance,jail) (${jail key})";
   cs = key: ''arbor_cs_${key}{job="node"}'';
   csFresh = fresh ''arbor_appdata_timestamp_seconds{job="node"}'';
-  csRate = key: "${rate (cs key)} ${csFresh}";
+  csCollected = ''arbor_appdata_success{job="node",service="crowdsec"} ${csFresh}'';
+  csSuccess = "((${csCollected}) == 1)";
+  csValid = "and on(instance) ${csSuccess}";
+  # CrowdSec omits empty gauge families. Distinguish that from a confirmed
+  # zero (Homepage), and leave failed or stale samples absent.
+  csCount =
+    title: key:
+    (value title "short" "(${cs key} ${csValid}) or on(instance) (-1 * ${csSuccess})" host)
+    // {
+      fieldConfig.defaults = {
+        unit = "short";
+        mappings = [
+          {
+            type = "value";
+            options."-1".text = "None reported";
+          }
+        ];
+      };
+    };
+  csRate = key: "${rate (cs key)} ${csValid}";
   operation = if check == "clamav-update" then "freshclam" else "staging_scan";
   clamFresh = fresh ''node_textfile_mtime_seconds{job="node",file=~".*clamav[.]prom"}'';
   clam = key: ''arbor_clamav_last_${key}{job="node",operation="${operation}"} ${clamFresh}'';
@@ -138,9 +157,23 @@ let
       ))
     ];
     crowdsec = [
-      (summary (value "Retained alerts" "short" "${cs "alerts"} ${csFresh}" host) (
+      (summary (explain "Fresh CrowdSec metrics received by Prometheus within three minutes." (
+        state "Metrics collection" "(${csCollected}) or on(instance) (0 * ${current})" host
+      )) age)
+      (split
+        (explain
+          "Same local query as Homepage, up to 500 alerts. Only hosts running the widget report this."
+          (value "Homepage · alerts in 24h" "short" "${cs "alerts_24h"} ${csFresh}" host)
+        )
+        (
+          explain
+            "Local alerts with an active ban, excluding community decisions. Only hosts running the widget report this."
+            (value "Homepage · active bans" "short" "${cs "active_bans"} ${csFresh}" host)
+        )
+      )
+      (split (explain "All retained local alerts, regardless of the dashboard time range." (csCount "Retained alerts" "alerts")) (
         explain "All origins. Decisions do not confirm enforcement." (
-          value "Active decisions" "short" "${cs "active_decisions"} ${csFresh}" host
+          csCount "Active decisions" "active_decisions"
         )
       ))
       (split (chart "Journal ingestion" "ops" (csRate "journalctlsource_hits_total") host) (
@@ -153,7 +186,7 @@ let
         6
         [
           14
-          (shots "Detection bucket overflows · 5 min" "${activity (cs "bucket_overflowed_total")} ${csFresh}"
+          (shots "Detection bucket overflows · 5 min" "${activity (cs "bucket_overflowed_total")} ${csValid}"
             host
           )
         ]

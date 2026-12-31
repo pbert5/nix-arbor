@@ -13,6 +13,11 @@ from pathlib import Path
 
 MAX_BYTES = 65536
 LINKS = {"depot", "necromunda", "aos", "munda"}
+# These two loopback widget responses contain only null placeholders.
+WIDGET = {
+    "alerts_24h": "/v1/alerts?limit=500&since=24h&with_decisions=false&include_capi=false",
+    "active_bans": "/v1/alerts?decision_type=ban&include_capi=false&has_active_decision=1&with_decisions=false",
+}
 
 
 class Launcher(HTMLParser):
@@ -46,6 +51,10 @@ def fetch(port, path):
             parser.close()
             return {"links": len(parser.links)}
         data = json.loads(body)
+        if path in WIDGET.values():
+            if not isinstance(data, list) or any(item is not None for item in data):
+                raise ValueError
+            return len(data)
         if not isinstance(data, dict) or (unavailable and data.get("ok") is not False):
             raise ValueError
         return data
@@ -74,6 +83,7 @@ ROUTES = {
 def crowdsec_totals(body):
     # Collapse all dimensions locally. Source labels can contain file paths.
     allowed = {
+        "cs_info",
         "cs_filesource_hits_total",
         "cs_journalctlsource_hits_total",
         "cs_parser_hits_ok_total",
@@ -92,6 +102,11 @@ def crowdsec_totals(body):
         if not math.isfinite(value) or not 0 <= value < 2**63 or not value.is_integer():
             raise ValueError
         totals[name] = totals.get(name, 0) + int(value)
+    # On a quiet engine the only recognized sample may be cs_info (0).
+    # Keep version labels private and never infer zero from absent gauges.
+    if not totals:
+        return None
+    totals.pop("cs_info", None)
     return totals
 
 
@@ -100,10 +115,18 @@ def metrics(ports):
         try:
             totals = fetch(ports["crowdsec"], "/metrics")
         except (OSError, ValueError, http.client.HTTPException):
-            totals = {}
-        for name, value in totals.items():
+            totals = None
+        for name, value in (totals or {}).items():
             yield f"arbor_{name} {value}\n"
-        yield f'arbor_appdata_success{{service="crowdsec"}} {int(bool(totals))}\n'
+        yield f'arbor_appdata_success{{service="crowdsec"}} {int(totals is not None)}\n'
+
+    if "crowdsec_widget" in ports:
+        for name, path in WIDGET.items():
+            try:
+                count = fetch(ports["crowdsec_widget"], path)
+            except (OSError, ValueError, RecursionError, http.client.HTTPException):
+                continue
+            yield f"arbor_cs_{name} {count}\n"
 
     for service, routes in ROUTES.items():
         if service not in ports:

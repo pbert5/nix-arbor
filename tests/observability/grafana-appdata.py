@@ -11,7 +11,11 @@ from threading import Thread
 
 collector = Path(__file__).resolve().parents[2] / "config/services/grafana-appdata.py"
 requests = []
+alerts = "/v1/alerts?limit=500&since=24h&with_decisions=false&include_capi=false"
+bans = "/v1/alerts?decision_type=ban&include_capi=false&has_active_decision=1&with_decisions=false"
 responses = {
+    alerts: (200, "[null,null]"),
+    bans: (200, "[]"),
     "/metrics": (
         200,
         'cs_alerts{path="secret"} 3\ncs_alerts{source="other"} 4\ncs_private 9\n',
@@ -68,13 +72,15 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as di
     Thread(target=server.serve_forever, daemon=True).start()
     ports = Path(directory) / "ports.json"
     services = ["crowdsec", "depot", "romm", "munda", "launcher"]
-    ports.write_text(json.dumps(dict.fromkeys(services, server.server_port)))
+    ports.write_text(json.dumps(dict.fromkeys(services + ["crowdsec_widget"], server.server_port)))
     values = sample()
     assert values.pop("arbor_appdata_timestamp_seconds") > 0
     for service in services:
         assert values.pop(f'arbor_appdata_success{{service="{service}"}}') == 1
     assert values == {
         "arbor_cs_alerts": 7,
+        "arbor_cs_alerts_24h": 2,
+        "arbor_cs_active_bans": 0,
         "arbor_romm_roms": 2,
         "arbor_romm_platforms": 1,
         "arbor_romm_saves": 0,
@@ -92,7 +98,11 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as di
     responses["/api/stats/gang-count"] = (200, '{"count":null}')
     responses["/api/ready"] = (503, '{"ok":false}')
     responses["/"] = (302, "secret")
+    responses[alerts] = (503, "[]")
+    responses[bans] = (200, '[{"address":"secret"}]')
     values = sample()
+    assert "arbor_cs_alerts_24h" not in values and "arbor_cs_active_bans" not in values
+    assert values["arbor_cs_alerts"] == 7
     assert values["arbor_depot_ready"] == 0
     assert values["arbor_romm_filesize_bytes"] == 12
     assert values["arbor_munda_campaigns"] == 5
@@ -104,4 +114,16 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server, TemporaryDirectory() as di
     responses["/api/ready"] = (200, '{"ok":1}')
     responses["/api/stats/campaign-count"] = (200, "not JSON")
     assert all(name.startswith("arbor_appdata_") for name in sample())
+    del responses[alerts], responses[bans]
+    ports.write_text(json.dumps(dict.fromkeys(services, server.server_port)))
+    responses["/metrics"] = (200, 'cs_parser_hits_ok_total{source="secret"} 43\n')
+    values = sample()
+    assert values["arbor_cs_parser_hits_ok_total"] == 43
+    assert "arbor_cs_active_bans" not in values
+    responses["/metrics"] = (200, 'cs_info{version="secret"} 0\n')
+    values = sample()
+    assert values['arbor_appdata_success{service="crowdsec"}'] == 1
+    assert not any(name.startswith("arbor_cs_") for name in values)
+    responses["/metrics"] = (200, "other 1\n")
+    assert sample()['arbor_appdata_success{service="crowdsec"}'] == 0
     server.shutdown()

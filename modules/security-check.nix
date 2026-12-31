@@ -34,7 +34,15 @@ let
     && crowdsec.enable == (openssh.enable || nginx.enable)
     && !c.services.crowdsec-firewall-bouncer.enable
     && api.listen_uri == "127.0.0.1:8080"
-    && api.online_client.credentials_path == null
+    && api.online_client.credentials_path == "/var/lib/crowdsec/data/arbor-console.yaml"
+    && (
+      !crowdsec.enable
+      || (
+        c.systemd.tmpfiles.settings."10-crowdsec".${api.online_client.credentials_path}.f.argument == "{}"
+        && lib.hasInfix "test -s" c.systemd.services.crowdsec-setup.preStart
+        && lib.any (p: (p.name or "") == "arbor-crowdsec") c.environment.systemPackages
+      )
+    )
     && crowdsec.settings.console.enrollKeyFile == null
     && crowdsec.settings.config.prometheus.listen_addr == "127.0.0.1"
     && lib.elem "crowdsecurity/linux" crowdsec.hub.collections

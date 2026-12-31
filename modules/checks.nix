@@ -95,6 +95,7 @@ in
       // lib.optionalAttrs (system == "x86_64-linux") {
         arbor-annex-vm = import ../tests/services/annex-vm.nix { inherit pkgs; };
         arbor-observability-vm = inputs.arbor-observability.checks.${system}.vm;
+        arbor-crowdsec-vm = import ../tests/observability/crowdsec.nix { inherit pkgs; };
         grafana-credentials-vm = import ../tests/observability/grafana-credentials.nix { inherit pkgs; };
         security-audits-vm = import ../tests/observability/security-audits.nix { inherit pkgs; };
       };

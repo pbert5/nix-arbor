@@ -62,7 +62,7 @@ let
     tailscale = "Tailscaled is active and tailscale0 has the inventory IPv4 address. Traffic below covers the whole interface.";
     ssh-key-only = "SSHD is active, accepts public keys, disables password and keyboard-interactive login, and restricts root login.";
     fail2ban-sshd = "Fail2ban is active and answers status requests for the sshd jail. Counts omit addresses. Totals can reset on restart.";
-    crowdsec = "CrowdSec is active and its local metrics endpoint responds. This does not confirm enforcement.";
+    crowdsec = "Healthy means the local CrowdSec service and metrics endpoint respond. Check Metrics collection separately for delivery to Prometheus. Fail2ban handles SSH enforcement.";
     auditd = "Auditd and the rules service are active. Identity, SSH and privilege rule keys are loaded.";
     lynis = "The monthly host audit completed successfully within 33 days. The warning count is shown only for healthy reports.";
     vulnix = "The weekly audit completed successfully within 8 days. Counts represent derivations with advisories.";

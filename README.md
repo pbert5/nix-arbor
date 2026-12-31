@@ -262,9 +262,10 @@ See [Depot LAN protection](docs/depot-protection.md) for the separate relay inte
 
 CrowdSec reads the SSH journal on OpenSSH hosts and the nginx access log on
 proxy hosts (currently r640-0 and t320-0). Fail2ban still enforces SSH bans.
-CrowdSec records alerts and decisions locally. No firewall bouncer, Central API
-registration or Console enrollment is configured. The local API and metrics
-listen on loopback ports 8080 and 6060 respectively.
+CrowdSec records alerts and decisions locally. There is no firewall bouncer.
+The local API and metrics listen on loopback ports 8080 and 6060 respectively.
+Machines stay local by default. To connect an individual security engine to
+the web Console, see [manual enrollment](docs/observability.md#crowdsec-console).
 
 The NixOS setup unit needs outbound access to update the CrowdSec Hub index
 and download collections. After activation, check setup and ingestion with
