@@ -34,7 +34,7 @@ and resets. Each person sets up MFA before their first session. For a lost
 administrator or R640 outage, use the [recovery runbook](identity-recovery.md).
 
 The default `arbor.services.identity.webSSO` profile puts Authentik in front of
-Homepage, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
+Homepage, the Git-annex viewers, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
 providers and restricts each application to its group. Assign users explicitly
 to `arbor-homepage`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
 Grafana and RomM also support native Arbor sign-in with a verified address.
@@ -47,6 +47,34 @@ port forwarding. Keep those rules active while the old Docker bindings exist.
 Non-browser clients without an Authentik session may fail. Setting
 `identity.homepageOnly = true` restores the earlier HTTP application routes
 and direct access. Treat rollback as reopening access.
+
+## Read-only Git-annex viewers
+
+Switch R640 first so its Authentik worker can install the separate T320
+provider, then T320. Both use their existing certificates. Give approved
+viewers `arbor-homepage` and `arbor-annex` in Authentik, then sign in again.
+The Git-annex section links to [R640](https://r640-0.arbor.home.arpa/annex/)
+and [T320](https://t320-0.arbor.home.arpa/annex/). The group covers **all**
+listed filenames on both hosts. No memberships are added automatically.
+
+Each list starts empty. To opt in an existing working tree, set this option
+in that host's NixOS configuration and switch it. Use a string path outside
+home directories, never a Nix path literal.
+
+```nix
+arbor.services.annex.repositories.Archive = "/srv/example-annex";
+```
+
+The dynamic service user needs traversal and read access to the existing
+`.git/config`, `.git/index` and the presence of `.git/annex`. Check permissions
+before opting in. Keep private repositories out of the list. No repository
+is initialized and no permissions are changed. Missing or unreadable annexes
+show as unavailable. The viewer shows the local annex UUID and tracked
+paths from a standard Git index, including ordinary Git files. It does not
+check content availability or support bare repositories or linked worktrees.
+It never reads file contents from the working tree, serves downloads, runs
+the assistant or contacts peers. The built-in `git annex webapp` starts the
+assistant and is deliberately excluded.
 
 ## Trust and files
 

@@ -19,6 +19,9 @@ let
     launcher = "warhammer";
     munda = "warhammer";
   };
+  annex = {
+    t320-0 = "annex";
+  };
   webApps = games // {
     grafana = "grafana";
     romm = "romm";
@@ -66,7 +69,9 @@ let
         pkgs.coreutils
       ]
     }
-    export ARBOR_WEB_APPS=${lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO webApps))}
+    export ARBOR_WEB_APPS=${
+      lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex)))
+    }
     export ARBOR_USERS=${
       lib.escapeShellArg (
         builtins.toJSON (lib.mapAttrs' (_: user: lib.nameValuePair user.name user.description) users)
@@ -168,6 +173,7 @@ let
   webBlueprint = blueprintFor "arbor-web.yaml" webApps (lib.unique (
     builtins.attrValues webApps
   )) false;
+  annexBlueprint = blueprintFor "arbor-annex.yaml" annex [ "annex" ] false;
   shared = {
     environment = {
       AUTHENTIK_WEB__BASE_URL = "https://auth.${zone}";
@@ -210,7 +216,10 @@ in
               volumes =
                 shared.volumes
                 ++ [ "${blueprint}:/blueprints/arbor.yaml:ro" ]
-                ++ lib.optional webSSO "${webBlueprint}:/blueprints/arbor-web.yaml:ro";
+                ++ lib.optionals webSSO [
+                  "${webBlueprint}:/blueprints/arbor-web.yaml:ro"
+                  "${annexBlueprint}:/blueprints/arbor-annex.yaml:ro"
+                ];
             };
             arbor-authentik-server = shared // {
               image = "arbor-authentik-server:managed";

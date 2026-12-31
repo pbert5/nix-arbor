@@ -26,8 +26,9 @@ with `sudo cat /var/lib/arbor-identity/authentik/bootstrap.env`. Do not
 paste the output into logs or chat. Use the value after the equals sign.
 
 The default web SSO switch runs `arbor-authentik-homepage.service`
-to provision Homepage and a separate `arbor-web.yaml` batch. It validates
-existing providers and preserves memberships. Check all seven required outpost
+to provision Homepage, the `arbor-web.yaml` batch and the separate
+`arbor-annex.yaml` T320 gateway. It validates existing providers and
+preserves memberships. Check all eight required outpost
 providers before inviting users. See [web application rollout](identity.md).
 
 Use the full web SSO profile for household accounts. The legacy

@@ -75,6 +75,7 @@ in
 {
   imports = [
     ./identity.nix
+    ./annex.nix
     ./identity-resilience.nix
     ../../apps/authentik/authentik.nix
     ../../apps/web-releases.nix

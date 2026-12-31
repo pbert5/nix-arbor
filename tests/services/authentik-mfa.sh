@@ -7,10 +7,11 @@ db_image=$(nix eval --raw "$containers.arbor-authentik-db.image")
 volumes=$(nix eval --json "$containers.arbor-authentik-worker.volumes")
 mounts=()
 while read -r volume; do
-  [[ $volume =~ ^/nix/store/[a-z0-9]+-arbor(-web)?.yaml:/blueprints/arbor(-web)?.yaml:ro$ ]]
+  [[ $volume =~ ^/nix/store/[a-z0-9]+-arbor(-web|-annex)?.yaml:/blueprints/arbor(-web|-annex)?.yaml:ro$ ]]
+  test -f "${volume%%:*}" || { echo "Build the R640 blueprints before this test" >&2; exit 1; }
   mounts+=(-v "$volume")
 done < <(jq -r '.[] | select(contains(":/blueprints/"))' <<<"$volumes")
-[[ ${#mounts[@]} == 4 ]]
+[[ ${#mounts[@]} == 6 ]]
 lab="arbor-mfa-test-$$-$RANDOM"
 docker network create --internal "$lab" >/dev/null
 cleanup() {
@@ -47,7 +48,10 @@ for ((trial=0; trial<120; trial++)); do
 done
 (( trial < 120 )) || { echo "Timed out importing default Authentik flows" >&2; exit 1; }
 {
+  # Start with the deployed web batch and then upgrade it twice.
   cat apps/authentik/{seed-users,passkeys,recovery,claims,oidc,authentik-homepage,account}.py
+  echo 'environ["ARBOR_WEB_APPS"] = json.dumps({**json.loads(environ["ARBOR_WEB_APPS"]), "t320-0": "annex"})'
+  echo 'bootstrap()'
   echo 'bootstrap()'
   cat tests/services/authentik-{claims,mfa}.py
 } | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \

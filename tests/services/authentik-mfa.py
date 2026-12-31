@@ -183,6 +183,7 @@ def test_admin_audit():
 
 def test_access():
     grants = {
+        "annex": {"arbor-t320-0"},
         "homepage": {"arbor-home", "arbor-r640-0"},
         "warhammer": {"arbor-depot", "arbor-launcher", "arbor-munda"},
         "grafana": {"arbor-grafana", "grafana"},
@@ -228,7 +229,7 @@ def test_access():
     check(user, grants["romm"])
     cohort.parents.remove(group)
     check(user, set())
-    print("PASS all seven gateways and two OIDC clients, direct and inherited grants and removal")
+    print("PASS all eight gateways and two OIDC clients, direct and inherited grants and removal")
 
 
 def test_passkey():

@@ -2,6 +2,7 @@
 import http.client
 import http.server
 import json
+import os
 from pathlib import Path
 import socket
 import ssl
@@ -38,16 +39,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({"admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({"annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
             if self.headers["Cookie"] != "missing":
                 self.send_header("X-Authentik-Username", "verified-user")
             self.send_header("X-Authentik-Groups", {
+                "annex": "arbor-homepage|arbor-annex",
                 "admin": "arbor-homepage|authentik Admins",
                 "games": "arbor-warhammer|arbor-homepage|arbor-romm",
                 "viewer": "arbor-homepage|arbor-grafana",
-                "missing": "arbor-grafana|authentik Admins",
-            }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-grafana-extra|xauthentik Admins"))
+                "missing": "arbor-grafana|arbor-annex|authentik Admins",
+            }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins"))
         elif self.path.startswith("/api/profiles/") and self.command == "POST":
             # Warhammer derives the API scheme from the listener, even if
             # the outer gateway sets X-Forwarded-Proto on both ports.
@@ -93,14 +95,23 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
         conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
                                           **({"Origin": origin} if origin else {}),
                                           "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
-                                          "X-Authentik-Groups": "arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
+                                          "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, path, response.status)
-        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith("/api/arbor/"):
+        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/")):
             assert response.headers.get_all("X-Arbor-User") == ["verified-user"]
             assert "no-store" in response.headers["Cache-Control"]
         else:
             assert "X-Arbor-User" not in response.headers
+        if path.startswith("/annex/") and expected == 200:
+            assert "no-store" in response.headers["Cache-Control"]
+            body = response.read()
+            assert name.encode() in body and b"Read only" in body
+            if name == "t320-0":
+                assert b"&lt;tracked&gt;" in body and b"untracked" not in body
+                assert b"contents" not in body and not Path("fsmonitor-ran").exists()
+            else:
+                assert b"No repositories configured" in body
         if expected == 308:
             assert response.headers["Location"] == "https://arbor.home.arpa" + path
         elif name == "auth" and path.startswith("/trust/") and expected == 200:
@@ -111,6 +122,32 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
         return response.headers
+
+
+def start_annex(host, cfg):
+    command = cfg["annex"].split()
+    if host == "t320-0":
+        repo = root / "sample"
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        (repo / ".git/annex").mkdir()
+        (repo / "<tracked>").write_text("contents")
+        (repo / "untracked").write_text("contents")
+        def git(*args):
+            subprocess.run(["git", "-C", repo, *args], check=True)
+        git("add", "<tracked>")
+        git("config", "annex.uuid", "87654321-4321-4321-4321-123456789abc")
+        git("config", "core.fsmonitor", f"touch {root}/fsmonitor-ran; false")
+        command[-2] = str(root / "repositories.json")
+        Path(command[-2]).write_text(json.dumps({"Sample": str(repo)}))
+    path = str(root / (host + ".sock"))
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(path)
+        listener.listen()
+        fd = listener.fileno()
+        processes.append(subprocess.Popen(
+            ["bash", "-c", f'exec 3<&{fd}; exec "$@"', "viewer", *command],
+            pass_fds=[fd], env=dict(os.environ, GIT_DIR=cfg["gitDir"])))
+    return path
 
 
 def test_recovery(port):
@@ -155,6 +192,9 @@ try:
         if not i and not staged:
             assert "19099" in guard
         conf = Path(cfg["nginx"]).read_text()
+        assert ("/run/arbor-annex.sock" in conf) == web
+        if web:
+            conf = conf.replace("/run/arbor-annex.sock", start_annex(host, cfg))
         assert ("127.0.0.1:3080" in conf) == (i == 0)
         if i and not staged:
             assert "proxy_cookie_flags ~ secure;" in conf
@@ -221,13 +261,21 @@ try:
                 assert response.headers["Cache-Control"] == "no-store"
                 assert response.read() == (root / "guide" / filename).read_bytes()
             connection.close()
+        if web:
+            for cookie, status in [("", 302), ("yes", 403), ("no", 403), ("missing", 403),
+                                   ("admin", 403), ("error", 500), ("annex", 200)]:
+                request(port, host, "/annex/", cookie, status)
+            request(port, host, "/annex/", "annex", 501, "POST")
         if not i and web:
             for name in ("", host):
                 for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),
-                                         ("games", ["Games", "RomM"]), ("viewer", ["Grafana"])]:
+                                         ("annex", ["Annex"]), ("games", ["Games", "RomM"]), ("viewer", ["Grafana"])]:
                     headers = request(port, name, "/", cookie, 200, "HEAD")
-                    assert [key for key in ("Admin", "Games", "RomM", "Grafana")
+                    assert [key for key in ("Admin", "Annex", "Games", "RomM", "Grafana")
                             if "X-Arbor-" + key in headers] == expected, headers
+                    if cookie == "annex":
+                        assert [c["href"] for c in json.loads(headers["X-Arbor-Annex"])] == [
+                            f"https://{h}.arbor.home.arpa/annex/" for h in hosts]
                     if cookie == "viewer":
                         cards = json.loads(headers["X-Arbor-Grafana"])
                         for page in ("registry", "coordination"):

@@ -20,6 +20,7 @@ let
       snapshot
       dashboards
       webSSO
+      central
       ;
   };
   addr = hosts.${host};
@@ -49,7 +50,7 @@ let
     proxy_set_header X-Authentik-Groups "";
     proxy_set_header X-Arbor-User "";
   '';
-  # The RomM proxy reaches the embedded outpost through the
+  # The T320 proxy reaches the embedded outpost through the
   # primary's HTTPS listener, using the original app hostname and SNI.
   outpost = {
     "/outpost.goauthentik.io/" = {
@@ -197,6 +198,7 @@ in
   enableReload = false;
   commonHttpConfig = ''
     ${lib.optionalString central portal.maps}
+    ${portal.annexMaps}
     map $remote_addr $arbor_original {
       default https://$host$request_uri;
       ${lib.optionalString central "${hosts.t320-0} $http_x_original_url;"}
@@ -226,7 +228,17 @@ in
         locations."/".return = redirect zone;
       };
       "${host}.${zone}" =
-        if snapshot.homepages ? ${host} then home else tls // { locations."/".return = redirect zone; };
+        let
+          base = if central then home else tls // { locations."/".return = redirect zone; };
+        in
+        base
+        // {
+          locations =
+            base.locations
+            // lib.optionalAttrs webSSO (
+              portal.annexLocations // lib.optionalAttrs (!central) (outpost // { "@arbor_denied".return = 403; })
+            );
+        };
       "arbor-http" = {
         listen = [
           {

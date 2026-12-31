@@ -98,7 +98,7 @@
       link("Active sessions", "@authUrl@/if/user/settings/sessions"));
     let apps = 0;
     for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"],
-      ["Grafana", "Monitoring"], ["Admin", "Administration"]]) {
+      ["Annex", "Git-annex"], ["Grafana", "Monitoring"], ["Admin", "Administration"]]) {
       const entries = JSON.parse(read(key) || "[]");
       if (!entries.length) continue;
       const grid = element("div");

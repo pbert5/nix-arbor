@@ -35,9 +35,14 @@ def bootstrap():
         groups[slug] = f"arbor-{group}"
 
     # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
-    for file, homepage in [("arbor.yaml", True), ("arbor-web.yaml", False)]:
-        batch = {slug: group for slug, group in groups.items()
-                 if (group == "arbor-homepage") == homepage}
+    # Existing deployments already have the web batch. Install the new
+    # T320 provider independently without replaying existing grants.
+    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}}
+    for slug, group in groups.items():
+        file = {"arbor-homepage": "arbor.yaml", "arbor-annex": "arbor-annex.yaml"}.get(
+            group, "arbor-web.yaml")
+        batches[file][slug] = group
+    for file, batch in batches.items():
         if not batch or Application.objects.filter(slug__in=batch).exists():
             continue
         if Group.objects.filter(name__in=batch.values()).exists() or ProxyProvider.objects.filter(

@@ -33,6 +33,7 @@ let
       s = c.arbor.services.snapshot;
       tcp = c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
     in
+    assert !(c.systemd.sockets ? arbor-annex);
     assert builtins.elem 443 tcp;
     assert lib.all (port: !(builtins.elem port tcp)) [
       8095
@@ -75,6 +76,7 @@ let
         in
         assert c.arbor.services.identity.enable && c.arbor.services.identity.homepageOnly;
         assert builtins.elem 443 c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
+        assert !(c.systemd.sockets ? arbor-annex);
         assert s.services.depot.port == 19096 && s.services.romm.direct;
         assert s.services.auth.url == "https://auth.arbor.home.arpa";
         assert s.services.romm.url == "http://romm.arbor.home.arpa";
@@ -99,6 +101,10 @@ let
         assert c.services.homepage-dashboard.enable == (host == "r640-0");
         assert c.services.coredns.enable && c.services.nginx.enable;
         assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
+        assert c.systemd.sockets.arbor-annex.socketConfig.SocketMode == "0600";
+        assert c.systemd.sockets.arbor-annex.socketConfig.SocketUser == c.services.nginx.user;
+        assert c.systemd.services.arbor-annex.serviceConfig.PrivateNetwork;
+        assert c.systemd.services.arbor-annex.serviceConfig.ProtectSystem == "strict";
         assert s.services.depot.upstreamUrl == "http://127.0.0.1:19099";
         assert s.infrastructure.depotLegacy == 19096 && !(c.systemd.services ? arbor-depot-key);
         assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
@@ -113,6 +119,8 @@ let
             && c.virtualisation.oci-containers.containers.romm.environment.DISABLE_USERPASS_LOGIN == "false"
           );
         {
+          annex = c.systemd.services.arbor-annex.serviceConfig.ExecStart;
+          gitDir = c.systemd.services.arbor-annex.environment.GIT_DIR;
           nginx = c.environment.etc."nginx/nginx.conf".source;
           guard = c.environment.etc."arbor/services/ingress.nft".source;
           ip = s.hosts.${host};
@@ -168,6 +176,7 @@ pkgs.runCommand "arbor-identity"
       bash
       openssl
       diffutils
+      git
       nginx
       python3
     ];
