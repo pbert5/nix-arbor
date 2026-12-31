@@ -41,7 +41,9 @@ to check again. An enrolled device still needs testing in a browser.
 If your account shows **pending**, sign in to R640 under your own local
 account. Run `arbor-enroll` with no arguments in a private, unrecorded
 terminal. The command checks the actual login UID and requires existing
-Docker operator access. It only issues a first-use link for an active,
+Docker operator access. Docker operators already have host administrator
+access. Never grant Docker membership to enable enrollment. This helper
+only issues a first-use link for an active,
 independently approved household identity. Open the link immediately in a
 signed-out browser, enroll a factor and choose an independent Authentik
 password. Use the verified passkey for daily sign-in.
