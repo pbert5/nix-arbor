@@ -99,38 +99,42 @@ in
     headerStyle = "clean";
     hideVersion = true;
     statusStyle = "dot";
-    layout = {
-      Gaming = {
-        style = "row";
-        columns = 4;
-        icon = "mdi-controller-classic-outline-#c4b5fd";
-      };
-      Services.icon = "mdi-apps-#67e8f9";
-      Security.icon = "mdi-shield-lock-#fda4af";
-      Hosts = {
-        style = "row";
-        columns = 2;
-        icon = "mdi-server-network-#7dd3fc";
-      };
-      "IP fallbacks" = {
-        style = "row";
-        columns = 3;
-        initiallyCollapsed = true;
-        icon = "mdi-lan-connect-#fcd34d";
-      };
-    }
-    // lib.optionalAttrs showGrafana {
-      "Nix Arbor" = {
-        icon = "mdi-database-outline-#6ee7b7";
-        style = "row";
-        columns = 2;
-      };
-      Observability = {
-        icon = "mdi-chart-line-#fdba74";
-        style = "row";
-        columns = 4;
-      };
-    };
+    layout =
+      if secure then
+        { Services.icon = "mdi-apps-#67e8f9"; }
+      else
+        {
+          Gaming = {
+            style = "row";
+            columns = 4;
+            icon = "mdi-controller-classic-outline-#c4b5fd";
+          };
+          Services.icon = "mdi-apps-#67e8f9";
+          Security.icon = "mdi-shield-lock-#fda4af";
+          Hosts = {
+            style = "row";
+            columns = 2;
+            icon = "mdi-server-network-#7dd3fc";
+          };
+          "IP fallbacks" = {
+            style = "row";
+            columns = 3;
+            initiallyCollapsed = true;
+            icon = "mdi-lan-connect-#fcd34d";
+          };
+        }
+        // lib.optionalAttrs showGrafana {
+          "Nix Arbor" = {
+            icon = "mdi-database-outline-#6ee7b7";
+            style = "row";
+            columns = 2;
+          };
+          Observability = {
+            icon = "mdi-chart-line-#fdba74";
+            style = "row";
+            columns = 4;
+          };
+        };
   };
   widgets = [
     {
@@ -141,65 +145,68 @@ in
     }
   ];
   services =
-    lib.mapAttrsToList (group: entries: { ${group} = lib.concatMap cards entries; }) groups
-    ++ lib.optional (crowdsecHost != null) {
-      Security = [
-        {
-          CrowdSec = {
-            icon = "mdi-shield-lock";
-            description = crowdsecHost;
-            widget = {
-              type = "crowdsec";
-              url = "http://127.0.0.1:${toString snapshot.infrastructure.homepageCrowdsecWidget}";
-              fields = [
-                "alerts"
-                "bans"
-              ];
-              hideErrors = true;
+    if secure then
+      [ { Services = cards snapshot.services.auth; } ]
+    else
+      lib.mapAttrsToList (group: entries: { ${group} = lib.concatMap cards entries; }) groups
+      ++ lib.optional (crowdsecHost != null) {
+        Security = [
+          {
+            CrowdSec = {
+              icon = "mdi-shield-lock";
+              description = crowdsecHost;
+              widget = {
+                type = "crowdsec";
+                url = "http://127.0.0.1:${toString snapshot.infrastructure.homepageCrowdsecWidget}";
+                fields = [
+                  "alerts"
+                  "bans"
+                ];
+                hideErrors = true;
+              };
             };
-          };
-        }
-      ];
-    }
-    ++ lib.optional showGrafana {
-      "Nix Arbor" = [
-        {
-          Registry = {
-            icon = "mdi-database-outline";
-            description = "Identity, records and quarantine";
-            href = grafana.url + dashboards.registry.pages.registry;
-          };
-        }
-        {
-          Coordination = {
-            icon = "mdi-lan";
-            description = "Relationships, transport and sync";
-            href = grafana.url + dashboards.registry.pages.coordination;
-          };
-        }
-      ];
-    }
-    ++ lib.optional showGrafana {
-      Observability = with dashboards; [
-        (dashboardCard "mdi-chart-line" hosts)
-        (dashboardCard "mdi-heart-pulse" services)
-        (dashboardCard "mdi-shield-check-outline" security)
-        (dashboardCard "mdi-chart-timeline-variant" registry)
-      ];
-    }
-    ++ [
-      {
-        Hosts = lib.mapAttrsToList (host: ip: {
-          ${host} = {
-            href = if secure then snapshot.homepages.${host}.url else "http://${ip}";
-            description = ip;
-            icon = "mdi-server";
           }
-          // lib.optionalAttrs (!secure) {
-            siteMonitor = "http://${ip}";
-          };
-        }) (lib.intersectAttrs snapshot.homepages snapshot.hosts);
+        ];
       }
-    ]
-    ++ lib.optional (fallbacks != [ ]) { "IP fallbacks" = map directCard fallbacks; };
+      ++ lib.optional showGrafana {
+        "Nix Arbor" = [
+          {
+            Registry = {
+              icon = "mdi-database-outline";
+              description = "Identity, records and quarantine";
+              href = grafana.url + dashboards.registry.pages.registry;
+            };
+          }
+          {
+            Coordination = {
+              icon = "mdi-lan";
+              description = "Relationships, transport and sync";
+              href = grafana.url + dashboards.registry.pages.coordination;
+            };
+          }
+        ];
+      }
+      ++ lib.optional showGrafana {
+        Observability = with dashboards; [
+          (dashboardCard "mdi-chart-line" hosts)
+          (dashboardCard "mdi-heart-pulse" services)
+          (dashboardCard "mdi-shield-check-outline" security)
+          (dashboardCard "mdi-chart-timeline-variant" registry)
+        ];
+      }
+      ++ [
+        {
+          Hosts = lib.mapAttrsToList (host: ip: {
+            ${host} = {
+              href = if secure then snapshot.homepages.${host}.url else "http://${ip}";
+              description = ip;
+              icon = "mdi-server";
+            }
+            // lib.optionalAttrs (!secure) {
+              siteMonitor = "http://${ip}";
+            };
+          }) (lib.intersectAttrs snapshot.homepages snapshot.hosts);
+        }
+      ]
+      ++ lib.optional (fallbacks != [ ]) { "IP fallbacks" = map directCard fallbacks; };
 }

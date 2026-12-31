@@ -84,3 +84,38 @@
   background: #38536c;
   color: white;
 }
+
+#arbor-account > div {
+  width: min(18rem, 85vw);
+  max-height: 75vh;
+  overflow: auto;
+}
+#arbor-account p {
+  padding: .6rem 1rem;
+  color: #bdcedd;
+  font-size: .8rem;
+}
+#arbor-account button {
+  width: 100%;
+  text-align: start;
+  padding: .6rem 1rem;
+  border-radius: .5rem;
+}
+#arbor-account button:is(:hover, :focus-visible) { background: #38536c; }
+#arbor-apps { margin: 1.25rem clamp(1.25rem, 5vw, 2.25rem); color: #c4edff; }
+#arbor-apps h2 { margin: 1rem 0 .5rem; font-weight: 600; }
+#arbor-apps > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: .75rem;
+}
+#arbor-apps > div > * {
+  background: linear-gradient(110deg, #20374b, #172638);
+  padding: .875rem 1rem;
+  border-inline-start: 4px solid #7dd3fc;
+  border-radius: .6rem;
+  font-weight: 600;
+}
+#arbor-apps small { display: block; font-weight: 400; color: #e2e8f0; }
+#arbor-apps a:is(:hover, :focus-visible) { outline: 2px solid #7dd3fc; }
+#arbor-apps > a { text-decoration: underline; }

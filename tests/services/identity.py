@@ -22,9 +22,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({"yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({"admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
-            self.send_header("X-Authentik-Username", "verified-user")
+            if self.headers["Cookie"] != "missing":
+                self.send_header("X-Authentik-Username", "verified-user")
+            self.send_header("X-Authentik-Groups", {
+                "admin": "arbor-homepage|authentik Admins",
+                "games": "arbor-warhammer|arbor-homepage|arbor-romm",
+                "viewer": "arbor-homepage|arbor-grafana",
+                "missing": "arbor-grafana|authentik Admins",
+            }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-grafana-extra|xauthentik Admins"))
         elif self.path == "/api/dashboards/uid/arbor-registry":
             # Homepage's outpost cookie alone must never grant dashboard access.
             self.send_response({"viewer": 200, "denied": 403}.get(self.headers["Cookie"], 401))
@@ -33,6 +40,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             if self.headers["Host"] in ("arbor.home.arpa", "r640-0.arbor.home.arpa"):
                 self.send_header("X-Arbor-User", "untrusted")
+                self.send_header("X-Arbor-Admin", "untrusted")
         self.end_headers()
 
 
@@ -56,10 +64,11 @@ def request(port, name, path, cookie, expected, method="GET"):
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
         conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
-                                          "X-Authentik-Username": "forged", "X-Arbor-Proxy-Key": "forged"})
+                                          "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
+                                          "X-Authentik-Groups": "arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, path, response.status)
-        if name in ("", "r640-0") and expected == 200:
+        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith("/api/arbor/"):
             assert response.headers.get_all("X-Arbor-User") == ["verified-user"]
             assert "no-store" in response.headers["Cache-Control"]
         else:
@@ -73,6 +82,7 @@ def request(port, name, path, cookie, expected, method="GET"):
         elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
+        return response.headers
 
 
 try:
@@ -101,7 +111,7 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
-        for upstream in (3080, 3200, 19099, 19095, 19097, 19096, 8095):
+        for upstream in (3080, 3081, 3082, 3200, 19099, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
         # On the primary, simulate a distinct peer address for local browser requests.
         if not i:
@@ -146,6 +156,27 @@ try:
                 assert response.headers["Cache-Control"] == "no-store"
                 assert response.read() == (root / "guide" / filename).read_bytes()
             connection.close()
+        if not i and web:
+            for name in ("", host):
+                for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),
+                                         ("games", ["Games", "RomM"]), ("viewer", ["Grafana"])]:
+                    headers = request(port, name, "/", cookie, 200, "HEAD")
+                    assert [key for key in ("Admin", "Games", "RomM", "Grafana")
+                            if "X-Arbor-" + key in headers] == expected, headers
+                    if cookie == "viewer":
+                        cards = json.loads(headers["X-Arbor-Grafana"])
+                        assert any(c["href"] == "https://grafana.arbor.home.arpa/d/arbor-identity" for c in cards)
+                        for page in ("registry", "coordination"):
+                            assert any(c["href"] == "https://grafana.arbor.home.arpa/arbor/" + page for c in cards)
+                for widget, role in [("stats", "viewer"), ("alerts", "admin"), ("bans", "admin")]:
+                    url = "/api/arbor/" + widget
+                    before = len(calls)
+                    for cookie, status in [("", 401), ("yes", 403), ("missing", 403), ("error", 500),
+                                           ("viewer" if role == "admin" else "admin", 403)]:
+                        request(port, name, url, cookie, status)
+                    assert len(calls) == before
+                    assert "no-store" in request(port, name, url + "?override=1", role, 200)["Cache-Control"]
+                    assert len(calls) == before + 1 and "Cookie" not in calls[-1]
         if not i and not staged:
             for path in ["/arbor/registry", "/arbor/coordination"]:
                 request(port, "grafana", path, "yes", 302)
