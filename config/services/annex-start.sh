@@ -36,12 +36,19 @@ export ARBOR_ANNEX_PRIMARY=$repo ARBOR_ANNEX_SELECTION="$HOME/next-repository"
 if [[ -f $ARBOR_ANNEX_SELECTION ]]; then
   IFS= read -r selected < "$ARBOR_ANNEX_SELECTION"
   rm -- "$ARBOR_ANNEX_SELECTION"
+  # Native Restart reports the working tree relative to itself.
+  if [[ $selected == . ]]; then
+    IFS= read -r selected < "$HOME/current-repository"
+  fi
   if [[ $selected != "$repo" ]]; then
     [[ $selected == "$HOME/"* ]] || fail 'unexpected repository selection'
     check_repo "$selected" new
     repo=$selected
   fi
 fi
+current=$(mktemp "$HOME/current-repository.XXXXXXXX")
+printf '%s\n' "$repo" > "$current"
+mv -T "$current" "$HOME/current-repository"
 cd "$repo"
 # Keep the lab's tape protections in force even if a disk's config drifts.
 # No external LTFS helper, library mount, devices or container socket is exposed.
