@@ -9,7 +9,9 @@ from authentik.core.models import User
 from authentik.providers.oauth2.models import OAuth2Provider, ScopeMapping
 provider = OAuth2Provider.objects.get(client_id="arbor-romm")
 email = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
-if not provider.property_mappings.filter(pk=email.pk).exists():
+scopes = {ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-" + name).pk
+          for name in ("openid", "profile")}
+if set(provider.property_mappings.values_list("pk", flat=True)) != scopes | {email.pk}:
     raise RuntimeError("Review provider binding")
 prefix = "address = "
 suffix = """.get(request.user.uid)

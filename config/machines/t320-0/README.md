@@ -50,8 +50,8 @@ No runtime state or image cache was inspected during preparation.
 ## RomM sign-in through Authentik
 
 With identity enabled, setting `arbor.services.identity.homepageOnly = false` removes the direct RomM listener and
-sets the browser origin to `https://romm.arbor.home.arpa`. The default web SSO mode uses
-Authentik before the existing RomM login. Keep that mode until account
+sets the browser origin to `https://romm.arbor.home.arpa`. The web gateway uses
+Authentik before the existing RomM login. Native OIDC is enabled by default on T320. For a fresh install, explicitly set `arbor.services.identity.rommOIDC = false;` until account
 ownership is verified. Keep the gateway enabled and set `arbor.services.identity.rommOIDC = true;` for
 native OIDC after completing the following preparation.
 

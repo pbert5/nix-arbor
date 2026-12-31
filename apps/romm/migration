@@ -67,10 +67,11 @@ case "$*" in
     [[ $(database mariadb -NB <<'SQL'
 SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='romm' AND table_type='BASE TABLE' AND engine <> 'InnoDB';
 SELECT COUNT(*) FROM users WHERE LOWER(username) IN ('ash','madeline') AND enabled AND email LIKE '%@%';
+SELECT COUNT(DISTINCT LOWER(username)) FROM users WHERE LOWER(username) IN ('ash','madeline') AND enabled;
 SELECT COUNT(DISTINCT LOWER(TRIM(email))) FROM users WHERE LOWER(username) IN ('ash','madeline');
 SELECT COUNT(*) > 0 FROM users WHERE enabled AND LOWER(role)='admin';
 SQL
-    ) == $'0\n2\n2\n1' ]] || { echo 'Review database engine or household accounts.' >&2; exit 1; }
+    ) == $'0\n2\n2\n2\n1' ]] || { echo 'Review database engine or household accounts.' >&2; exit 1; }
     dir=$(mktemp -d /root/romm-before-oidc.XXXXXXXX)
     cd "$dir"
     echo "Writing protected backup in $dir. Incomplete until verified."
