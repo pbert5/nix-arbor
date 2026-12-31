@@ -5,6 +5,7 @@
   secure ? false,
   homepageOnly ? false,
   network ? "tailscale",
+  mediaNames ? [ ],
 }:
 let
   inherit (lib)
@@ -82,7 +83,7 @@ let
   hosts = mapAttrs (_: addresses: addresses.${network}) cfg.hosts;
   names = builtins.attrNames;
   values = builtins.attrValues;
-  labels = [ "home" ] ++ names hosts ++ mapAttrsToList (_: s: s.dns.label) services;
+  labels = [ "home" ] ++ mediaNames ++ names hosts ++ mapAttrsToList (_: s: s.dns.label) services;
   ports = infrastructure // mapAttrs (_: s: s.port) services;
   eligible = filterAttrs (_: s: s.enable && builtins.elem network s.networks) services;
   published = mapAttrs (
@@ -119,6 +120,7 @@ let
     ${zone} = [ hosts.${cfg.homepageHost} ];
     "home.${zone}" = [ hosts.${cfg.homepageHost} ];
   }
+  // lib.genAttrs (map (name: "${name}.${zone}") mediaNames) (_: [ hosts.t320-0 ])
   // lib.mapAttrs' (host: ip: lib.nameValuePair "${host}.${zone}" [ ip ]) hosts
   // lib.mapAttrs' (_: s: lib.nameValuePair s.fqdn [ hosts.${s.host} ]) (
     filterAttrs (_: s: s.dns.enable) published

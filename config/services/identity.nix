@@ -10,6 +10,12 @@ let
   auth = "${cfg.snapshot.services.auth.url}/application/o";
   central = host == "r640-0";
   seed = if central then "/home/ash/.arbor-identity" else "/var/lib/arbor-identity-seed";
+  mediaHosts =
+    lib.optionals
+      (!central && cfg.identity.mediaAccess && cfg.identity.webSSO && !cfg.identity.homepageOnly)
+      (
+        map (name: "${name}.${cfg.snapshot.zone}") (builtins.attrNames (import ../../apps/media/grants.nix))
+      );
   bootstrap = "arbor-identity-bootstrap.service";
   dependencies = [
     bootstrap
@@ -19,6 +25,11 @@ let
   ) "arbor-depot-key.service";
 in
 {
+  options.arbor.services.identity.mediaAccess = lib.mkOption {
+    type = lib.types.bool;
+    default = import ../../apps/media/access.nix;
+    description = "Publish the T320 media applications through full web SSO.";
+  };
   options.arbor.services.identity.rommOIDC =
     lib.mkEnableOption "RomM OIDC behind the existing web gateway";
   options.arbor.services.identity.grafanaOIDC =
@@ -107,7 +118,7 @@ in
         python3
       ];
       script = ''
-        exec ${pkgs.bash}/bin/bash ${./identity-bootstrap.sh} /var/lib/arbor-identity ${host} ${seed} ${../../tools/arbor}/trust-ca ${config.services.nginx.user}
+        exec ${pkgs.bash}/bin/bash ${./identity-bootstrap.sh} /var/lib/arbor-identity ${host} ${seed} ${../../tools/arbor}/trust-ca ${config.services.nginx.user} ${lib.escapeShellArgs mediaHosts}
       '';
     };
     systemd.services.nginx = {

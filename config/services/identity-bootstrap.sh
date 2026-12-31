@@ -33,7 +33,7 @@ else
   read_seed "$host/key.pem" | openssl pkey -passin pass: -out "$tmp/key.pem"
   source_dir=$tmp
 fi
-for name in arbor.home.arpa home.arbor.home.arpa "$host.arbor.home.arpa"; do
+for name in arbor.home.arpa home.arbor.home.arpa "$host.arbor.home.arpa" "${@:6}"; do
   openssl verify -CAfile "$source_dir/ca.pem" -purpose sslserver -verify_hostname "$name" "$source_dir/fullchain.pem"
 done
 if [[ $host == r640-0 ]]; then

@@ -28,6 +28,8 @@ def bootstrap():
         raise RuntimeError("Check the embedded outpost's Authentik host")
     providers = []
     web = json.loads(environ.get("ARBOR_WEB_APPS") or "{}")
+    media = json.loads(environ.get("ARBOR_MEDIA_APPS") or "{}")
+    web.update(media)
     groups = {slug: "arbor-homepage" for slug in names}
     for name, group in web.items():
         slug = f"arbor-{name}"
@@ -35,12 +37,12 @@ def bootstrap():
         groups[slug] = f"arbor-{group}"
 
     # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
-    # Existing deployments already have the web batch. Install the new
-    # T320 provider independently without replaying existing grants.
-    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}}
+    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}, "arbor-media.yaml": {}}
     for slug, group in groups.items():
         file = {"arbor-homepage": "arbor.yaml", "arbor-annex": "arbor-annex.yaml"}.get(
             group, "arbor-web.yaml")
+        if slug.removeprefix("arbor-") in media:
+            file = "arbor-media.yaml"
         batches[file][slug] = group
     for file, batch in batches.items():
         if not batch or Application.objects.filter(slug__in=batch).exists():
@@ -65,6 +67,8 @@ def bootstrap():
         if any(group.roles.exists() or group.parents.exists()
                for group in Group.objects.filter(name__in=set(groups.values()))):
             raise RuntimeError("Review nested or privileged application groups")
+        if media and Group.objects.filter(parents__name="arbor-whisparr").exists():
+            raise RuntimeError("Whisparr requires direct membership in its dedicated group")
         configure_recovery(*configure_passkeys())
         for group in ("family", "friends", "gaming", "administrators"):
             cohort, _ = Group.objects.get_or_create(name="arbor-" + group)

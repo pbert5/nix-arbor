@@ -4,6 +4,34 @@
   lib,
 }:
 let
+  media = import ../../apps/media/grants.nix;
+  mediaNames = builtins.attrNames media;
+  mediaConfig =
+    host: enabled:
+    (config.flake.nixosConfigurations.${host}.extendModules {
+      modules = [ { arbor.services.identity.mediaAccess = enabled; } ];
+    }).config;
+  checkMedia =
+    host: enabled: c:
+    let
+      s = c.arbor.services.snapshot;
+      sites = c.services.nginx.virtualHosts;
+      mounts = c.virtualisation.oci-containers.containers.arbor-authentik-worker.volumes;
+    in
+    (host != "r640-0" || (lib.any (lib.hasSuffix ":/blueprints/arbor-media.yaml:ro") mounts) == enabled)
+    && lib.all (
+      name:
+      let
+        fqdn = "${name}.${s.zone}";
+      in
+      (s.records.${fqdn} or null) == (if enabled then [ s.hosts.t320-0 ] else null)
+      && (
+        if host == "r640-0" then
+          (builtins.elem fqdn sites."t320-0.${s.zone}".serverAliases) == enabled
+        else
+          (sites ? ${fqdn}) == enabled
+      )
+    ) mediaNames;
   annexSockets = c: lib.filter (lib.hasPrefix "arbor-annex") (builtins.attrNames c.systemd.sockets);
   stagedLogin =
     host: option:
@@ -96,9 +124,11 @@ let
       lib.genAttrs [ "r640-0" "t320-0" ] (
         host:
         let
-          c = config.flake.nixosConfigurations.${host}.config;
+          c = mediaConfig host true;
           s = c.arbor.services.snapshot;
         in
+        assert checkMedia host true c;
+        assert checkMedia host false (mediaConfig host false);
         assert c.services.homepage-dashboard.enable == (host == "r640-0");
         assert c.services.coredns.enable && c.services.nginx.enable;
         assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
@@ -140,6 +170,7 @@ let
             && c.virtualisation.oci-containers.containers.romm.environment.DISABLE_USERPASS_LOGIN == "false"
           );
         {
+          inherit media;
           annex = "${c.system.build.arborAnnex}/bin";
           start = ../../config/services/annex-start.sh;
           repos = (import ../../config/services/annex-inventory.nix).${host};
@@ -206,12 +237,13 @@ pkgs.runCommand "arbor-identity"
     ];
   }
   ''
-    bash ${../../scripts/arbor-identity-ca} "$PWD/pki"
+    bash ${../../scripts/arbor-identity-ca} "$PWD/pki" ${lib.escapeShellArgs mediaNames}
     bootstrap() {
       bash ${../../config/services/identity-bootstrap.sh} "$PWD/$1" "$2" "$PWD/pki" ${../../tools/arbor}/trust-ca "$(id -un)"
     }
     bootstrap central r640-0
     bootstrap remote t320-0
+    if bash ${../../config/services/identity-bootstrap.sh} "$PWD/remote" t320-0 "$PWD/pki" unused "$(id -un)" missing.arbor.home.arpa; then exit 1; fi
     test -s central/public/index.html
     test ! -e remote/authentik
     test "$(stat -c %a central/authentik/bootstrap.env)" = 600

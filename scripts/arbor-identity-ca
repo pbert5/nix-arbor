@@ -16,6 +16,7 @@ issue() {
   shift
   mkdir "$host"
   for name in home t320-0 "$@"; do
+    [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 1
     sans+=",DNS:$name.arbor.home.arpa"
   done
   openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
@@ -29,6 +30,7 @@ issue() {
 }
 # R640 also terminates outpost subrequests from the T320 RomM proxy.
 issue r640-0 r640-0 auth launcher depot munda grafana
-issue t320-0 romm
+# Additional T320 DNS labels may be supplied when creating a fresh deployment.
+issue t320-0 romm "${@:2}"
 openssl x509 -in ca.pem -outform DER -out Arbor-Home-CA.cer
 openssl x509 -in ca.pem -noout -fingerprint -sha256
