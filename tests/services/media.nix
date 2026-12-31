@@ -5,7 +5,10 @@ let
   ports = import ../../apps/media/ports.nix;
   grants = import ../../apps/media/grants.nix;
   images = builtins.fromJSON (builtins.readFile ../../apps/media/images.json);
-  expected = builtins.attrNames (removeAttrs images [ "gluetun" ]);
+  servicesByImage = images // {
+    privatequeue = images.qbittorrent;
+  };
+  expected = builtins.attrNames (removeAttrs servicesByImage [ "gluetun" ]);
   check =
     downloads: privateDownloads:
     let
@@ -21,11 +24,11 @@ let
         name:
         let
           app = services.${name};
-          private = name == "whisparr";
+          private = name == "whisparr" || name == "privatequeue";
           online = if private then privateDownloads else downloads;
           gateway = if private then "gluetun-private" else "gluetun";
         in
-        app.image == images.${name}
+        app.image == servicesByImage.${name}
         && !(app ? ports || app ? networks || app ? devices || app ? cap_add || app ? privileged)
         && lib.all (
           v:
@@ -41,7 +44,7 @@ let
             app.network_mode == "service:${gateway}"
             && app.restart == "no"
             && app.depends_on.${gateway}.condition == "service_healthy"
-            && services.${gateway}.environment.FIREWALL == "on"
+            && services.${gateway}.environment.FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT == "on"
             && services.${gateway}.image == images.gluetun
           else
             app.network_mode == "none" && !(app ? depends_on)
@@ -54,18 +57,21 @@ in
 assert lib.all (ref: builtins.match ".+@sha256:[a-f0-9]{64}" ref != null) (
   builtins.attrValues images
 );
-assert builtins.length expected == 17;
+assert builtins.length expected == 18;
 assert builtins.attrNames ports == builtins.attrNames grants;
 assert lib.allUnique (builtins.attrValues ports);
 assert
   builtins.attrNames (
-    removeAttrs images [
+    removeAttrs servicesByImage [
       "gluetun"
       "kometa"
     ]
   ) == builtins.attrNames grants;
 assert
-  grants.whisparr == "whisparr" && lib.count (x: x == "whisparr") (builtins.attrValues grants) == 1;
+  (builtins.attrNames (lib.filterAttrs (_: group: group == "whisparr") grants)) == [
+    "privatequeue"
+    "whisparr"
+  ];
 assert check false false && check true false && check false true && check true true;
 pkgs.runCommand "arbor-media" { } ''
   for script in ${../../apps/media}/{arbor-app,init-recyclarr,release,verify}; do

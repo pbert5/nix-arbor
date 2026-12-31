@@ -42,6 +42,10 @@ let
       environment.WEBUI_PORT = toString ports.qbittorrent;
       volumes = [ (bind "${data}/public/downloads" "/data/downloads") ];
     };
+    privatequeue = {
+      environment.WEBUI_PORT = toString ports.privatequeue;
+      volumes = [ (bind "${data}/private/downloads" "/data/downloads") ];
+    };
     tautulli = { };
     lidarr.volumes = [ shared ];
     sabnzbd.volumes = [ (bind "${data}/public/downloads" "/data/downloads") ];
@@ -83,6 +87,11 @@ let
     };
     kavita = {
       user = "34760:34760";
+      # The stock first start tries to remove a root-owned file after moving it.
+      command = [
+        "-ec"
+        "if [ ! -e config/appsettings.json ]; then cp appsettings-init.json config/appsettings.json; fi; exec /bin/bash /entrypoint.sh"
+      ];
       configPath = "/kavita/config";
       volumes = [ (bind "${data}/public/library/books" "/books") ];
     };
@@ -90,14 +99,14 @@ let
   service =
     name: app:
     let
-      private = name == "whisparr";
+      private = name == "whisparr" || name == "privatequeue";
       uid = if private then "34761" else "34760";
       online = if private then privateDownloads else downloads;
       gateway = if private then "gluetun-private" else "gluetun";
     in
     (removeAttrs app [ "configPath" ])
     // {
-      image = images.${name};
+      image = if name == "privatequeue" then images.qbittorrent else images.${name};
       network_mode = if online then "service:${gateway}" else "none";
       # Never let Docker restart clients independently of a healthy tunnel.
       restart = if online then "no" else "unless-stopped";
@@ -125,7 +134,7 @@ let
     environment = {
       VPN_SERVICE_PROVIDER = "custom";
       VPN_TYPE = "wireguard";
-      FIREWALL = "on";
+      FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT = "on";
       TZ = timezone;
     };
     volumes = [

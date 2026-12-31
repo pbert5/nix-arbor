@@ -27,10 +27,10 @@ if [[ ! -e ../recyclarr-secrets && ! -e ../current ]]; then
   echo 'Recyclarr pending initial credentials' >&2
   mapfile -t targets < <(jq -r '.services | keys[] | select(. != "recyclarr")' compose.json)
 else
-for file in ../recyclarr-secrets/{api,password}; do
-  [[ -s $file && -f $file && ! -L $file && $(stat -c %u:%a "$file") == 34760:400 ]] ||
-    { echo "Initialize or restore protected Recyclarr secrets" >&2; exit 1; }
-done
+  for file in ../recyclarr-secrets/{api,password}; do
+    [[ -s $file && -f $file && ! -L $file && $(stat -c %u:%a "$file") == 34760:400 ]] ||
+      { echo "Initialize or restore protected Recyclarr secrets" >&2; exit 1; }
+  done
 fi
 for vpn in gluetun gluetun-private; do
   if jq -e --arg name "$vpn" '.services | has($name)' compose.json >/dev/null; then
@@ -52,7 +52,7 @@ while IFS=$'\t' read -r app src; do
   [[ $src == "$state/"* || $src == "$data/"* ]] || continue
   [[ $(realpath -m "$src") == "$src" ]]
   uid=34760
-  if [[ $app == whisparr ]]; then uid=34761; fi
+  if [[ $app == whisparr || $app == privatequeue ]]; then uid=34761; fi
   if [[ ! -d $src ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$src"; fi
 done < <(jq -r '.services|to_entries[]|.key as $app|.value.volumes[]|[$app,.source]|@tsv' compose.json | sort -t$'\t' -k2)
 for dir in "$data/public/library"/{movies,tv,music,books,audiobooks,podcasts} "$data/private"/{library,downloads}; do

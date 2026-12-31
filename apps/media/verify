@@ -3,7 +3,8 @@ set -euo pipefail
 echo "T320 media $(cat revision)"
 compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
 if [[ $1 == status ]]; then
-  "${compose[@]}" ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Networks}}'
+  printf 'SERVICE\tSTATE\tHEALTH\tNETWORK\n'
+  "${compose[@]}" ps -a --format '{{.Service}}\t{{.State}}\t{{.Health}}\t{{.Networks}}'
   exit
 fi
 check() {
@@ -29,7 +30,9 @@ check() {
   fi
   port=$(jq -r --arg app "$app" '.[$app] // empty' ports.json)
   if [[ -n $port ]]; then
-    "${ns[@]}" nc -z -w 2 127.0.0.1 "$port" || { echo "$app waiting on $port"; return 1; }
+    local code
+    code=$("${ns[@]}" curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$port/") || return 1
+    [[ $code =~ ^([23][0-9][0-9]|401|403)$ ]] || { echo "$app returned HTTP $code"; return 1; }
   fi
   echo "$app $mode OK"
 }

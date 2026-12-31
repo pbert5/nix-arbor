@@ -398,7 +398,7 @@ try:
             request(port, "", "/", "yes", 404)
             request(port, host, "/?a=1", "", 308)
         if i and web:
-            assert media["whisparr"] == "whisparr" and list(media.values()).count("whisparr") == 1
+            assert {name for name, group in media.items() if group == "whisparr"} == {"whisparr", "privatequeue"}
             assert media["recyclarr"] == "media-admins"
             for name, grant in media.items():
                 before = len(calls)

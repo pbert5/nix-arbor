@@ -11,6 +11,7 @@
   sabnzbd = 8080;
   jellyfin = 8096;
   whisparr = 6969;
+  privatequeue = 8082;
   recyclarr = 7982;
   tdarr = 8265;
   audiobookshelf = 80;

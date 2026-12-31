@@ -15,4 +15,5 @@
   bazarr = "media-admins";
   tdarr = "media-admins";
   whisparr = "whisparr";
+  privatequeue = "whisparr";
 }
