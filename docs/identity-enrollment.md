@@ -206,10 +206,15 @@ address or deleting the account. Remove memberships and revoke sessions too.
   outstanding tokens and end application-local sessions separately. Verify
   a previously signed-in browser and a fresh browser both lose access.
 * Review **Events → Logs** for model creation, updates, deletion, sign-ins and
-  failed sign-ins. Shell changes are attributed to `authentik-shell`. Record
-  the operator and reason separately without sensitive values. Check effective
-  memberships, sessions and recovery device readiness after each change.
+  failed sign-ins. For membership changes through the group API, check the
+  administrator, group and request path for add or remove. The event may
+  omit the affected member. Shell approval and revocation of verified email
+  claims record a scope mapping update by `authentik-shell`. Record the human
+  operator, affected account, action and reason separately without passwords,
+  links or tokens. Check effective memberships, sessions and recovery device
+  readiness after each change.
 
 Run `tests/services/authentik-mfa.sh` with Docker, Nix, jq and the pinned
-images already cached to exercise isolated onboarding, MFA, recovery, revocation
-and verified claims. The test never mounts live data or publishes a port.
+images already cached to exercise isolated onboarding, MFA, recovery, verified
+claims, selective session revocation, deactivation and audit events.
+The test never mounts live data or publishes a port.

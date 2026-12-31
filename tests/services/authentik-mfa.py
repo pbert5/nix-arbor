@@ -140,6 +140,47 @@ def test_invitation(personal_admin=False):
     print("PASS", action, "enrolls MFA and sets password without a session")
 
 
+def admin_client():
+    from rest_framework.test import APIClient
+
+    admin = APIClient()
+    admin.force_authenticate(user=User.objects.get(username="akadmin"))
+    return admin
+
+
+def test_admin_audit():
+    from authentik.events.models import Event, EventAction
+
+    actor = User.objects.get(username="akadmin")
+    admin = admin_client()
+    user = User.objects.create_user(username="session-test", name="Test",
+                                    email="session-test@example.invalid")
+    group = Group.objects.get(name="arbor-gaming")
+    for operation, member in (("add", True), ("remove", False)):
+        path = reverse(f"authentik_api:group-{operation}-user", kwargs={"pk": group.pk})
+        events = Event.objects.filter(
+            action=EventAction.MODEL_UPDATED, user__pk=actor.pk, user__username=actor.username,
+            context__model__model_name="group", context__model__pk=group.pk.hex,
+            context__http_request__path=path, context__http_request__method="POST")
+        before = events.count()
+        assert admin.post(path, {"pk": user.pk}, content_type="application/json").status_code == 204
+        assert group.users.filter(pk=user.pk).exists() == member
+        assert events.count() == before + 1
+    print("PASS API membership grant and removal record the administrator, operation and group")
+
+    mapping, _ = read_claims()
+    changes = Event.objects.filter(
+        action=EventAction.MODEL_UPDATED, user__username="authentik-shell",
+        context__model__model_name=mapping._meta.model_name, context__model__pk=mapping.pk.hex)
+    for operation, approved in (("verify-email", True), ("revoke-email", False)):
+        before = changes.count()
+        account(operation, user.username)
+        mapping.refresh_from_db()
+        assert mapping.evaluate(user, None)["email_verified"] == approved
+        assert changes.count() == before + 1
+    print("PASS Arbor email approval and revocation record shell updates to the scope mapping")
+
+
 def test_access():
     grants = {
         "homepage": {"arbor-home", "arbor-r640-0"},
@@ -221,7 +262,9 @@ def test_passkey():
         user=user, confirmed=True, sign_count=0, rp_id="testserver",
         public_key=bytes_to_base64url(credential.cose_public_key),
         credential_id=bytes_to_base64url(credential.credential_id))
-    for verified in (False, True):
+    browsers = []
+    sessions = AuthenticatedSession.objects.filter(user=user)
+    for verified in (False, True, True):
         client = Client()
         start = request(client, slug)
         assert start["component"] == "ak-stage-authenticator-validate"
@@ -244,16 +287,28 @@ def test_passkey():
         if not verified:
             assert reply["component"] == "ak-stage-authenticator-validate"
         else:
-            bootstrap()
+            if not browsers:
+                target = sessions.get()
+                bootstrap()
+            browsers.append(client)
             assert WebAuthnDevice.objects.filter(user=user, confirmed=True).exists()
             assert client.get("/api/v3/core/users/me/").json()["user"]["username"] == user.username
     print("PASS discoverable passkey login, verified assertion required, strict mode upgraded twice")
 
+    first, second = browsers
+    me = "/api/v3/core/users/me/"
+    assert sessions.count() == 2
+    assert first.get(me).json()["user"]["username"] == user.username
+    path = reverse("authentik_api:authenticatedsession-detail", kwargs={"uuid": target.uuid})
+    assert admin_client().delete(path).status_code == 204
+    assert sessions.count() == 1 and not sessions.filter(uuid=target.uuid).exists()
+    assert first.get(me).status_code == 403
+    assert second.get(me).json()["user"]["username"] == user.username
+    print("PASS admin API revokes one passkey session and preserves the same user's other session")
+
 
 def test_admin_setup():
-    from rest_framework.test import APIClient
-    admin = APIClient()
-    admin.force_authenticate(user=User.objects.get(username="akadmin"))
+    admin = admin_client()
     ash, madeline = [User.objects.get(username=name) for name in HOUSEHOLD]
     for user in (ash, madeline):
         assert user.type == "internal" and user.is_active and not user.is_superuser
@@ -360,6 +415,7 @@ def test_household():
 
 
 with transaction.atomic():
+    test_admin_audit()
     test_access()
     test_flows()
     test_invitation()
