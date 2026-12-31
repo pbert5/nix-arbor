@@ -16,8 +16,16 @@ cat > "$tmp/ssh" <<'MOCK'
 #!/usr/bin/env bash
 echo "$*" >> "$calls"
 case "$1" in
-  root@root-evolver) echo eVolver ;;
-  ash@t320-0) echo "${HOST_RESULT:-t320-0}" ;;
+  -o)
+    [[ $2 == BatchMode=yes && $4 == hostname && $5 == -s ]] || exit 1
+    [[ $3 != "${ROOT_SSH_FAILURE:-}" ]] || exit 255
+    case "$3" in
+      root@root-evolver) echo eVolver ;;
+      root@t320-0) echo "${HOST_RESULT:-t320-0}" ;;
+      root@r640-0) echo r640-0 ;;
+      *) exit 1 ;;
+    esac
+    ;;
   r640-0) [[ $2 == *"--check"* ]] ;;
   *) exit 1 ;;
 esac
@@ -64,19 +72,27 @@ git -c user.name=Test -c user.email=test@example.org commit -qm fixture
 ref="git+file://$PWD?rev=$(git rev-parse HEAD)"
 : > "$calls"
 tools/machines/deploy r640-0 evolver
+grep -Fx -- '-o BatchMode=yes root@r640-0 hostname -s' "$calls"
 grep -Fx "run .#deploy-rs -- --targets $ref#r640-0 $ref#eVolver" "$calls"
 export ORIGIN=r640-0
 revision=$(git rev-parse HEAD)
 : > "$calls"
 tools/machines/deploy r640-0 t320-0
 grep -Fx "local --expected-head $revision --check" "$calls"
-grep -Fx 'ash@t320-0 hostname -s' "$calls"
+grep -Fx -- '-o BatchMode=yes root@t320-0 hostname -s' "$calls"
+! grep -Eq '(^r640-0 |root@r640-0)' "$calls" || exit 1
 grep -Fx "run .#deploy-rs -- --targets $ref#t320-0" "$calls"
 grep -Fx "build --no-link $ref#nixosConfigurations.r640-0.config.system.build.toplevel" "$calls"
 [[ $(wc -l < "$calls") == 5 && $(tail -1 "$calls") == "local --expected-head $revision" ]]
 : > "$calls"
 tools/machines/deploy r640-0
 [[ $(wc -l < "$calls") == 2 && $(tail -1 "$calls") == "local --expected-head $revision" ]]
+: > "$calls"
+result=0
+ROOT_SSH_FAILURE=root@t320-0 tools/machines/deploy r640-0 t320-0 || result=$?
+[[ $result == 255 ]]
+! grep -Eq '^(build|run) ' "$calls" || exit 1
+! grep -Fxq "local --expected-head $revision" "$calls" || exit 1
 for failure in CHECK_RESULT BUILD_RESULT NIX_RESULT; do
   : > "$calls"
   result=0

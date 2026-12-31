@@ -1,15 +1,20 @@
 { inputs, self, ... }:
 let
   node =
-    name: hostname: sshUser:
+    name: hostname:
     let
       machine = self.nixosConfigurations.${name};
       system = machine.pkgs.stdenv.hostPlatform.system;
     in
     assert machine.config.networking.hostName == name;
     {
-      inherit hostname sshUser;
-      interactiveSudo = sshUser != "root";
+      inherit hostname;
+      sshUser = "root";
+      interactiveSudo = false;
+      sshOpts = [
+        "-o"
+        "BatchMode=yes"
+      ];
       remoteBuild = true;
       profiles.system = {
         user = "root";
@@ -20,9 +25,9 @@ in
 {
   # Only real machines with an established remote access route.
   flake.deploy.nodes = {
-    eVolver = node "eVolver" "root-evolver" "root";
-    r640-0 = node "r640-0" "r640-0" "ash";
-    t320-0 = node "t320-0" "t320-0" "ash";
+    eVolver = node "eVolver" "root-evolver";
+    r640-0 = node "r640-0" "r640-0";
+    t320-0 = node "t320-0" "t320-0";
   };
 
   perSystem = { system, ... }: {

@@ -52,19 +52,22 @@ tools/machines/deploy evolver r640-0
 the machines. The live command verifies hosts and deploys the named machines
 without asking for confirmation. The pinned deploy-rs builds remote targets
 in parallel and activates them in order with rollback enabled. The hosts
-need working SSH aliases and remote Nix builds. eVolver uses `root-evolver`.
-`t320-0` and `r640-0` use Ash's SSH login and prompt for sudo.
-The T320 route assumes the R640 SSH configuration. Desktop uses a separate
+need working root SSH and remote Nix builds. The root SSH preflight uses keys
+already available to the invoking SSH client and fails before activation if
+authentication fails. eVolver uses `root-evolver` and T320 uses `root@t320-0`
+with R640's deployment key. The first T320 rollout needs to install that key
+through the existing local switch. Desktop uses a separate
 `t320-0-desktop` alias that this command does not select. Before including
 T320, complete the [T320 operator checks](../config/machines/t320-0/README.md#operator-action-after-review-and-integration).
 Deploy T320 only once the legacy NFS export and annex listener are no longer needed.
 
 Including `r640-0` requires clean tracked files. The whole batch uses the
 current commit. From another machine, R640’s primary checkout must match
-that commit. From R640 itself, run in the primary checkout. The script
-checks storage and builds R640 locally before starting remote deployments
-without SSH to itself. After the remote machines succeed,
-it runs the local switch with sudo and records rollback details. Remote
+that commit and allow the caller's key for `root@r640-0` activation. From
+R640 itself, run in the primary checkout. The script checks the local
+hostname and storage and builds R640 locally before starting remote
+deployments. After the remote machines succeed, the local switch saves
+rollback details and activates R640 in one sudo call if needed. Remote
 machines may already be active if the local switch fails.
 Desktop recovery and canary configurations are excluded.
 
@@ -79,10 +82,10 @@ without activation use `dry-run` or `remote-dry-run`. Use `switch` or
 | `r640-0` | `tools/machines/r640-0/switch` | `tools/machines/r640-0/remote-switch` |
 | `eVolver` | `tools/machines/evolver/switch` | `tools/machines/evolver/remote-switch` |
 
-On `r640-0`, the legacy switch guard requires the primary `main` checkout and
+On `r640-0`, the switch guard requires the primary checkout and
 its expected storage mounts. A dirty checkout triggers a warning, and local
 switches use the working tree, including changes to tracked files. The remote
-command uses SSH alias `r640-0` and requires the remote primary `main` to match
+command uses SSH alias `r640-0` and requires the remote primary checkout to match
 the invoking checkout's committed HEAD. It uses that committed revision and
 its dry run builds on `r640-0`.
 

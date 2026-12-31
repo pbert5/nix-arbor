@@ -29,6 +29,7 @@
     "deployment"
     "r640EvolverDeployer"
   ];
+  users.users.root.openssh.authorizedKeys.keys = (import ../../access).r640EvolverDeployerKeys;
   boot.loader.grub.enable = lib.mkForce false;
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 10;

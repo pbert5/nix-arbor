@@ -70,12 +70,15 @@ for name in "${names[@]}"; do
   case $name in
     r640-0)
       if $local_r640; then continue; fi
-      targets+=("$flake#r640-0")
-      continue ;;
+      destination=root@r640-0 ;;
     eVolver) destination=root@root-evolver ;;
-    t320-0) destination=ash@t320-0 ;;
+    t320-0) destination=root@t320-0 ;;
   esac
-  host=$(ssh "$destination" hostname -s)
+  host=$(ssh -o BatchMode=yes "$destination" hostname -s) || {
+    status=$?
+    printf 'Root SSH preflight failed for %s. Check the deployment key and SSH host configuration.\n' "$destination" >&2
+    exit "$status"
+  }
   [[ $host == "$name" ]] || { printf 'Expected %s, found %s\n' "$name" "$host" >&2; exit 1; }
   targets+=("$flake#$name")
 done

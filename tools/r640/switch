@@ -9,7 +9,7 @@ Usage: ./tools/r640/switch [--expected-head COMMIT] [--check | --dry-run]
               Require this full Git HEAD and use it as the flake revision.
   --check     Validate checkout, host, flake output, and mounted storage only.
   --dry-run   Run the same checks and build the exact r640-0 system closure.
-  no option   Prompt for sudo, preserve rollback details, and activate r640-0.
+  no option   Save rollback details and activate r640-0 with one sudo call if needed.
 
 Run from the primary Nix Arbor checkout on host r640-0, on any branch.
 A dirty checkout triggers a warning.
@@ -121,13 +121,10 @@ printf 'Codex before:   %s\n' "$before_codex"
 printf 'codex-switch before: %s\n' "$before_codex_switch"
 printf 'Rollback note:  %s\nRollback command: %s\n' "$rollback_file" "$recovery_command"
 printf 'System generations before switch:\n%s\n' "$generations"
-printf 'Sudo may prompt for your password before activation.\n'
-sudo -v
-sudo install -d -m 0700 /var/lib/nix-arbor-r640-switch
 if [[ -z $expected_head ]]; then
   head=$(git -C "$repo_root" rev-parse --verify HEAD)
 fi
-{
+rollback_details=$(
   printf 'timestamp_utc=%s\n' "$timestamp"
   printf 'checkout=%s\nbranch=%s\nhead=%s\nflake=%s\n' "$repo_root" "$branch" "$head" "$flake_ref"
   printf 'current_system=%s\nbooted_system=%s\nsystem_profile=%s\n' "$current_system" "$booted_system" "$profile_system"
@@ -135,9 +132,19 @@ fi
   printf 'codex_switch_before=%s\n' "$before_codex_switch"
   printf 'rollback_command=%s\n' "$recovery_command"
   printf '\nSystem generations before switch:\n%s\n' "$generations"
-} | sudo tee "$rollback_file" >/dev/null
+)
 
-sudo nixos-rebuild switch --flake "$flake_ref"
+privilege=()
+if (( EUID != 0 )); then
+  privilege=(sudo)
+  printf 'Sudo may prompt for your password before activation.\n'
+fi
+"${privilege[@]}" bash -ec '
+  rollback_file=$1
+  install -d -m 0700 "${rollback_file%/*}"
+  (umask 077; printf "%s\n" "$2" > "$rollback_file")
+  exec nixos-rebuild switch --flake "$3"
+' bash "$rollback_file" "$rollback_details" "$flake_ref"
 
 [[ -x $system_codex ]] || fail "activation completed, but $system_codex is missing"
 after_codex=$("$system_codex" --version | head -n 1) || fail 'activation completed, but system codex --version failed'

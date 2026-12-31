@@ -18,14 +18,11 @@ commands use the working tree and warn when it is dirty. An explicit
 ```
 
 `--check` runs preflight only. `--dry-run` builds the exact system closure but
-does not prompt for sudo or activate it. A normal invocation prompts with
-`sudo -v`, records the active, booted, and profile system paths plus the
-available system generations and rollback command under
-`/var/lib/nix-arbor-r640-switch/`, then runs:
-
-```sh
-sudo nixos-rebuild switch --flake /home/ash/documents/nix-arbor#r640-0
-```
+does not prompt for sudo or activate it. After checking the local hostname
+and storage, activation uses a single sudo call if needed. The privileged
+shell records the active, booted, and profile system paths, available system
+generations, and rollback command under `/var/lib/nix-arbor-r640-switch/`,
+then runs `nixos-rebuild switch`.
 
 After activation, it reports the installed `codex --version`. To roll back,
 use the exact command printed by the script, normally:

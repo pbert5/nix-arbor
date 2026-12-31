@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export MOCK_PRIMARY="$tmp/r640"
 export MOCK_HEAD=0123456789abcdef0123456789abcdef01234567
-export MOCK_CALLS="$tmp/calls" MOCK_ROLLBACK="$tmp/rollback"
+export MOCK_CALLS="$tmp/calls" MOCK_ROLLBACK="$tmp/rollback/record.txt"
 checkout="$tmp/invoking checkout"
 mkdir -p "$tmp/bin" "$checkout/tools/r640" "$MOCK_PRIMARY/tools/r640" \
   "$MOCK_PRIMARY/mypool/"{docker_data,nix-build} \
@@ -20,6 +20,8 @@ cp -a "$checkout/tools/machines" "$MOCK_PRIMARY/tools/"
 sed -e 's|/home/ash/documents/nix-arbor|$MOCK_PRIMARY|g' \
   -e 's|/mypool|$MOCK_PRIMARY/mypool|g' \
   -e 's|/run/current-system/sw/bin|$MOCK_PRIMARY/current-system/bin|g' \
+  -e 's|/var/lib/nix-arbor-r640-switch/$timestamp.txt|$MOCK_ROLLBACK|g' \
+  -e 's|EUID != 0|${MOCK_EUID:-1000} != 0|g' \
   "$root/tools/r640/switch" > "$MOCK_PRIMARY/tools/r640/switch"
 cat > "$MOCK_PRIMARY/current-system/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
@@ -109,8 +111,8 @@ case $command in
   nix-env) printf '1 fixture generation\n' ;;
   sudo)
     case "$1" in
-      -v|install|nixos-rebuild) ;;
-      tee) cat > "$MOCK_ROLLBACK" ;;
+      bash) exec "$@" ;;
+      nixos-rebuild) ;;
       *) exit 92 ;;
     esac
     ;;
@@ -262,8 +264,8 @@ output 'branch=detached'
 no_activation
 run 0 env MOCK_MOVED_HEAD="$moved_head" "$r640_remote"
 called 'ssh<-t><r640-0>'
-called 'sudo<-v>'
-called "sudo<nixos-rebuild><switch><--flake><$r640_pin#r640-0>"
+[[ $(grep -c '^sudo<' "$MOCK_CALLS") == 1 ]]
+called "nixos-rebuild<switch><--flake><$r640_pin#r640-0>"
 grep -Fxq "head=$MOCK_HEAD" "$MOCK_ROLLBACK"
 grep -Fxq "flake=$r640_pin#r640-0" "$MOCK_ROLLBACK"
 grep -Fxq "rollback_command=sudo nixos-rebuild switch --rollback --flake $MOCK_PRIMARY#r640-0" "$MOCK_ROLLBACK"
@@ -272,7 +274,19 @@ run 1 env MOCK_CODEX_VERSION=0.0.0 "$r640_remote"
 output 'activated Codex is 0.0.0, expected 1.2.3'
 
 run 0 env MOCK_HOST=r640-0 MOCK_MOVED_HEAD="$moved_head" "$r640"
-called "sudo<nixos-rebuild><switch><--flake><$MOCK_PRIMARY#r640-0>"
+[[ $(grep -c '^sudo<' "$MOCK_CALLS") == 1 ]]
+called "nixos-rebuild<switch><--flake><$MOCK_PRIMARY#r640-0>"
 grep -Fxq "head=$moved_head" "$MOCK_ROLLBACK"
+
+run 1 env MOCK_HOST=r640-0 MOCK_ROLLBACK="$tmp/rollback" "$r640"
+! grep -q '^nixos-rebuild<' "$MOCK_CALLS" || exit 1
+
+run 0 env MOCK_HOST=r640-0 MOCK_EUID=0 "$r640"
+! grep -q '^sudo<' "$MOCK_CALLS" || exit 1
+called "nixos-rebuild<switch><--flake><$MOCK_PRIMARY#r640-0>"
+
+run 1 env MOCK_HOST=wrong "$r640"
+output 'host must be r640-0'
+no_activation
 
 printf 'Machine switch contract checks passed.\n'
