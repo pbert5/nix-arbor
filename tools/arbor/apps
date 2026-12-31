@@ -4,7 +4,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$root"
 usage() {
   echo 'Usage: tools/arbor/apps {status|build|deploy|reconcile} [warhammer|depot|munda|launcher|homepage|romm]'
-  echo 'Default target is Warhammer. Homepage and RomM support status and build only.'
+  echo 'Default target is Warhammer. RomM supports status and build only.'
 }
 fail() { echo "arbor apps: $*" >&2; exit 1; }
 if (( $# > 2 )); then usage >&2; exit 2; fi
@@ -16,16 +16,11 @@ case $action in
   *) usage >&2; exit 2 ;;
 esac
 case $target in
-  homepage|romm)
-    if [[ $target == homepage ]]; then
-      host=r640-0
-      output='environment.etc."homepage-dashboard/services.yaml".source'
-      unit=homepage-dashboard
-    else
-      host=t320-0
-      output='systemd.units."podman-romm.service".unit'
-      unit=podman-romm
-    fi
+  homepage) exec "$root/apps/homepage/arbor-app" "$action" ;;
+  romm)
+    host=t320-0
+    output='systemd.units."podman-romm.service".unit'
+    unit=podman-romm
     case $action in
       status)
         echo "$target is system-managed on $host"

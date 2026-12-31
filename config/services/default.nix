@@ -81,6 +81,7 @@ in
   imports = [
     ./identity.nix
     ./authentik.nix
+    ../../apps/homepage/release.nix
   ];
   options.arbor.services = {
     snapshot = lib.mkOption {

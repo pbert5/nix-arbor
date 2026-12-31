@@ -39,12 +39,37 @@ checkout and actual image revisions. The Warhammer guard checks both parent
 and vendor ancestry and saved release records. Use forward reverts for
 recovery. Direct Docker access and edits to bind mounts bypass this guard.
 
-Homepage and RomM retain their NixOS lifecycle. Run `tools/arbor/apps build
-homepage` for the dashboard service list or `tools/arbor/apps build romm`
-for the T320 Podman unit. Use status with either target for host ownership
-and local service state. Neither command updates a container image. Authentik,
-credentials, proxy policy, widget services, storage and databases remain
-host-managed.
+### Homepage on R640
+
+After one `tools/r640/switch` from a clean, committed Arbor checkout,
+the new polkit rule grants ash passwordless restart of homepage-dashboard only.
+The dashboard still runs as a sandboxed dynamic user. The activation
+creates /var/lib/arbor-homepage and supplies the initial release.
+Subsequent app releases need neither sudo nor a system rebuild.
+
+```sh
+tools/arbor/apps status homepage
+tools/arbor/apps build homepage
+tools/arbor/apps deploy homepage
+tools/arbor/apps reconcile homepage
+```
+
+Use `./arbor-app` with the same verbs from apps/homepage. Build previews
+the working tree. Deploy requires a clean commit and builds the Homepage
+executable and all nine configuration files from that exact revision.
+The release link in /var/lib/arbor-homepage selects a Nix store bundle.
+The app resolves it once per start. A lock serializes releases. Unchanged
+bundles need no restart. If the new service fails its health check the
+tool selects the previous bundle and restarts it. Check status before
+retrying. Keep the per-revision links in releases/ as Nix GC roots.
+
+The operator switch reconciles Homepage separately from Docker. Older
+switches keep newer releases, divergent histories stop, and dirty local
+switches skip app updates. Use a new revert commit for intentional rollback.
+The system still owns ports, allowed hosts, proxies, Authentik, widget
+credentials and service permissions. Changes to those require a switch.
+RomM remains system-managed. Use `tools/arbor/apps build romm` for the
+T320 Podman unit.
 
 ### Shared paths
 

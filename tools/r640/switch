@@ -164,6 +164,11 @@ if (( EUID == 0 )); then
 elif [[ $(git -C "$repo_root" rev-parse HEAD) != "$head" ]]; then
   fail "system activated but Arbor HEAD changed. Skipping app reconciliation."
 else
+  if [[ -z $checkout_status || -n $expected_head ]]; then
+    "$repo_root/tools/arbor/apps" reconcile homepage || fail "system activated, Homepage reconciliation incomplete"
+  else
+    echo "Local Arbor edits present. Skipping Homepage reconciliation." >&2
+  fi
   app_changes=$(git -C "$repo_root/apps/warhammer" status --porcelain --ignore-submodules=none --untracked-files=normal) || fail "system activated, cannot inspect Warhammer"
   if [[ -n $app_changes ]]; then
     echo "System activated. Warhammer has local changes, keeping live images. Inspect tools/arbor/apps status." >&2
