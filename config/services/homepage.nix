@@ -75,6 +75,7 @@ let
 in
 {
   enable = true;
+  customCSS = builtins.readFile ./homepage.css;
   listenPort = snapshot.infrastructure.homepage;
   allowedHosts = lib.concatStringsSep "," dashboardHosts;
   settings = {
@@ -88,26 +89,30 @@ in
       Gaming = {
         style = "row";
         columns = 4;
-        icon = "mdi-controller-classic-outline-#6ee7b7";
+        icon = "mdi-controller-classic-outline-#c4b5fd";
       };
+      Services.icon = "mdi-apps-#67e8f9";
+      Security.icon = "mdi-shield-lock-#fda4af";
       Hosts = {
         style = "row";
         columns = 2;
-        icon = "mdi-server-network-#6ee7b7";
+        icon = "mdi-server-network-#7dd3fc";
       };
       "IP fallbacks" = {
         style = "row";
         columns = 3;
         initiallyCollapsed = true;
-        icon = "mdi-lan-connect-#6ee7b7";
+        icon = "mdi-lan-connect-#fcd34d";
       };
     }
     // lib.optionalAttrs showGrafana {
       "Nix Arbor" = {
+        icon = "mdi-database-outline-#6ee7b7";
         style = "row";
         columns = 2;
       };
       Observability = {
+        icon = "mdi-chart-line-#fdba74";
         style = "row";
         columns = 4;
       };
