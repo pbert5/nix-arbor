@@ -113,6 +113,7 @@ pkgs.runCommand "arbor-identity"
     if bootstrap central r640-0; then exit 1; fi
     mv saved central/authentik/postgres.env
     sha256sum --check before
+    bash ${./authentik-provision.sh} ${../../config/services/authentik-provision.sh}
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only

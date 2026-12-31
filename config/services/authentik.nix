@@ -163,17 +163,18 @@ in
             "${state}/first-install"
             "!${state}/homepage-installed"
           ];
+          path = [
+            pkgs.docker
+            pkgs.coreutils
+          ];
           serviceConfig = {
-            Type = "simple";
+            Type = "oneshot";
+            TimeoutStartSec = "12min";
             Restart = "on-failure";
             RestartSec = "30s";
           };
-          # The worker applies migrations and default flows asynchronously.
-          # Retry until they exist without holding up the host's boot.
           script = ''
-            set -eu
-            ${pkgs.docker}/bin/docker exec -i arbor-authentik-worker ak shell < ${./authentik-homepage.py}
-            touch ${state}/homepage-installed
+            exec ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${state} ${./authentik-homepage.py}
           '';
         };
         systemd.services.docker-arbor-authentik-db = {

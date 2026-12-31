@@ -27,8 +27,9 @@ paste the output into logs or chat. Use the value after the equals sign.
 
 With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
 both enabled, the first install also starts `arbor-authentik-homepage.service`.
-It retries every 30 seconds while the worker migrates its database and
-loads the default flows. On a fresh instance it provisions just the three
+The switch waits for both Docker health checks and retries provisioning
+while the default flows load. Allow several minutes on first boot. If the
+bounded wait fails, systemd retries the service after 30 seconds. On a fresh instance it provisions just the three
 Homepage applications with group policies, attaches them to the embedded
 outpost, and adds **Trust Arbor on this device** to the sign-in footer.
 The public guide lives at `https://auth.arbor.home.arpa/trust/`. Browsers
