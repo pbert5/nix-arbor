@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Exercise real pin selection without touching the shared checkout or Docker.
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
+cd "$tmp"
+mkdir -p tools/arbor apps/warhammer/tools bin
+cp "$root"/{apps,arbor} tools/arbor/
+printf '#!/bin/sh\necho r640-0\n' > bin/hostname
+chmod +x bin/hostname
+export PATH="$tmp/bin:$PATH"
+git init -q .
+git init -q apps/warhammer
+cat > apps/warhammer/tools/arbor-app <<'STUB'
+#!/usr/bin/env bash
+set -eu
+[[ $ARBOR_EXPECTED_WARHAMMER == "$(git -C apps/warhammer rev-parse HEAD)" ]]
+echo "$*" >> calls
+STUB
+chmod +x apps/warhammer/tools/arbor-app
+git -C apps/warhammer add tools
+git -C apps/warhammer commit -qm old
+old=$(git -C apps/warhammer rev-parse HEAD)
+git -C apps/warhammer commit -qm pin --allow-empty
+pin=$(git -C apps/warhammer rev-parse HEAD)
+git update-index --add --cacheinfo 160000,"$pin",apps/pins/warhammer
+git commit -qm pin
+tools/arbor/arbor apps reconcile
+grep -qx 'reconcile warhammer' calls
+git -C apps/warhammer commit -qm newer --allow-empty
+tools/arbor/apps reconcile
+tools/arbor/apps deploy depot
+grep -qx 'deploy depot' calls
+git -C apps/warhammer switch -q --detach "$old"
+if tools/arbor/apps reconcile; then exit 1; fi
+git -C apps/warhammer commit -qm divergent --allow-empty
+if tools/arbor/apps deploy munda; then exit 1; fi
+if tools/arbor/apps deploy romm; then exit 1; fi
+[[ $(wc -l < calls) == 2 ]]
+echo 'Arbor release selection passed'

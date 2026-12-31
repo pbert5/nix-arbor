@@ -28,7 +28,7 @@ shared checkout. Publish children before parents when authorized. To promote
 that release, advance apps/pins/warhammer to its commit and commit the gitlink.
 
 The normal operator-run tools/r640/switch calls reconcile after activation
-and verification. Check, dry-run, raw nixos-rebuild and root activation do
+and verification. A dirty shared checkout produces a warning and leaves live images untouched. Check, dry-run, raw nixos-rebuild and root activation do
 not deploy Docker applications. Reconcile requires the exact committed
 Arbor pin in the shared checkout. A newer checkout is left alone. A missing,
 older or unrelated checkout blocks the app step. The system can already be
@@ -56,3 +56,7 @@ Codex sessions, linked worktrees and Docker mounts usable. The shared tree
 stays outside the private home directory on its original filesystem.
 Other hosts can use the optional gitlink for development. The legacy
 Homepage and RomM files under config are relative compatibility symlinks.
+
+Run `tools/arbor/test-apps` as a regular user for pin selection tests and
+`apps/warhammer/tools/test-release-guard` for isolated release tests.
+Both use disposable Git histories and no live Compose commands.
