@@ -120,4 +120,4 @@ if "ARBOR_ACTION" in environ:
         print("ARBOR:", account(environ["ARBOR_ACTION"], environ["ARBOR_USERNAME"]))
     except EnrollmentError as error:
         print("ARBOR:", error)
-        raise SystemExit(1) from None
+        raise SystemExit(3) from None

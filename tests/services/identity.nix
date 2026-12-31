@@ -128,6 +128,8 @@ assert !(dashboard.systemd.services ? arbor-depot-key);
 assert dashboard.systemd.services.grafana.environment.SSL_CERT_DIR == "/run/arbor-grafana-ca";
 assert dashboard.arbor.services.identity.grafanaOIDC;
 assert dashboard.systemd.services.arbor-authentik-homepage.serviceConfig.RemainAfterExit;
+assert builtins.elem dashboard.system.build.arborEnrollment dashboard.environment.systemPackages;
+assert !(game.system.build ? arborEnrollment);
 assert builtins.elem "arbor-authentik-homepage.service" dashboard.systemd.services.grafana.after;
 assert builtins.elem "arbor-authentik-homepage.service" dashboard.systemd.services.grafana.wants;
 assert builtins.elem "arbor-grafana-credentials.service"
@@ -187,6 +189,7 @@ pkgs.runCommand "arbor-identity"
     mv saved central/authentik/postgres.env
     sha256sum --check before
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
+    bash ${./authentik-enroll.sh} ${../../apps/authentik/enroll}
     bash ${./grafana-stage.sh} ${../../apps/grafana/stage-oidc}
     bash ${./romm-migration.sh} ${../../apps/romm/check-claims}
     python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}

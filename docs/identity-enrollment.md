@@ -30,6 +30,31 @@ enrollment before opening a session. In My Account, enroll an additional
 discoverable passkey and test it from a signed-out browser before retiring
 an old device.
 
+## Household first use on R640
+
+The web SSO switch installs `arbor-enroll` and checks Ash and Madeline's
+readiness. The standalone `apps/authentik/bootstrap` prints the same summary.
+Neither issues a link, imports a machine password, replaces an existing
+credential or recreates a renamed or deleted user. Run `arbor-enroll --status`
+to check again. An enrolled device still needs testing in a browser.
+
+If your account shows **pending**, sign in to R640 under your own local
+account. Run `arbor-enroll` with no arguments in a private, unrecorded
+terminal. The command checks the actual login UID and requires existing
+Docker operator access. It only issues a first-use link for an active,
+independently approved household identity. Open the link immediately in a
+signed-out browser, enroll a factor and choose an independent Authentik
+password. Use the verified passkey for daily sign-in.
+
+If the summary says **operator review**, check the account, approved address,
+existing devices and pending links. Never remove credentials to force a retry.
+If a link was opened, cancel any unfinished browser flow and close that private
+session. For operator-assisted first enrollment, use
+`apps/authentik/account enroll-admin ash` for the verified personal administrator
+and `apps/authentik/account invite madeline` for the ordinary account. Follow
+the identity checks and private handoff below. The operator commands also work
+from the checkout before the package is installed.
+
 ## Invite a person
 
 1. Use **Directory → Users** to find the existing account or create an active

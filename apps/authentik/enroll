@@ -23,4 +23,4 @@ else
   exit 2
 fi
 docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell < "$worker" 2>/dev/null |
-  sed -n 's/^ARBOR: //p' || { echo 'Enrollment unavailable. Check arbor-enroll --status or contact the operator.' >&2; exit 1; }
+  sed -n 's/^ARBOR: //p' || { [[ $? == 3 ]] && exit 1; echo 'Enrollment unavailable. Check arbor-enroll --status or contact the operator.' >&2; exit 1; }

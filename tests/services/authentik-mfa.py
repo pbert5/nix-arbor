@@ -248,10 +248,66 @@ def test_passkey():
     print("PASS discoverable passkey login, verified assertion required, strict mode upgraded twice")
 
 
+def test_household():
+    def denied(name, action="enroll-self"):
+        try:
+            account(action, name)
+        except EnrollmentError as error:
+            return str(error)
+        raise AssertionError("Unexpected household enrollment")
+
+    def report():
+        return account("readiness", "")
+
+    assert "operator review" in report()
+    denied("akadmin")
+    denied("synthetic")
+    admin = Group.objects.create(name="household-test-admin", is_superuser=True)
+    for name in HOUSEHOLD:
+        user = User.objects.create_user(username=name, name="Household", email=name + "@example.invalid")
+        denied(name)
+        account("verify-email", name)
+        if name == "ash":
+            user.groups.add(admin)
+            assert "enroll-admin ash" in denied(name, "invite")
+        assert f"{name} pending" in report()
+        user.is_active = False
+        user.save()
+        bootstrap()
+        assert f"{name} operator review" in report()
+        denied(name)
+        user.is_active = True
+        user.email = "changed@example.invalid"
+        user.save()
+        denied(name)
+        user.email = name + "@example.invalid"
+        user.save()
+        assert account("enroll-self", name).startswith("https://auth.arbor.home.arpa/if/flow/arbor-recovery/")
+        assert "pending" in denied(name)
+        bootstrap()
+        assert FlowToken.objects.filter(user=user).count() == 1
+        FlowToken.objects.filter(user=user).delete()
+        PasswordDevice.set_password(user, token_urlsafe(30))
+        denied(name)
+        TOTPDevice.objects.create(user=user, confirmed=True)
+        assert f"{name} enrolled" in report()
+        denied(name)
+        user.username = "renamed-" + name
+        user.save()
+        bootstrap()
+        assert not User.objects.filter(username=name).exists()
+        denied(name)
+        user.delete()
+        bootstrap()
+        assert not User.objects.filter(username=name).exists()
+    print("PASS household first use, changed or disabled identities, no repeats or reseeding")
+
+
 with transaction.atomic():
     test_access()
     test_flows()
     test_invitation()
     test_invitation(True)
     test_passkey()
+    test_household()
     transaction.set_rollback(True)
