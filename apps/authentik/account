@@ -17,4 +17,10 @@ export ARBOR_ACTION=$1 ARBOR_USERNAME=$2
 # No URL in arguments, shell variables, files, or daemon container logs.
 cat seed-users.py passkeys.py recovery.py claims.py account.py |
   docker exec -i -e ARBOR_ACTION -e ARBOR_USERNAME arbor-authentik-worker ak shell 2>/dev/null |
-  sed -n 's/^ARBOR: //p' || { echo 'Account operation failed. Check user, flow and bootstrap readiness.' >&2; exit 1; }
+  sed -n 's/^ARBOR: //p' || {
+    echo 'Account operation failed. Check user, flow and bootstrap readiness.' >&2
+    if [[ $1 == invite ]]; then
+      echo 'Ordinary invites exclude administrators. For a verified personal administrator with no credentials, see enroll-admin in docs/identity-enrollment.md.' >&2
+    fi
+    exit 1
+  }
