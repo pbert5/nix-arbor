@@ -117,7 +117,8 @@ let
           host != "t320-0"
           || (
             c.virtualisation.oci-containers.containers.romm.environment.ROMM_BASE_URL == s.services.romm.url
-            && !(c.virtualisation.oci-containers.containers.romm.environment ? OIDC_ENABLED)
+            && c.virtualisation.oci-containers.containers.romm.environment.OIDC_ENABLED == "true"
+            && c.virtualisation.oci-containers.containers.romm.environment.DISABLE_USERPASS_LOGIN == "false"
           );
         {
           nginx = c.environment.etc."nginx/nginx.conf".source;
