@@ -6,6 +6,14 @@ belong in independent flakes and repositories.
 
 ## Workspace rules
 
+- Preserve the full functionality of the requested tool. Never replace it
+  with a read-only viewer, remove features or restrict what authorized users
+  can do unless the operator explicitly requests that change. Enforce access
+  through the requested identity and group controls. When the operator asks
+  to prevent automatic actions, control those triggers while keeping manual
+  operations available. If full functionality conflicts with a constraint,
+  explain the conflict and ask before substituting a reduced tool.
+
 - Default to one task, branch, and worktree. An explicit user or issue
   authorization may select an existing checkout and task branch; first check
   ownership and preserve committed, uncommitted, and unpublished work.

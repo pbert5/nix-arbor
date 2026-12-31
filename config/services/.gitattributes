@@ -1,0 +1,2 @@
+# Unified diff context lines include a space before source indentation.
+annex-webapp.patch whitespace=-blank-at-eol,-space-before-tab

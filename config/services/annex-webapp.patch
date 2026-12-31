@@ -1,0 +1,162 @@
+--- a/Assistant/Monad.hs
++++ b/Assistant/Monad.hs
+@@ -30,4 +30,5 @@
+ 
+ import Annex.Common hiding (debug)
++import Control.Concurrent.MVar (MVar, newEmptyMVar)
+ import Assistant.Types.ThreadedMonad
+ import Assistant.Types.DaemonStatus
+@@ -74,4 +75,5 @@
+ 	, remoteControl :: RemoteControl
+ 	, credPairCache :: CredPairCache
++	, startAutomation :: MVar ()
+ 	}
+ 
+@@ -93,4 +95,5 @@
+ 	<*> newRemoteControl
+ 	<*> newCredPairCache
++	<*> newEmptyMVar
+ 
+ runAssistant :: AssistantData -> Assistant a -> IO a
+--- a/Assistant.hs
++++ b/Assistant.hs
+@@ -11,4 +11,5 @@
+ module Assistant where
+ 
++import Control.Concurrent.MVar (readMVar)
+ import qualified Annex
+ import Assistant.Common
+@@ -183,5 +184,12 @@
+ 				]
+ 	
+-		mapM_ (startthread urlrenderer) threads
++		-- Socket-activated webapps wait for an explicit action before
++		-- starting any watchers, startup scans, schedules or transfers.
++		if maybe False ("/annex/" `isPrefixOf`) listenhost && isNothing cannotrun
++			then do
++				mapM_ (startthread urlrenderer) webappthread
++				liftIO . readMVar =<< getAssistant startAutomation
++				mapM_ (startthread urlrenderer) (drop (length webappthread) threads)
++			else mapM_ (startthread urlrenderer) threads
+ 		liftIO waitForTermination
+ 
+--- a/Assistant/Threads/WebApp.hs
++++ b/Assistant/Threads/WebApp.hs
+@@ -46,4 +46,6 @@
+ 
+ import Yesod
++import qualified Network.Socket as Socket
++import qualified Network.Wai.Handler.Warp as Warp
+ import Network.Socket (SockAddr, HostName, PortNumber)
+ import Data.Text (pack, unpack)
+@@ -89,12 +91,17 @@
+ 		, return app
+ 		)
+-	runWebApp tlssettings listenhost' listenport' app' $ \addr -> if noannex
+-		then withTmpFile (literalOsPath "webapp.html") $ \tmpfile h -> do
+-			hClose h
+-			go tlssettings addr webapp tmpfile Nothing
+-		else do
+-			htmlshim <- getAnnex' $ fromRepo gitAnnexHtmlShim
+-			urlfile <- getAnnex' $ fromRepo gitAnnexUrlFile
+-			go tlssettings addr webapp htmlshim (Just urlfile)
++	case listenhost of
++		Just root | "/annex/" `isPrefixOf` root -> do
++			-- nginx owns the only public route. No TCP listener or URL file.
++			sock <- Socket.mkSocket 3
++			Warp.runSettingsSocket (Warp.setTimeout 1800 Warp.defaultSettings) sock app
++		_ -> runWebApp tlssettings listenhost' listenport' app' $ \addr -> if noannex
++			then withTmpFile (literalOsPath "webapp.html") $ \tmpfile h -> do
++				hClose h
++				go tlssettings addr webapp tmpfile Nothing
++			else do
++				htmlshim <- getAnnex' $ fromRepo gitAnnexHtmlShim
++				urlfile <- getAnnex' $ fromRepo gitAnnexUrlFile
++				go tlssettings addr webapp htmlshim (Just urlfile)
+   where
+ 	-- The webapp thread does not wait for the startupSanityCheckThread
+--- a/Assistant/WebApp/Types.hs
++++ b/Assistant/WebApp/Types.hs
+@@ -61,9 +61,17 @@
+ instance Yesod WebApp where
+ 	{- Require an auth token be set when accessing any (non-static) route -}
++	isAuthorized DashboardR _ = do
++		app <- getYesod
++		param <- lookupGetParam "auth"
++		if maybe False ("/annex/" `isPrefixOf`) (listenHost app) && isNothing param
++			then redirect DashboardR
++			else checkAuthToken authToken DashboardR excludeStatic
+ 	isAuthorized r _ = checkAuthToken authToken r excludeStatic
+ 
+ 	{- Add the auth token to every url generated, except static subsite
+ 	 - urls (which can show up in Permission Denied pages). -}
+-	joinPath = insertAuthToken authToken excludeStatic
++	joinPath app root = insertAuthToken authToken excludeStatic app $ case listenHost app of
++		Just p | "/annex/" `isPrefixOf` p -> pack p
++		_ -> root
+ 
+ 	makeSessionBackend = webAppSessionBackend
+--- a/Assistant/WebApp/routes
++++ b/Assistant/WebApp/routes
+@@ -1,3 +1,4 @@
+ / DashboardR GET HEAD
++/start-automation StartAutomationR POST
+ 
+ /noscript NoScriptR GET
+--- a/Assistant/WebApp/DashBoard.hs
++++ b/Assistant/WebApp/DashBoard.hs
+@@ -75,8 +75,17 @@
+ dashboard :: Bool -> Widget
+ dashboard warnNoScript = do
++	app <- liftH getYesod
++	let managed = maybe False ("/annex/" `isPrefixOf`) (listenHost app)
++	paused <- liftIO $ isEmptyMVar $ startAutomation $ assistantData app
+ 	let repolist = repoListDisplay $
+ 		mainRepoSelector { nudgeAddMore = True }
+ 	let transferlist = transfersDisplay
+ 	$(widgetFile "dashboard/main")
++
++postStartAutomationR :: Handler ()
++postStartAutomationR = do
++	app <- getYesod
++	void $ liftIO $ tryPutMVar (startAutomation $ assistantData app) ()
++	redirect DashboardR
+ 
+ getDashboardR :: Handler Html
+--- a/templates/dashboard/main.hamlet
++++ b/templates/dashboard/main.hamlet
+@@ -1,3 +1,14 @@
+ <div .col-sm-9>
++  $if managed
++    <div .alert .alert-info>
++      $if paused
++        <strong>Background automation is paused.
++        <p>Starting the assistant can add files, merge changes and run scheduled jobs. Disk placement uses the present policy. Explicit actions still apply.
++        <form method=post action="@{StartAutomationR}">
++          <button .btn .btn-primary type=submit>Start background automation
++      $else
++        Background automation is active for this session.
++      <a href="/annex/">All repositories
++      <a href="/annex/source.tar.gz">Source code
+   ^{repolist}
+   ^{transferlist}
+--- a/Logs/PreferredContent.hs
++++ b/Logs/PreferredContent.hs
+@@ -27,4 +27,5 @@
+ 
+ import Annex.Common
++import qualified System.Environment as Env
+ import Logs.PreferredContent.Raw
+ import qualified Annex.Branch
+@@ -106,5 +107,10 @@
+ 	rc <- genmap requiredContentLog gm
+ 	-- Required content is implicitly also preferred content, so combine.
+-	let pc' = M.unionWith combiner pc rc
++	-- Only this service process uses the native 'present' expression.
++	-- Keep required content and never rewrite the shared preference log.
++	ids <- liftIO $ Env.lookupEnv "ARBOR_ANNEX_PRESENT"
++	let keep = M.fromList [(u, Right (matcherf (unknownMatcher u))) |
++			u <- map toUUID (maybe [] words ids)]
++	let pc' = M.unionWith combiner (M.union keep pc) rc
+ 	return (pc', rc)
+   where
