@@ -58,21 +58,15 @@ journal=$state/pending
 if [[ -f $journal ]]; then
   [[ $action != status ]] || fail 'interrupted activation, run reconcile homepage'
   read -r old target < "$journal"
-  [[ $old =~ ^(base|releases/[a-f0-9]{40})$ && $target =~ ^releases/[a-f0-9]{40}$ ]] ||
+  [[ $old =~ ^releases/[a-f0-9]{40}$ && $target =~ ^releases/[a-f0-9]{40}$ ]] ||
     fail 'invalid activation record'
-  selected=base
-  if [[ -L $state/current ]]; then selected=$(readlink "$state/current"); fi
+  selected=$(readlink "$state/current")
   [[ $selected == "$target" || $selected == "$old" ]] || fail 'unexpected selection during recovery'
   if [[ $selected == "$target" && $(cat "$active" 2>/dev/null) == "$(realpath -e "$state/$target")" ]] && healthy; then
     echo 'Confirmed healthy interrupted release.'
   else
-    if [[ $old == base ]]; then
-      if [[ -L $state/current ]]; then unlink "$state/current"; fi
-      read -r _ restored < "$base"
-    else
-      select_release "$old"
-      restored=$(realpath -e "$state/$old")
-    fi
+    select_release "$old"
+    restored=$(realpath -e "$state/$old")
     restart "$restored" || fail 'recovery failed, previous selection retained'
     unlink "$journal"
     fail 'restored previous dashboard after interruption, inspect before retrying'
@@ -103,9 +97,18 @@ if ! git merge-base --is-ancestor "$revision" "$candidate"; then
 fi
 changes=$(git status --porcelain --ignore-submodules=none)
 [[ -z $changes ]] || fail 'commit changes before deploying'
-if [[ $revision == "$candidate" && -n $previous ]]; then echo 'Already current.'; exit 0; fi
 umask 022
 mkdir -p "$state/releases"
+# Pin the exact bootstrapped bundle before the first transaction. A system
+# switch during recovery can change /etc, but cannot change this rollback root.
+if [[ -z $previous ]]; then
+  previous=releases/$revision
+  nix build --out-link "$state/$previous" "$bundle"
+  [[ $(realpath -e "$state/$previous") == "$bundle" && $(cat "$active") == "$bundle" ]] ||
+    fail 'base changed during initialization'
+  select_release "$previous"
+fi
+if [[ $revision == "$candidate" ]]; then echo 'Already current.'; exit 0; fi
 target=releases/$candidate
 # The out-link keeps the exact closure alive independently of system generations.
 next=$(nix build --out-link "$state/$target" --print-out-paths "git+file://$root?rev=$candidate#$output")
@@ -113,12 +116,12 @@ next=$(nix build --out-link "$state/$target" --print-out-paths "git+file://$root
   fail 'incomplete dashboard bundle'
 [[ $(git rev-parse HEAD) == "$candidate" && $(cat "$active") == "$bundle" ]] ||
   fail 'checkout or running release changed during build'
-printf '%s %s\n' "${previous:-base}" "$target" > "$journal.$$"
+printf '%s %s\n' "$previous" "$target" > "$journal.$$"
 mv -T "$journal.$$" "$journal"
 select_release "$target"
 if [[ $next != "$bundle" ]] && ! restart "$next"; then
   echo 'Activation failed, restoring the previous selection.' >&2
-  if [[ -n $previous ]]; then select_release "$previous"; else unlink "$state/current"; fi
+  select_release "$previous"
   restart "$bundle" || fail 'recovery needs operator attention'
   unlink "$journal"
   fail 'previous dashboard restored'

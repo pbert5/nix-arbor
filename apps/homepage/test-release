@@ -29,6 +29,7 @@ STUB
 cat > "$tmp/bin/nix" <<'STUB'
 #!/usr/bin/env bash
 set -eu
+if [[ $# == 4 && $4 == "$fixture/one" ]]; then ln -s "$4" "$3"; exit 0; fi
 [[ $1 == build && $2 == --out-link && $5 == *"?rev=$(git rev-parse HEAD)#"* ]]
 ln -s "$fixture/$release" "$3"
 echo "$fixture/$release"
@@ -47,6 +48,8 @@ app=./apps/homepage/arbor-app
 reject() { if "$app" "$1"; then echo "unexpected success" >&2; exit 1; fi; }
 release=one "$app" reconcile
 [[ ! -e $tmp/restarts ]]
+[[ $(realpath "$tmp/state/releases/$first") == "$tmp/one" ]]
+echo "dirty $tmp/broken" > "$tmp/base"
 git commit -qm next --allow-empty
 second=$(git rev-parse HEAD)
 touch dirty
