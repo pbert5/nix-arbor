@@ -11,8 +11,12 @@ let
     fi
     printf '%s\n' "LoadState=loaded" "ActiveState=$SCAN_STATE" \
       "Result=$SCAN_RESULT" "ExecMainExitTimestamp=${"$"}{EXIT_TIMESTAMP-$now}" \
+      "ExecMainStartTimestampMonotonic=1000000" "ExecMainExitTimestampMonotonic=2234567" \
       "StateChangeTimestamp=${"$"}{STATE_CHANGED-$now}"
   '';
+  metrics = pkgs.writeShellScript "test-clamav-metrics" (
+    builtins.readFile ../../config/services/grafana-clamdata.sh
+  );
   scripts = import ../../config/services/observability-security.nix {
     inherit lib;
     address = "100.64.0.1";
@@ -55,5 +59,26 @@ pkgs.runCommand "arbor-observability-eval" { } ''
     SCAN_STATE=failed SCAN_RESULT=exit-code expected_exit 1 "$check"
     TIMER_STATUS=3 expected_exit 1 "$check"
   done
+  export PATH="${systemd}/bin:$PATH" RUNTIME_DIRECTORY="$PWD"
+  export SCAN_STATE=failed SCAN_RESULT=exit-code EXIT_TIMESTAMP="2020-01-01 00:00:00 UTC"
+  printf '%-512s' 'ClamAV-VDB:date:28226:1:1:X:X:private:1577836800' > daily.cvd
+  ${metrics} "$PWD"
+  grep -Fx 'arbor_clamav_last_success{operation="staging_scan"} 0' clamav.prom
+  grep -Fx 'arbor_clamav_last_duration_seconds{operation="freshclam"} 1.234567' clamav.prom
+  grep -Fx 'arbor_clamav_last_completion_timestamp_seconds{operation="freshclam"} 1577836800' clamav.prom
+  grep -Fx 'arbor_clamav_daily_build_timestamp_seconds 1577836800' clamav.prom
+  grep -Fx 'arbor_clamav_daily_version 28226' clamav.prom
+  if grep -q private clamav.prom; then exit 1; fi
+
+  mv daily.cvd daily.cld
+  SCAN_STATE=inactive SCAN_RESULT=success ${metrics} "$PWD"
+  grep -Fx 'arbor_clamav_last_success{operation="freshclam"} 1' clamav.prom
+  grep -Fx 'arbor_clamav_daily_version 28226' clamav.prom
+
+  printf '%-512s' 'ClamAV-VDB:date:private:1:1:X:X:private:1577836800' > daily.cld
+  SCAN_STATE=activating ${metrics} "$PWD"
+  if grep -q '^arbor_' clamav.prom; then exit 1; fi
+  EXIT_TIMESTAMP="" ${metrics} "$PWD"
+  if grep -q '^arbor_' clamav.prom; then exit 1; fi
   touch "$out"
 ''
