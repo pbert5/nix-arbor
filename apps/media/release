@@ -3,7 +3,9 @@
 set -euo pipefail
 [[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
 current=absent
-if [[ -e ../current ]]; then current=$(cat ../current/revision); fi
+previous=../current
+if [[ -e ../pending ]]; then previous=../pending; fi
+if [[ -e $previous ]]; then current=$(cat "$previous/revision"); fi
 [[ $current == "$1" ]] || { echo "Selection changed, retry deployment" >&2; exit 1; }
 compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
 "${compose[@]}" config -q
@@ -48,14 +50,18 @@ for dir in "$data/public/library"/{movies,tv,music,books,audiobooks,podcasts} "$
   if [[ ! -d $dir ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$dir"; fi
 done
 # Tear down old shared namespaces before a mode change. Never remove volumes.
-if [[ $current != absent ]] && ! cmp -s settings.json ../current/settings.json; then
-  docker compose --env-file /dev/null -p arbor-media -f ../current/compose.json down
+if [[ $current != absent ]] && ! cmp -s settings.json "$previous/settings.json"; then
+  docker compose --env-file /dev/null -p arbor-media -f "$previous/compose.json" down
 fi
 ln -s "${PWD##*/}" ../next.$$
-mv -Tf ../next.$$ ../current
+mv -Tf ../next.$$ ../pending
 "${compose[@]}" up -d --no-build --pull never
 for attempt in {1..24}; do
-  if bash verify verify >checks.log 2>&1; then cat checks.log; exit 0; fi
+  if bash verify verify >checks.log 2>&1; then
+    mv -Tf ../pending ../current
+    cat checks.log
+    exit 0
+  fi
   sleep 5
 done
 cat checks.log >&2

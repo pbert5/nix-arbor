@@ -5,7 +5,7 @@ remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0)
 state=/var/lib/arbor-media
 case ${1-} in
   status|verify)
-    exec "${remote[@]}" "cd $state/current && bash verify '$1'" ;;
+    exec "${remote[@]}" "cd $state && { if test -e pending; then echo 'Deployment pending verification' >&2; cd pending; else cd current; fi; } && bash verify '$1'" ;;
   build|deploy) ;;
   *) echo 'Usage: apps/media/arbor-app build|deploy|status|verify' >&2; exit 2 ;;
 esac
@@ -18,14 +18,14 @@ if [[ $1 == build ]]; then
 fi
 [[ -z $(git status --porcelain --ignore-submodules=none) ]] || { echo "Commit changes before deployment" >&2; exit 1; }
 head=$(git rev-parse HEAD)
-old=$("${remote[@]}" "if test -e $state/current; then cat $state/current/revision; else echo absent; fi")
+old=$("${remote[@]}" "if test -e $state/pending; then cat $state/pending/revision; elif test -e $state/current; then cat $state/current/revision; else echo absent; fi")
 if [[ $old != absent ]]; then
   [[ $old =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$old" "$head" ||
     { echo "Unknown or newer release on T320" >&2; exit 1; }
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-git archive "$head:apps/media" | tar -xC "$work"
+git -C ../.. archive "$head:apps/media" | tar -xC "$work"
 render "$work" >"$work/compose.json"
 nix eval --json --file "$work/ports.nix" >"$work/ports.json"
 nix eval --json --file "$work/settings.nix" >"$work/settings.json"
