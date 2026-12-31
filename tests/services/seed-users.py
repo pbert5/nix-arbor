@@ -39,6 +39,7 @@ with patch.dict(sys.modules, {"authentik.providers.oauth2.models": oauth,
     funcs = runpy.run_path(sys.argv[2], init_globals=namespace)
 bootstrap = funcs["bootstrap_accounts"]
 bootstrap.__globals__["create_clients"] = create = MagicMock()
+bootstrap.__globals__["require_verified_identity"] = guard = MagicMock()
 app.objects.filter.return_value.exists.return_value = False
 oauth.OAuth2Provider.objects.filter.return_value.exists.return_value = False
 mapping = oauth.ScopeMapping.objects
@@ -57,6 +58,7 @@ bootstrap()
 bootstrap()
 namespace["seed"].assert_called_once_with({"ash": "Ash", "madeline": "Madeline"})
 create.assert_called_once()
+assert guard.call_count == 4
 assert mapping.create.call_args.kwargs["expression"] == 'return {"email_verified": False}'
 provider.signing_key_id = None
 try:

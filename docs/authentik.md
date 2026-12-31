@@ -120,6 +120,14 @@ both clients and binds an exact address to an immutable UID. Review the
 existing accounts in both services. Revoke the claim before reassigning an
 address. Changing an address or reusing a username cannot transfer approval.
 
+For RomM or Grafana, use a personal Arbor account. The emergency administrator
+can still reach the gateway and use the application’s local password form.
+Native sign-in rejects emergency and unverified accounts before the OAuth
+callback. If a browser already has an administrator session, keep it open
+for recovery and open the application in a separate private window. Complete
+personal account setup, confirm app membership, and verify the address using
+the procedure above. Never assign the administrator a household address.
+
 ## Application sign-in
 
 Keep `webSSO` enabled. Native clients are separate from the existing proxy
