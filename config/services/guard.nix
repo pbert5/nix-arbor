@@ -1,5 +1,5 @@
-# Run before Docker/Podman DNAT, which can bypass INPUT. Limit this table
-# to local overlay and loopback destinations, leaving the LAN relay intact.
+# Run before Docker/Podman DNAT, which can bypass INPUT. Identity mode
+# also blocks retired direct listeners on every external interface, including LAN.
 {
   lib,
   tcp,
@@ -20,7 +20,9 @@ in
   table inet arbor_services {
     chain ingress {
       type filter hook prerouting priority raw; policy accept;
-      ${lib.optionalString (blocked != [ ]) "iifname != \"lo\" fib daddr type local tcp dport { ${ports blocked} } counter drop"}
+      ${lib.optionalString (
+        blocked != [ ]
+      ) "iifname != \"lo\" fib daddr type local tcp dport { ${ports blocked} } counter drop"}
       iifname { "lo", "tailscale0" } return
       fib daddr type != local return
       ${drop "tcp" tcp}

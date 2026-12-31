@@ -61,6 +61,8 @@ try:
         assert guard.index("fib daddr type local tcp dport") < guard.index('iifname { "lo", "tailscale0" }')
         assert ("19096" if not i else "8095") in guard
         conf = Path(cfg["nginx"]).read_text()
+        if i:
+            assert "proxy_cookie_flags ~ secure;" in conf
         assert all(line.strip().startswith("listen " + cfg["ip"] + ":")
                    for line in conf.splitlines() if line.strip().startswith("listen "))
         conf = (conf.replace(cfg["ip"] + ":443", f"127.0.0.1:{port}")
@@ -97,6 +99,7 @@ try:
         for name in ["home", host] + ([] if i else ["depot", "launcher", "munda"]):
             before = len(calls)
             request(port, name, "/", "", 302)
+            request(port, name, "/api/services", "", 401)
             request(port, name, "/api/services", "no", 403)
             request(port, name, "/api/services", "error", 500)
             assert len(calls) == before

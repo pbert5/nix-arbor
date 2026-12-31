@@ -41,14 +41,17 @@ let
   nodeTargets = lib.mapAttrs (name: _: endpoint hosts.${name}) remotes // {
     ${grafana.host} = endpoint "127.0.0.1";
   };
-  homepageProbes = lib.mapAttrsToList (host: page: {
-    inherit host;
-    service = "homepage-${host}";
-    route = "proxy";
-    url = page.url + "/";
-    allowRedirect = false;
-  }) snapshot.homepages;
-  probes =
+  probesFor =
+    current: secure:
+    let
+      homepageProbes = lib.mapAttrsToList (host: page: {
+        inherit host;
+        service = "homepage-${host}";
+        route = "proxy";
+        url = page.url + "/";
+        allowRedirect = secure;
+      }) current.homepages;
+    in
     homepageProbes
     ++ lib.concatMap (
       service:
@@ -63,56 +66,66 @@ let
       in
       lib.optional service.direct (target "direct" service.directUrl)
       ++ lib.optional (service.dns.enable && service.proxy.enable) (target "proxy" service.url)
-    ) (builtins.attrValues services);
+    ) (builtins.attrValues current.services);
 in
 {
   observabilityCentral = [
     ./grafana-credentials.nix
     component.nixosModules.default
     localNode
-    ({ config, ... }: {
-      assertions = [
-        {
-          assertion =
-            config.networking.hostName == grafana.host
-            && config.arbor.services.dns.enable
-            && config.arbor.services.proxy.enable;
-          message = "The central observability profile belongs on the Grafana inventory host with Arbor DNS and ingress enabled.";
-        }
-      ];
-      services.prometheus = {
-        port = infrastructure.prometheus;
-        alertmanager.port = infrastructure.alertmanager;
-        exporters.blackbox.port = infrastructure.blackbox;
-      };
-      arbor.observability.central = {
-        enable = true;
-        inherit nodeTargets probes;
-        expectedSecurityChecks = lib.mapAttrs (
-          host: _: builtins.attrNames (securityChecks host)
-        ) nodeTargets;
-        probeNameservers = lib.unique ([ collector ] ++ builtins.attrValues hosts);
-        grafana = {
-          inherit (grafana) port;
-          rootUrl = grafana.url;
-          dashboardLinks = lib.mapAttrsToList (host: page: {
-            title = "Arbor Homepage (${host})";
-            inherit (page) url;
-          }) snapshot.homepages;
-          serviceLinks =
-            map
-              (service: {
-                title = service.homepage.name;
-                inherit (service) url;
-              })
-              (
-                builtins.filter (service: service.name != grafana.name && service.homepage.enable) (
-                  builtins.attrValues services
-                )
-              );
+    (
+      { config, ... }:
+      let
+        current = config.arbor.services.snapshot;
+        secure = config.arbor.services.identity.enable;
+      in
+      {
+        systemd.services.prometheus-blackbox-exporter.environment.SSL_CERT_FILE =
+          lib.mkIf secure "/var/lib/arbor-identity/ca.pem";
+        assertions = [
+          {
+            assertion =
+              config.networking.hostName == grafana.host
+              && config.arbor.services.dns.enable
+              && config.arbor.services.proxy.enable;
+            message = "The central observability profile belongs on the Grafana inventory host with Arbor DNS and ingress enabled.";
+          }
+        ];
+        services.prometheus = {
+          port = infrastructure.prometheus;
+          alertmanager.port = infrastructure.alertmanager;
+          exporters.blackbox.port = infrastructure.blackbox;
         };
-      };
-    })
+        arbor.observability.central = {
+          enable = true;
+          inherit nodeTargets;
+          probes = probesFor current secure;
+          expectedSecurityChecks = lib.mapAttrs (
+            host: _: builtins.attrNames (securityChecks host)
+          ) nodeTargets;
+          probeNameservers = lib.unique ([ collector ] ++ builtins.attrValues hosts);
+          grafana = {
+            inherit (grafana) port;
+            rootUrl = current.services.grafana.url;
+            dashboardLinks = lib.mapAttrsToList (host: page: {
+              title = "Arbor Homepage (${host})";
+              inherit (page) url;
+            }) current.homepages;
+            serviceLinks =
+              map
+                (service: {
+                  title = service.homepage.name;
+                  inherit (service) url;
+                })
+                (
+                  builtins.filter (service: service.name != grafana.name && service.homepage.enable) (
+                    builtins.attrValues current.services
+                  )
+                );
+          };
+        };
+      }
+    )
   ];
   observabilityNode = [
     component.nixosModules.node

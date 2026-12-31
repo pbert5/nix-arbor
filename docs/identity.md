@@ -1,0 +1,75 @@
+# Private HTTPS and sign-in
+
+This profile replaces the HTTP entry points in [service discovery](service-discovery.md).
+Use a maintenance window with SSH recovery on both hosts. Leave the profile
+off until device trust, backups and access assignments are ready. It closes
+legacy direct ports, including the Depot LAN relay. The Authentik library at
+`https://auth.arbor.home.arpa` filters applications by group. Homepage itself
+has a shared catalog for everyone in `arbor-homepage`. Access to each target
+is checked separately. Grafana retains its native sign-in.
+
+## Trust and files
+
+For a new installation only, run `scripts/arbor-identity-ca NEW_PRIVATE_DIRECTORY`
+outside version control on a trusted machine with Bash and OpenSSL. It refuses
+to replace an existing CA. Move the encrypted signing key and its generated
+password to separate offline custody before trusting this root. Verify the
+SHA-256 fingerprint over a trusted channel. Only distribute `Arbor-Home-CA.cer`
+to personal devices. Trust it for websites on the clients that will use
+Arbor. Do not assume every client enforces DNS constraints on a trust anchor.
+
+Stage only `ca.pem` and that host's `fullchain.pem` and `key.pem` over a
+trusted admin channel. Never send the CA signing key to the servers.
+On each host from its private staging directory, as root, run these commands
+after verifying the names and fingerprint. The public CA must be readable
+by RomM and the monitoring service. Only nginx needs the leaf key.
+
+```bash
+set -eu
+dest=/var/lib/arbor-identity
+install -d -m 0755 -o root -g root "$dest"
+openssl verify -CAfile ca.pem -purpose sslserver -verify_hostname "$(hostname -s).arbor.home.arpa" fullchain.pem
+install -m 0644 ca.pem fullchain.pem "$dest/"
+install -m 0400 -o nginx key.pem "$dest/key.pem"
+```
+
+Renew both 180-day certificates before expiry. Use the archived CA to sign
+fresh leaf requests with the same names and extensions, verify them, install
+and restart nginx. A new CA requires another client trust rollout.
+
+## Cutover order
+
+1. Preserve both current system generations, SSH access, service data, images
+   and LAN relay state. Follow the Warhammer checkout's
+   `docs/arbor-identity.md` for backups, profile ownership and loopback-only
+   bindings. Audit Munda's independent Supabase endpoints and callbacks.
+   Never assume a protected web page secures a separate database or API.
+2. On R640, create the shared key once as root with
+   `(umask 077; set -C; openssl rand -hex 32 > /var/lib/arbor-identity/depot-proxy-key)`.
+   Prepare the files in [Authentik first install](authentik.md).
+   Restrict access to the operator during enrollment. Keep Depot stopped
+   until the new account bindings and gateway are ready.
+3. Set `arbor.services.identity.enable = true;` in the R640 machine module.
+   Evaluate and build the system before authorized activation. During the
+   transition use R640 DNS exclusively on the test client. Complete the
+   Authentik bootstrap, blueprint, application bindings and passkey steps.
+   Check sign-in and recovery from separate sessions. Map only verified
+   Authentik UIDs to the existing Depot profile UUIDs, then start the
+   identity overlays. Verify the only web bindings are loopback 19099,
+   19095 and 19097. Rotate the proxy key on both sides together and
+   restart arbor-depot-key, nginx and the Depot API after rotation.
+4. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
+   before enabling the same switch on T320. Restore dual DNS after both
+   serve identical records. The secondary forwards outpost requests over
+   verified HTTPS to R640. Both dashboards require R640 for sign-in.
+5. Test the apex, home, both machine names, apps and direct IPs from a
+   tailnet device. Anonymous API requests must return 401 or 403. Browser
+   navigation should redirect to sign-in. Check permitted and rejected
+   groups, loss of Authentik, logout, profile isolation, backups and app
+   recovery. Dashboard probes measure ingress availability, including
+   redirects. Verify backend behavior separately. Revoke access before
+   rollback because the previous deployments restore anonymous routes.
+
+Run `nix build --no-link .#checks.x86_64-linux.arbor-identity` for a disposable
+two-host nginx test. It uses test certificates, synthetic auth responses and
+mock upstreams. Never issue a production certificate from the test CA.

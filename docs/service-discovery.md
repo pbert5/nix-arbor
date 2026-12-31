@@ -1,5 +1,7 @@
 # Arbor service discovery and rollout
 
+See [private sign-in](identity.md) for the optional HTTPS configuration. The HTTP endpoints below describe the original profile.
+
 **Activation and tailnet administration require separate approval.** Building these
 systems changes neither server nor the Tailscale console. Leave the existing
 resolvers alone until both authorities pass direct tests.

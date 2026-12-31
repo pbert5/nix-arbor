@@ -17,7 +17,8 @@ let
     ${s.homepage.name} = {
       inherit (s.homepage) icon description;
       href = s.url;
-    } // lib.optionalAttrs (!secure) {
+    }
+    // lib.optionalAttrs (!secure) {
       siteMonitor = s.healthUrl;
     }
     // lib.optionalAttrs (!secure && s.name == "romm") {
@@ -141,7 +142,8 @@ in
             href = if secure then snapshot.homepages.${host}.url else "http://${ip}";
             description = ip;
             icon = "mdi-server";
-          } // lib.optionalAttrs (!secure) {
+          }
+          // lib.optionalAttrs (!secure) {
             siteMonitor = "http://${ip}";
           };
         }) snapshot.hosts;

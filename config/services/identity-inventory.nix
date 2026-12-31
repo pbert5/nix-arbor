@@ -7,6 +7,7 @@ lib.recursiveUpdate inventory {
       enable = true;
       host = "r640-0";
       port = 9000;
+      healthPath = "/-/health/ready/";
       networks = [ "tailscale" ];
       dns.enable = true;
       proxy.enable = true;

@@ -21,6 +21,5 @@ assert env.OIDC_SERVER_APPLICATION_URL == "https://auth.arbor.home.arpa/applicat
 assert env.ROMM_BASE_URL == "https://romm.arbor.home.arpa";
 assert env.OIDC_REDIRECT_URI == "${env.ROMM_BASE_URL}/api/oauth/openid";
 assert env.OIDC_TLS_CACERTFILE == "/etc/arbor-ca.pem";
-assert env.ROMM_SESSION_SECURE_COOKIE == "true";
 assert env.DISABLE_USERPASS_LOGIN == "false";
 true

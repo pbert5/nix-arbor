@@ -1,13 +1,28 @@
-{ lib, snapshot, host }:
+{
+  lib,
+  snapshot,
+  host,
+}:
 let
-  inherit (snapshot) hosts services zone infrastructure;
+  inherit (snapshot)
+    hosts
+    services
+    zone
+    infrastructure
+    ;
   central = host == services.auth.host;
   addr = hosts.${host};
   root = "/var/lib/arbor-identity";
   tls = {
     extraConfig = "allow 100.64.0.0/10; deny all;";
     onlySSL = true;
-    listen = [{ inherit addr; port = infrastructure.https; ssl = true; }];
+    listen = [
+      {
+        inherit addr;
+        port = infrastructure.https;
+        ssl = true;
+      }
+    ];
     sslCertificate = "${root}/fullchain.pem";
     sslCertificateKey = "${root}/key.pem";
   };
@@ -46,13 +61,23 @@ let
     "@arbor_login".extraConfig = ''
       internal;
       add_header Set-Cookie $arbor_cookie always;
+      if ($request_uri ~ ^/api/) { return 401; }
       return 302 https://$host/outpost.goauthentik.io/start?rd=https://$host/;
     '';
-  } // outpost;
-  site = name: upstream: proxy:
+  }
+  // outpost;
+  site =
+    name: upstream: proxy:
     let
-      gated = !(builtins.elem name [ "auth" "romm" "grafana" ]);
-    in tls // {
+      gated =
+        !(builtins.elem name [
+          "auth"
+          "romm"
+          "grafana"
+        ]);
+    in
+    tls
+    // {
       locations = {
         "/" = {
           proxyPass = upstream;
@@ -65,6 +90,7 @@ let
             proxy_send_timeout ${toString (proxy.timeoutSeconds or 60)}s;
             proxy_buffering off;
             proxy_request_buffering off;
+            ${lib.optionalString (name == "romm") "proxy_cookie_flags ~ secure;"}
             ${lib.optionalString gated ''
               auth_request /outpost.goauthentik.io/auth/nginx;
               error_page 401 = @arbor_login;
@@ -80,14 +106,16 @@ let
             ''}
           '';
         };
-      } // lib.optionalAttrs gated protected
-        // lib.optionalAttrs (name == "auth") { "/if/flow/initial-setup".return = 404; }
-        // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
+      }
+      // lib.optionalAttrs gated protected
+      // lib.optionalAttrs (name == "auth") { "/if/flow/initial-setup".return = 404; }
+      // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
     };
-  home = site "home" "http://127.0.0.1:${toString infrastructure.homepage}" {};
+  home = site "home" "http://127.0.0.1:${toString infrastructure.homepage}" { };
   apps = lib.filterAttrs (_: s: s.host == host && s.proxy.enable) services;
   redirect = destination: "308 https://${destination}$request_uri";
-in {
+in
+{
   enable = true;
   enableReload = true;
   commonHttpConfig = ''
@@ -98,29 +126,51 @@ in {
     log_format arbor_private '$remote_addr - - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "-" "$http_user_agent"';
     access_log /var/log/nginx/access.log arbor_private;
   '';
-  virtualHosts = lib.mapAttrs' (name: s:
-    lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)
-  ) apps // {
-    "_" = tls // { default = true; locations."/".return = 404; };
-    "${zone}" = tls // { locations."/".return = redirect "home.${zone}"; };
-    "home.${zone}" = home;
-    "${host}.${zone}" = home;
-    "arbor-http" = {
-      listen = [{ inherit addr; port = infrastructure.http; }];
-      default = true;
-      serverName = "_";
-      locations."/".return = 404;
+  virtualHosts =
+    lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) apps
+    // {
+      "_" = tls // {
+        default = true;
+        locations."/".return = 404;
+      };
+      "${zone}" = tls // {
+        locations."/".return = redirect "home.${zone}";
+      };
+      "home.${zone}" = home;
+      "${host}.${zone}" = home;
+      "arbor-http" = {
+        listen = [
+          {
+            inherit addr;
+            port = infrastructure.http;
+          }
+        ];
+        default = true;
+        serverName = "_";
+        locations."/".return = 404;
+      };
+      "arbor-redirect" = {
+        listen = [
+          {
+            inherit addr;
+            port = infrastructure.http;
+          }
+        ];
+        serverName = zone;
+        serverAliases = [
+          "home.${zone}"
+          "${host}.${zone}"
+        ]
+        ++ lib.mapAttrsToList (_: s: s.proxyHost) apps;
+        locations."/".return = redirect "$host";
+      };
+    }
+    // lib.optionalAttrs central {
+      "t320-0.${zone}" = tls // {
+        locations = outpost // {
+          "/".return = 404;
+        };
+        extraConfig = "allow ${hosts.t320-0}; deny all;";
+      };
     };
-    "arbor-redirect" = {
-      listen = [{ inherit addr; port = infrastructure.http; }];
-      serverName = zone;
-      serverAliases = [ "home.${zone}" "${host}.${zone}" ] ++ lib.mapAttrsToList (_: s: s.proxyHost) apps;
-      locations."/".return = redirect "$host";
-    };
-  } // lib.optionalAttrs central {
-    "t320-0.${zone}" = tls // {
-      locations = outpost // { "/".return = 404; };
-      extraConfig = "allow ${hosts.t320-0}; deny all;";
-    };
-  };
 }

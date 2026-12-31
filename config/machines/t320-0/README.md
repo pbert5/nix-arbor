@@ -64,7 +64,7 @@ until HTTPS and Authentik work on the private network.
    `https://romm.arbor.home.arpa/api/oauth/openid`. Supply the OpenID, profile
    and verified email claims. Only assert verification for addresses the
    operator or provider has verified. Check for password-account email
-   conflicts before inviting users. RomM 5.5 refuses to link these by email.
+   conflicts before inviting users. The observed [4.9.2 account lookup](https://github.com/rommapp/romm/blob/4.9.2/backend/handler/auth/base_handler.py#L437) uses email. Restrict address edits, verify each mapping and keep the recovery admin on a separate address. Do not assume a newer version has the same linking behavior.
 3. Provision the public signing CA at `/var/lib/arbor-identity/ca.pem`, readable
    by the container. Create `/var/lib/romm/secrets/oidc.env` as root:root,
    mode 0600, with exactly two unquoted, nonempty `KEY=value` lines for

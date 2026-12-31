@@ -120,7 +120,6 @@ in
         OIDC_SERVER_APPLICATION_URL = "https://${authHost}/application/o/romm";
         OIDC_REDIRECT_URI = "${origin}/api/oauth/openid";
         OIDC_TLS_CACERTFILE = "/etc/arbor-ca.pem";
-        ROMM_SESSION_SECURE_COOKIE = "true";
         # Keep the existing local admin available during provider outages.
         DISABLE_USERPASS_LOGIN = "false";
       };
