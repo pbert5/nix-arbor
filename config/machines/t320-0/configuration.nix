@@ -1,4 +1,9 @@
-{ inputs, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 {
   imports = [
     ../../services/participant.nix
@@ -11,6 +16,11 @@
     ./natalie.nix
     ./annex-tools.nix
   ];
+  arbor.services.identity.rommOIDC = lib.mkDefault (
+    config.arbor.services.identity.enable
+    && config.arbor.services.identity.webSSO
+    && !config.arbor.services.identity.homepageOnly
+  );
   # Preserve persisted service defaults from the original host.
   system.stateVersion = lib.mkForce "25.11";
   home-manager.users.ash.home.stateVersion = lib.mkForce "25.11";

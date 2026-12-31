@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Run as root on T320. No SQL, credentials or row data in the terminal.
+set -euo pipefail
+umask 077
+[[ $EUID == 0 && $(hostname -s) == t320-0 && $(stat -c %u:%g:%a /root) == 0:0:700 ]]
+[[ $(podman inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' romm) == 3e629ba6998ac8badf6cadd71ae8b46c9c85b17f ]]
+
+database() {
+  podman exec -i romm-db sh -ec '
+    export MYSQL_PWD="${MARIADB_PASSWORD:?}"
+    exec "$@" -u romm-user romm
+  ' sh "$@" 2>/dev/null
+}
+
+# Include keys and ownership, not volatile login timestamps. Detect additions,
+# deletions, reassignments, changes to permissions and favorite membership.
+inventory_sql() {
+  cat <<'SQL'
+START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY;
+SELECT id,HEX(username),HEX(email),role,enabled FROM users ORDER BY id;
+SELECT 'save',id,user_id,rom_id,HEX(file_path),HEX(content_hash),missing_from_fs FROM saves ORDER BY id;
+SELECT 'state',id,user_id,rom_id,HEX(file_path),missing_from_fs FROM states ORDER BY id;
+SELECT 'shot',id,user_id,rom_id FROM screenshots ORDER BY id;
+SELECT 'game',id,user_id,rom_id FROM rom_user ORDER BY id;
+SELECT 'collection',id,user_id,is_favorite,is_public FROM collections ORDER BY id;
+SELECT 'member',collection_id,rom_id FROM collections_roms ORDER BY collection_id,rom_id;
+COMMIT;
+SQL
+}
+
+inventory() {
+  inventory_sql | database mariadb -NB | sha256sum
+}
+
+# Rehearse on the exact DB image, without host volumes, networking,
+# persistent storage, production credentials or container logs.
+restore_test() {
+  local image
+  image=$(podman inspect --format '{{.Image}}' romm-db)
+  [[ $image =~ ^[0-9a-f]{64}$ ]]
+  { gzip -dc romm.sql.gz && inventory_sql; } |
+    podman run -i --rm --pull=never --network=none --read-only --image-volume=ignore \
+      --cap-drop=all --security-opt=no-new-privileges --log-driver=none \
+      --tmpfs /var/lib/mysql:rw,size=1g,mode=1777 --user=mysql \
+      --entrypoint=sh "$image" -ec '
+        cd /var/lib/mysql
+        mariadb-install-db --no-defaults --datadir="$PWD" --skip-test-db \
+          --auth-root-authentication-method=socket --auth-root-socket-user=mysql >/dev/null
+        mariadbd --no-defaults --datadir="$PWD" --skip-networking --socket="$PWD/db.sock" \
+          --pid-file="$PWD/db.pid" --skip-log-bin >/dev/null 2>&1 &
+        pid=$!
+        for i in $(seq 1 60); do
+          mariadb-admin --no-defaults --socket="$PWD/db.sock" ping >/dev/null 2>&1 && break
+          sleep 1
+        done
+        mariadb --no-defaults --socket="$PWD/db.sock" -e "CREATE DATABASE romm"
+        mariadb --no-defaults --socket="$PWD/db.sock" --binary-mode -NB romm
+        mariadb-check --no-defaults --socket="$PWD/db.sock" romm >/dev/null
+        kill -TERM "$pid"
+        wait "$pid"
+      ' 2>/dev/null | sha256sum | cmp -s - ownership.sha256
+  echo 'Isolated restore, database check and ownership comparison passed.'
+}
+
+case "$*" in
+  backup)
+    [[ $(database mariadb -NB <<'SQL'
+SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='romm' AND table_type='BASE TABLE' AND engine <> 'InnoDB';
+SELECT COUNT(*) FROM users WHERE LOWER(username) IN ('ash','madeline') AND enabled AND email LIKE '%@%';
+SELECT COUNT(DISTINCT LOWER(username)) FROM users WHERE LOWER(username) IN ('ash','madeline') AND enabled;
+SELECT COUNT(DISTINCT LOWER(TRIM(email))) FROM users WHERE LOWER(username) IN ('ash','madeline');
+SELECT COUNT(*) > 0 FROM users WHERE enabled AND LOWER(role)='admin';
+SQL
+    ) == $'0\n2\n2\n2\n1' ]] || { echo 'Review database engine or household accounts.' >&2; exit 1; }
+    dir=$(mktemp -d /root/romm-before-oidc.XXXXXXXX)
+    cd "$dir"
+    echo "Writing protected backup in $dir. Incomplete until verified."
+    inventory > ownership.sha256
+    database mariadb-dump --single-transaction --quick --hex-blob --routines --events --triggers | gzip > romm.sql.gz
+    gzip -t romm.sql.gz
+    gzip -dc romm.sql.gz | awk '
+      /^CREATE TABLE / { table[$3]++ }
+      /^INSERT INTO `users` / { users++ }
+      END { exit !(users && table["`saves`"] && table["`states`"] && table["`collections`"] &&
+        table["`collections_roms`"] && table["`rom_user`"] && /^-- Dump completed on /) }
+    '
+    inventory | cmp -s - ownership.sha256
+    sha256sum romm.sql.gz ownership.sha256 > SHA256SUMS
+    sha256sum -c SHA256SUMS
+    echo 'Backup and inventory verified. Restore rehearsal still required.'
+    ;;
+  verify\ /root/romm-before-oidc.*|restore-test\ /root/romm-before-oidc.*)
+    [[ $# == 2 && $2 =~ ^/root/romm-before-oidc\.[a-zA-Z0-9]{8}$ && ! -L $2 && $(stat -c %u:%g:%a "$2") == 0:0:700 ]]
+    cd "$2"
+    sha256sum -c SHA256SUMS
+    if [[ $1 == restore-test ]]; then restore_test; exit; fi
+    inventory | cmp -s - ownership.sha256 || { echo 'Account or game inventory changed. Stop and reconcile.' >&2; exit 1; }
+    echo 'Account and game inventory unchanged.'
+    ;;
+  *) echo 'Usage: migration backup | migration {verify|restore-test} /root/romm-before-oidc.XXXXXXXX' >&2; exit 2 ;;
+esac

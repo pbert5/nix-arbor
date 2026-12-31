@@ -117,7 +117,8 @@ let
           host != "t320-0"
           || (
             c.virtualisation.oci-containers.containers.romm.environment.ROMM_BASE_URL == s.services.romm.url
-            && !(c.virtualisation.oci-containers.containers.romm.environment ? OIDC_ENABLED)
+            && c.virtualisation.oci-containers.containers.romm.environment.OIDC_ENABLED == "true"
+            && c.virtualisation.oci-containers.containers.romm.environment.DISABLE_USERPASS_LOGIN == "false"
           );
         {
           nginx = c.environment.etc."nginx/nginx.conf".source;
@@ -188,6 +189,7 @@ pkgs.runCommand "arbor-identity"
     sha256sum --check before
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
     bash ${./grafana-stage.sh} ${../../apps/grafana/stage-oidc}
+    bash ${./romm-migration.sh} ${../../apps/romm/check-claims}
     python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}

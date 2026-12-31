@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Compare addresses in memory. Never print claim values or their digests.
+set -euo pipefail
+[[ $# == 0 && $(hostname -s) == r640-0 && $(id -un) == ash ]]
+claims=$(docker exec arbor-authentik-worker ak shell -c '
+from ast import literal_eval
+from hashlib import sha256
+from authentik.core.models import User
+from authentik.providers.oauth2.models import OAuth2Provider, ScopeMapping
+provider = OAuth2Provider.objects.get(client_id="arbor-romm")
+email = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
+scopes = {ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-" + name).pk
+          for name in ("openid", "profile")}
+if set(provider.property_mappings.values_list("pk", flat=True)) != scopes | {email.pk}:
+    raise RuntimeError("Review provider binding")
+prefix = "address = "
+suffix = """.get(request.user.uid)
+if not address or address != request.user.email:
+    return {"email_verified": False}
+return {"email": address, "email_verified": True}"""
+if not email.expression.startswith(prefix) or not email.expression.endswith(suffix):
+    raise RuntimeError("Review email scope")
+verified = literal_eval(email.expression[len(prefix):-len(suffix)])
+if not isinstance(verified, dict) or not provider.client_secret:
+    raise RuntimeError("Review client")
+print("ARBOR_MATCH=" + sha256(provider.client_secret.encode()).hexdigest())
+for name in ("ash", "madeline"):
+    user = User.objects.get(username=name, type="internal", is_active=True, groups__name="arbor-romm")
+    claim = email.evaluate(user, None)
+    if (not user.email or verified.get(user.uid) != user.email
+            or claim.get("email_verified") is not True or claim.get("email") != user.email
+            or User.objects.filter(email__iexact=user.email).count() != 1):
+        raise RuntimeError("Review verified email mapping")
+    print("ARBOR_MATCH=" + sha256(user.email.encode()).hexdigest())
+' 2>/dev/null | sed -n 's/^ARBOR_MATCH=//p')
+[[ $claims =~ ^([a-f0-9]{64}$'\n'){2}[a-f0-9]{64}$ ]] || { echo 'Review verified claim scope.' >&2; exit 1; }
+accounts=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 'bash -se' <<'REMOTE'
+[[ $(hostname -s) == t320-0 && $EUID == 0 ]]
+set -o pipefail
+file=/var/lib/romm/secrets/oidc.env
+[[ -f $file && ! -L $file && $(stat -c %u:%g:%a "$file") == 0:0:600 ]]
+awk '/^OIDC_CLIENT_SECRET=[^[:space:]]+$/ {printf "%s", substr($0,20)}' "$file" | sha256sum | cut -d' ' -f1
+podman exec -i romm-db sh -ec '
+  export MYSQL_PWD="${MARIADB_PASSWORD:?}"
+  exec mariadb -u romm-user -NB romm
+' 2>/dev/null <<'SQL'
+SELECT SHA2(email,256) FROM users u
+WHERE LOWER(username) IN ('ash','madeline') AND enabled
+AND (SELECT COUNT(*) FROM users v WHERE LOWER(TRIM(v.email)) = LOWER(TRIM(u.email))) = 1
+ORDER BY LOWER(username);
+SQL
+REMOTE
+)
+[[ $accounts == "$claims" ]] || { echo 'Stop. Review client credential, ownership and verified claims.' >&2; exit 1; }
+echo 'Both verified household claims match distinct existing RomM accounts.'
