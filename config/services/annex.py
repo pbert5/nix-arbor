@@ -58,7 +58,7 @@ li {{padding: .3rem; border-bottom: 1px solid #34505a; white-space: pre-wrap}}
             try:
                 uuid, paths = metadata(repos[name])
             except (OSError, ValueError, subprocess.SubprocessError):
-                html += "<p>Annex unavailable. Check the mount and read permissions.</p>"
+                html += "<p>Annex unavailable. Check the mount, read permissions and Git index format.</p>"
             else:
                 pages = max(1, (len(paths) + PAGE - 1) // PAGE)
                 value = param("page")

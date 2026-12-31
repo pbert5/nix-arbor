@@ -107,7 +107,9 @@ def request(port, name, path, cookie, expected, method="GET", origin=None):
             assert "no-store" in response.headers["Cache-Control"]
             body = response.read()
             assert name.encode() in body and b"Read only" in body
-            if name == "t320-0":
+            if path.endswith("?repo=Missing"):
+                assert b"Annex unavailable" in body and b"tracked&gt;" not in body
+            elif name == "t320-0":
                 assert b"&lt;tracked&gt;" in body and b"untracked" not in body
                 assert b"contents" not in body and not Path("fsmonitor-ran").exists()
             else:
@@ -138,7 +140,7 @@ def start_annex(host, cfg):
         git("config", "annex.uuid", "87654321-4321-4321-4321-123456789abc")
         git("config", "core.fsmonitor", f"touch {root}/fsmonitor-ran; false")
         command[-2] = str(root / "repositories.json")
-        Path(command[-2]).write_text(json.dumps({"Sample": str(repo)}))
+        Path(command[-2]).write_text(json.dumps({"Sample": str(repo), "Missing": str(root / "absent")}))
     path = str(root / (host + ".sock"))
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(path)
@@ -266,6 +268,9 @@ try:
                                    ("admin", 403), ("error", 500), ("annex", 200)]:
                 request(port, host, "/annex/", cookie, status)
             request(port, host, "/annex/", "annex", 501, "POST")
+            if i:
+                request(port, host, "/annex/?repo=Missing", "annex", 200)
+                assert not (root / "absent").exists()
         if not i and web:
             for name in ("", host):
                 for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),

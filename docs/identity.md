@@ -70,8 +70,9 @@ The dynamic service user needs traversal and read access to the existing
 before opting in. Keep private repositories out of the list. No repository
 is initialized and no permissions are changed. Missing or unreadable annexes
 show as unavailable. The viewer shows the local annex UUID and tracked
-paths from a standard Git index, including ordinary Git files. It does not
-check content availability or support bare repositories or linked worktrees.
+paths from a full, self-contained Git index, including ordinary Git files.
+Sparse and split indexes, bare repositories and linked worktrees are
+unsupported. The viewer does not check content availability.
 It never reads file contents from the working tree, serves downloads, runs
 the assistant or contacts peers. The built-in `git annex webapp` starts the
 assistant and is deliberately excluded.

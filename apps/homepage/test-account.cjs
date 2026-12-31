@@ -9,6 +9,9 @@ async function test(browser) {
   const page = await browser.newPage({ viewport: { width: 375, height: 720 } });
   page.setDefaultTimeout(6000);
   let headers = { "X-Arbor-User": "<em>Alice</em>",
+    "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
+      name: "Git-annex " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
+    }))),
     "X-Arbor-Admin": JSON.stringify([{ name: "Manage users", href: "https://example.org/" }]) };
   let logout = 503;
   let session = 200;
@@ -37,6 +40,10 @@ async function test(browser) {
   assert.equal(await summary.locator("em").count(), 0);
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
+  for (const host of ["r640-0", "t320-0"]) {
+    assert.equal(await portal.getByText("Git-annex " + host).getAttribute("href"),
+      "https://" + host + ".arbor.home.arpa/annex/");
+  }
   assert.ok((await menu.getByText("Security settings").getAttribute("href")).endsWith("/settings/credentials"));
   assert.ok((await menu.locator("div").boundingBox()).x >= 0);
   await page.keyboard.press("Escape");
@@ -50,6 +57,7 @@ async function test(browser) {
   await summary.getByText("Signed in as Bob").waitFor();
   assert.equal(await menu.getByText("Manage users").count(), 0);
   await portal.getByText(/Welcome to Arbor/).waitFor();
+  assert.equal(await portal.getByText(/Git-annex/).count(), 0);
   headers = undefined;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await portal.getByText(/Session unavailable/).waitFor();
