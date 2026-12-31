@@ -2,6 +2,7 @@
   lib,
   snapshot,
   host,
+  dashboards,
   homepageOnly ? false,
   webSSO ? false,
 }:
@@ -13,6 +14,14 @@ let
     infrastructure
     ;
   central = host == services.auth.host;
+  portal = import ./portal.nix {
+    inherit
+      lib
+      snapshot
+      dashboards
+      webSSO
+      ;
+  };
   addr = hosts.${host};
   root = "/var/lib/arbor-identity";
   tls = {
@@ -36,6 +45,9 @@ let
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-Port 443;
     proxy_set_header Forwarded "";
+    proxy_set_header X-Authentik-Username "";
+    proxy_set_header X-Authentik-Groups "";
+    proxy_set_header X-Arbor-User "";
   '';
   # The RomM proxy reaches the embedded outpost through the
   # primary's HTTPS listener, using the original app hostname and SNI.
@@ -119,9 +131,7 @@ let
               proxy_hide_header Cache-Control;
             ''}
             ${lib.optionalString (name == "home") ''
-              auth_request_set $arbor_username $upstream_http_x_authentik_username;
-              proxy_hide_header X-Arbor-User;
-              add_header X-Arbor-User $arbor_username;
+              ${portal.headers}
             ''}
             ${lib.optionalString (name == "launcher" && webSSO) ''
               # The current launcher builds HTTP links using retired direct ports.
@@ -141,6 +151,7 @@ let
         };
       }
       // lib.optionalAttrs gated protected
+      // lib.optionalAttrs (name == "home") portal.locations
       // lib.optionalAttrs (name == "auth") (guide // { "/if/flow/initial-setup".return = 404; })
       // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
     };
@@ -160,6 +171,7 @@ in
   enable = true;
   enableReload = false;
   commonHttpConfig = ''
+    ${lib.optionalString central portal.maps}
     map $remote_addr $arbor_original {
       default https://$host$request_uri;
       ${lib.optionalString central "${hosts.t320-0} $http_x_original_url;"}

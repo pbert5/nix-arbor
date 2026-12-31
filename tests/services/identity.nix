@@ -31,7 +31,6 @@ let
     let
       c = secure host;
       s = c.arbor.services.snapshot;
-      cards = lib.concatMap (group: group."Nix Arbor" or [ ]) c.services.homepage-dashboard.services;
       tcp = c.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
     in
     assert builtins.elem 443 tcp;
@@ -44,14 +43,6 @@ let
       19099
     ];
     assert s.records."auth.arbor.home.arpa" == [ s.hosts.r640-0 ];
-    assert
-      host != "r640-0"
-      || lib.any (card: card.Registry.href or null == "${s.services.grafana.url}/arbor/registry") cards;
-    assert
-      host != "r640-0"
-      || lib.any (
-        card: card.Coordination.href or null == "${s.services.grafana.url}/arbor/coordination"
-      ) cards;
     assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
       builtins.attrValues s.services
     );
@@ -149,6 +140,14 @@ assert oauth.jwk_set_url == "https://auth.arbor.home.arpa/application/o/grafana/
 assert oauth.client_secret == "$__file{/run/credentials/grafana.service/oidc-secret}";
 assert builtins.elem "oidc-secret:/var/lib/arbor-observability/grafana-oidc-secret"
   dashboard.systemd.services.grafana.serviceConfig.LoadCredential;
+assert builtins.length dashboard.services.homepage-dashboard.services == 1;
+assert lib.all (
+  entry:
+  let
+    card = builtins.head (builtins.attrValues entry);
+  in
+  !(card ? widget) && lib.hasPrefix "https://auth.arbor.home.arpa/" card.href
+) (builtins.head dashboard.services.homepage-dashboard.services).Services;
 assert lib.any
   (card: card."My Account".href or null == "https://auth.arbor.home.arpa/if/user/settings")
   (

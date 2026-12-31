@@ -157,6 +157,7 @@ in
     services.nginx = lib.mkIf ingress (
       if secure then
         import ../../apps/nginx/identity-proxy.nix {
+          dashboards = inputs.arbor-observability.lib.dashboards;
           inherit
             lib
             snapshot
