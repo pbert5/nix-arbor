@@ -9,8 +9,9 @@ environments and must already be a trusted system administrator.
 ## First install
 
 Schedule a maintenance window. Keep SSH and an independent administrator
-session available. Verify trusted HTTPS, private DNS and the app-specific
-recovery plans first. Restrict access to the operator during provisioning.
+session available. Check private DNS, the TLS files and the app-specific
+recovery plans. Verify the public root independently before trusting it on
+a client. Never enter a password through a certificate warning. Restrict access to the operator during provisioning.
 Do not invite users until each application has a verified group restriction.
 Activation and account changes require explicit authorization.
 
@@ -40,6 +41,24 @@ requires recovery from its own files and database.
 )
 ```
 
+With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
+both enabled, the first install also starts `arbor-authentik-homepage.service`.
+It retries every 30 seconds while the worker migrates its database and
+loads the default flows. On a fresh instance it provisions just the three
+Homepage applications with group policies, attaches them to the embedded
+outpost, and adds **Trust Arbor on this device** to the sign-in footer.
+The public guide lives at `https://auth.arbor.home.arpa/trust/`. Browsers
+that do not trust the root yet can show a warning before rendering that
+page. Keep the [offline setup folder](identity.md#device-setup) available.
+
+Check for `/var/lib/arbor-identity/authentik/homepage-installed` before
+retiring the first-install marker in this mode. If it does not appear,
+inspect `journalctl -u arbor-authentik-homepage.service`. The installer
+requires a matching HTTPS origin, validates all three group restrictions,
+preserves existing outpost attachments and footer links, and grants no
+group memberships. Conflicting pre-existing records need operator review.
+Assign approved ordinary users to `arbor-homepage` before testing access.
+
 After activating R640, check the three `docker-arbor-authentik-{db,worker,server}`
 units and `https://auth.arbor.home.arpa/-/health/ready/`. Sign in as
 `akadmin` at that HTTPS origin. Change the password, configure a recovery
@@ -54,7 +73,8 @@ cd /var/lib/arbor-identity/authentik && test -s postgres/PG_VERSION &&
 
 ## Applications and passkeys
 
-Review any existing names beginning with `arbor-` before applying the
+For a full rollout, or when migrating from the Homepage-only stage,
+review any existing names beginning with `arbor-` before applying the
 blueprint. It manages those application, provider and binding records.
 Wait for the default flows to finish importing. Check the dry run before
 applying and inspect the resulting records in the admin interface.
@@ -64,8 +84,10 @@ docker exec arbor-authentik-worker ak apply_blueprint --dry-run arbor.yaml
 docker exec arbor-authentik-worker ak apply_blueprint arbor.yaml
 ```
 
-* Check that the three Homepage entries (`home`, `r640-0`, `t320-0`) require
-  `arbor-homepage`. The Depot, launcher and Munda entries require
+* Check that the three Homepage entries require `arbor-homepage`. The
+  `arbor-home` provider serves `https://arbor.home.arpa`, with separate
+  providers for `r640-0` and `t320-0`. The old `home` hostname redirects
+  to the apex. The Depot, launcher and Munda entries require
   `arbor-warhammer`. Each uses a separate single-application provider with
   no unauthenticated paths. Add all six to the embedded outpost, retaining
   existing entries. Set its Authentik host to `https://auth.arbor.home.arpa`.

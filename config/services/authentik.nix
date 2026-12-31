@@ -9,16 +9,17 @@ let
   network = "arbor-authentik";
   serverImage = "ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d";
   zone = config.arbor.services.snapshot.zone;
+  homepageOnly = config.arbor.services.identity.homepageOnly or false;
   applications = {
     home = "homepage";
     r640-0 = "homepage";
     t320-0 = "homepage";
+  }
+  // lib.optionalAttrs (!homepageOnly) {
     depot = "warhammer";
     launcher = "warhammer";
     munda = "warhammer";
   };
-  # Deliberately leave outpost attachment and user membership to the operator.
-  # Adding an app must never overwrite the outpost's existing provider list.
   blueprint = pkgs.writeText "arbor.yaml" ''
     version: 1
     metadata:
@@ -62,11 +63,13 @@ let
             name: arbor-${group}
           state: created
       '')
-      [
-        "homepage"
-        "warhammer"
-        "romm"
-      ]
+      (
+        [ "homepage" ]
+        ++ lib.optionals (!homepageOnly) [
+          "warhammer"
+          "romm"
+        ]
+      )
     }
     ${lib.concatStrings (
       lib.mapAttrsToList (name: group: ''
@@ -78,7 +81,7 @@ let
             authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
             invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
             mode: forward_single
-            external_host: https://${name}.${zone}
+            external_host: https://${lib.optionalString (name != "home") "${name}."}${zone}
             intercept_header_auth: false
             skip_path_regex: ""
         - model: authentik_core.application
@@ -146,6 +149,28 @@ in
               ports = [ "127.0.0.1:9000:9000" ];
             };
           };
+        };
+        systemd.services.arbor-authentik-homepage = lib.mkIf homepageOnly {
+          description = "Provision Arbor Homepage providers and the public trust guide link";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "docker-arbor-authentik-worker.service" ];
+          wants = [ "docker-arbor-authentik-worker.service" ];
+          unitConfig.ConditionPathExists = [
+            "${state}/first-install"
+            "!${state}/homepage-installed"
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            Restart = "on-failure";
+            RestartSec = "30s";
+          };
+          # The worker applies migrations and default flows asynchronously.
+          # Retry until they exist without holding up the host's boot.
+          script = ''
+            set -eu
+            ${pkgs.docker}/bin/docker exec -i arbor-authentik-worker ak shell < ${./authentik-homepage.py}
+            touch ${state}/homepage-installed
+          '';
         };
         systemd.services.docker-arbor-authentik-db = {
           requires = [ "docker.service" ];
