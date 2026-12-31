@@ -32,6 +32,7 @@ in
         arbor-security-metrics = import ../tests/observability/securitydata.nix { inherit pkgs; };
         arbor-registry-metrics = pkgs.runCommand "arbor-registry-metrics-test" { } ''
           ${pkgs.python3}/bin/python3 -I ${../tests/observability/registry.py} ${../config/services/registry/collect.py}
+          ${pkgs.nodejs}/bin/node ${../tests/observability/registry-ui.cjs} ${../config/services/registry/status.js}
           touch "$out"
         '';
         arbor-appdata = pkgs.runCommand "arbor-appdata-test" { } ''

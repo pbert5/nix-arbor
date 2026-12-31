@@ -137,6 +137,7 @@ assert observability.grafana.rootUrl == grafana.url;
 assert observability.grafana.registry.enable;
 assert central.systemd.timers.arbor-registry-metrics.wantedBy == [ "timers.target" ];
 assert central.systemd.services.arbor-registry-metrics.serviceConfig.User == "arbor-registry";
+assert central.systemd.services.arbor-registry-metrics.serviceConfig.TimeoutStartSec == "420s";
 assert
   central.systemd.services.arbor-registry-metrics.serviceConfig.RestrictAddressFamilies
   == [ "AF_UNIX" ];

@@ -13,6 +13,7 @@ import time
 
 token = "fixture-secret-" * 4
 requests = []
+delay = 0
 summary = {
     "format": "arbor-manager/runtime-response", "version": 1, "status": "accepted",
     "operation": "registry/summary", "nodeId": "fixture", "publicFingerprint": "sensitive",
@@ -39,6 +40,8 @@ class Fixture(StreamRequestHandler):
             response = transport
         else:
             response = summary if request["operation"] == "registry/summary" else worker
+            if response is summary:
+                time.sleep(delay)
         self.wfile.write(json.dumps(response).encode() + b"\n")
 
 
@@ -46,7 +49,7 @@ def sample():
     requests.clear()
     run = subprocess.run(
         [sys.executable, "-I", sys.argv[1], "config", "fixture"],
-        cwd=directory, capture_output=True, check=True, timeout=10,
+        cwd=directory, capture_output=True, check=True, timeout=25,
         env=dict(os.environ, RUNTIME_DIRECTORY=directory),
     )
     assert not run.stdout and not run.stderr
@@ -86,6 +89,17 @@ with TemporaryDirectory() as directory, UnixStreamServer(
     data = sample()
     assert data["initialized"] == data["connections"] == 0 and "generation" not in data
     assert data["sync_state"] == 2 and "sync_attempt_seconds" not in data
+
+    # A legitimate sync may hold the daemon lock longer than ten seconds.
+    delay = 11
+    before = int(time.time())
+    worker["syncWorker"] = {"state": "ok", "lastSyncAt": before - 300}
+    data = sample()
+    assert data["summary_success"] == data["worker_success"] == 1
+    assert data["sync_state"] == -1 and data["sync_attempt_seconds"] == before - 300
+    delay = 0
+    worker["syncWorker"]["lastSyncAt"] = time.time()
+    assert sample()["sync_state"] == 1
 
     for bad in (False, -1, "sensitive", 2**53):
         summary["peers"] = bad

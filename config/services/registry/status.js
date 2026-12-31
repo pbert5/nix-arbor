@@ -26,7 +26,7 @@ function render(data, notice) {
     if (value === undefined) {
       field.textContent = "—";
     } else if (key === "sync_state") {
-      field.textContent = ["Error", "OK", "Idle"][value];
+      field.textContent = ["Error", "OK", "Idle"][value] ?? "Unknown";
       field.className = value === 1 ? "ok" : "warning";
     } else if (key === "sync_attempt_seconds") {
       field.textContent = timestamp(value);
@@ -53,7 +53,7 @@ async function refresh() {
     const data = {};
     for (const { metric, value } of result) {
       const number = Number(value[1]);
-      if (Number.isSafeInteger(number) && number >= 0) {
+      if (Number.isSafeInteger(number)) {
         data[metric.__name__.slice("arbor_registry_".length)] = number;
       }
     }

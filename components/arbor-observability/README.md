@@ -43,6 +43,11 @@ status panel. Both accept lists of records with `title` and `url`.
 Prometheus sends firing alerts to the local Alertmanager. To send external
 notifications, set the native Alertmanager routing and receiver configuration.
 
+Enable `central.grafana.registry.enable` when the host publishes the
+`arbor_registry_*` textfile gauges and serves the two authenticated pages at
+`lib.dashboards.registry.pages` on the Grafana origin. The Nix Arbor central
+profile supplies both integrations. The standalone default omits this dashboard.
+
 For optional security telemetry, set `node.securityChecks` to named executable
 checks. Each command runs locally and signals healthy with exit code 0, failing
 with 1, awaiting a result with 3, or unknown with any other code. List the expected check names per node

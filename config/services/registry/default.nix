@@ -7,6 +7,9 @@
 let
   unit = "arbor-registry-metrics";
   runtime = config.cluster.registry.runtime;
+  # Each of two Registry replies can wait on a sync (30 s per provider
+  # page). Leave time for validation, socket setup and the transport read.
+  syncBudget = runtime.syncMaxPages * 30 + 60;
   host = config.networking.hostName;
   grafana = config.arbor.services.snapshot.services.grafana;
 in
@@ -31,7 +34,7 @@ in
       Type = "oneshot";
       User = "arbor-registry";
       ExecStart = "${pkgs.python3}/bin/python3 -I ${./collect.py} /etc/arbor-registry/config.json ${host}";
-      TimeoutStartSec = "40s";
+      TimeoutStartSec = "${toString (2 * syncBudget + 60)}s";
       RuntimeDirectory = unit;
       RuntimeDirectoryMode = "0755";
       RuntimeDirectoryPreserve = "yes";

@@ -18,7 +18,10 @@ let
     ''label_replace({job="node",__name__=~"arbor_registry_(${keys})"}, "kind", "$1", "__name__", "arbor_registry_(.*)") ${fresh}'';
   number = title: key: value title "short" (metric key) host;
   history = title: keys: stepped (chart title "short" (series keys) "{{instance}} · {{kind}}");
-  sync = ui.securityState "Sync worker" (metric "sync_state") host;
+  sync =
+    explain
+      "Unknown means the worker has reported no new attempt for three minutes since its last success."
+      (ui.securityState "Sync worker" (metric "sync_state") host);
 in
 rows [
   [
@@ -46,7 +49,7 @@ rows [
     4
     [
       6
-      (number "Identity generation" "generation")
+      (number "Generation" "generation")
     ]
     [
       6
@@ -54,7 +57,7 @@ rows [
     ]
     [
       6
-      (number "Quarantined records" "quarantined")
+      (number "Quarantined" "quarantined")
     ]
     [
       6
@@ -86,14 +89,14 @@ rows [
     ]
     [
       6
-      (number "Transport connections" "connections")
+      (number "Connections" "connections")
     ]
     [
       6
       (explain
         "Elapsed time at collection since the worker last completed an attempt, including failures."
         (
-          value "Last sync attempt" "s"
+          value "Last attempt" "s"
             ''arbor_registry_sample_seconds{job="node"} - ${metric "sync_attempt_seconds"}''
             host
         )

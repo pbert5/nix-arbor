@@ -16,8 +16,9 @@ Node Exporter on 9100 listen on loopback. The monitoring modules live in the
 [standalone Arbor Observability flake](../components/arbor-observability/README.md)
 inside this checkout pending publication.
 
-Both Arbor Homepage instances link directly to the **Host metrics**, **Service
-health**, and **Security controls** dashboards in the **Observability** group.
+Both Arbor Homepage instances link directly to **Host metrics**, **Service
+health**, **Security controls** and **Registry & coordination** in the
+**Observability** group.
 Each Grafana dashboard links to the other dashboards and to the inventory DNS
 name for each Homepage instance. The **Probe success** panel links to the
 applications published in Homepage. The **Service health** dashboard also
@@ -48,6 +49,36 @@ current state, transitions and history. Sampler age measures the time since
 the check returned a result. It does not measure the age of a scan or signature
 database. Tailscale also shows interface throughput. Lynis and Vulnix show
 historical counts while their reports are healthy.
+
+### Registry and coordination
+
+On either Homepage, open **Nix Arbor** and select **Registry** for identity
+and record counts or **Coordination** for relationships, transport and sync.
+These read-only pages show R640, the monitored Registry participant. T320
+hosts a second Homepage. eVolver has a separate local Registry without a
+Node Exporter target.
+
+The pages use `/arbor/registry` and `/arbor/coordination` on the Grafana host.
+Sign-in opens the **Registry & coordination** dashboard. Choose **Open registry**
+or **Open coordination** there. **History in Grafana** returns to the dashboard.
+Nginx checks the browser's permission to read this dashboard. Queries run with
+the viewer's Grafana access to Prometheus. The Homepage widget token grants
+no browser access. The private HTTPS profile keeps Grafana's native login
+even when Authentik protects Homepage.
+
+On R640, `arbor-registry-metrics.timer` samples the local Registry summary,
+sync worker and transport every minute through authenticated Unix sockets.
+Only numeric gauges reach Node Exporter. Fingerprints, addresses, raw
+records, peer IDs, errors and the socket token stay private. Leave
+`arbor-runtime-status` masked.
+
+Zero peers and connections are expected for a local-only participant. A
+peer relationship can exist without a live connection. **Last attempt**
+includes failed syncs. A worker with no new attempt for three minutes
+after a success shows **Unknown**. A dash means no value is available.
+Check **Local reads** for individual collection failures. If the whole
+sample expires after three minutes, inspect the timer, the collector
+service and Node Exporter on R640.
 
 On **Fail2ban · SSH jail**, the local collector samples SSH jail statistics
 every minute. Current bans and failures are gauges. Cumulative counts can
@@ -163,7 +194,7 @@ Homepage's widget API. Grafana dashboard data still requires a login.
 From the checkout, evaluate both hosts and run the integration checks.
 
 ```sh
-nix build --no-link .#checks.x86_64-linux.arbor-observability .#checks.x86_64-linux.arbor-observability-vm .#checks.x86_64-linux.arbor-services
+nix build --no-link .#checks.x86_64-linux.arbor-observability .#checks.x86_64-linux.arbor-observability-vm .#checks.x86_64-linux.arbor-services .#checks.x86_64-linux.arbor-registry-metrics
 nix build --no-link .#nixosConfigurations.r640-0.config.system.build.toplevel .#nixosConfigurations.t320-0.config.system.build.toplevel
 nix flake check
 ```
@@ -180,8 +211,9 @@ curl -fsS http://127.0.0.1:9093/api/v2/alerts
 ```
 
 Verify from another allowed tailnet client that the Grafana hostname resolves,
-`/api/health` succeeds, and the **Host metrics**, **Service health**, and
-**Security controls** dashboards populate after login. From a tailnet client
+`/api/health` succeeds, and the four overview dashboards populate after login.
+Open both Registry pages from the dashboard and verify their latest counts.
+From a tailnet client
 other than R640, confirm that `100.97.17.20:9100` refuses or drops connections.
 Confirm that both hosts' LAN and Tailscale addresses reject direct connections
 to the loopback backend ports.
