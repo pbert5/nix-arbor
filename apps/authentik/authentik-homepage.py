@@ -1,4 +1,4 @@
-"""First-install integration, executed by the pinned worker through ak shell."""
+"""Idempotent integration, executed by the pinned worker through ak shell."""
 import json
 from os import environ
 from pathlib import Path
@@ -50,13 +50,24 @@ def bootstrap():
     for slug, host in names.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
         PolicyBinding.objects.get(target=app, group__name=groups[slug], enabled=True,
-                                  negate=False, dry_run=False, failure_result=False)
+                                  negate=False, dry_run=False, failure_result=False, expiring=False,
+                                  group__is_superuser=False)
         providers.append(ProxyProvider.objects.get(
             pk=app.provider_id, name=slug, external_host=f"https://{host}",
             mode="forward_single", skip_path_regex="", intercept_header_auth=False,
         ))
     if web:
+        if any(group.roles.exists() or group.parents.exists()
+               for group in Group.objects.filter(name__in=set(groups.values()))):
+            raise RuntimeError("Review nested or privileged application groups")
+        configure_recovery(*configure_passkeys())
+        for group in ("family", "friends", "gaming", "administrators"):
+            cohort, _ = Group.objects.get_or_create(name="arbor-" + group)
+            if (cohort.is_superuser or cohort.roles.exists()
+                    or cohort.parents.exclude(name__in=set(groups.values())).exists()):
+                raise RuntimeError("Review elevated Arbor access groups")
         bootstrap_accounts()
+        read_claims()
     outpost.providers.add(*providers)
     href = origin + "/trust/"
     if not any(link.get("href") == href for link in settings.footer_links):

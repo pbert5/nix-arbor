@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Disposable pinned worker, no published ports, production volumes or credentials.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+containers=.#nixosConfigurations.r640-0.config.virtualisation.oci-containers.containers
+db_image=$(nix eval --raw "$containers.arbor-authentik-db.image")
+volumes=$(nix eval --json "$containers.arbor-authentik-worker.volumes")
+mounts=()
+while read -r volume; do
+  [[ $volume =~ ^/nix/store/[a-z0-9]+-arbor(-web)?.yaml:/blueprints/arbor(-web)?.yaml:ro$ ]]
+  mounts+=(-v "$volume")
+done < <(jq -r '.[] | select(contains(":/blueprints/"))' <<<"$volumes")
+[[ ${#mounts[@]} == 4 ]]
+lab="arbor-mfa-test-$$-$RANDOM"
+docker network create --internal "$lab" >/dev/null
+cleanup() {
+  if [[ -n ${worker:-} ]]; then docker stop -t 5 "$worker" >/dev/null; fi
+  if [[ -n ${db:-} ]]; then docker stop -t 5 "$db" >/dev/null; fi
+  docker network rm "$lab" >/dev/null
+}
+trap cleanup EXIT
+db=$(docker run --pull=never --rm -d --network "$lab" --name "$lab-db" \
+  --tmpfs /var/lib/postgresql/data:rw -e POSTGRES_HOST_AUTH_METHOD=trust \
+  -e POSTGRES_USER=authentik "$db_image")
+test_secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+export AUTHENTIK_SECRET_KEY AUTHENTIK_BOOTSTRAP_PASSWORD
+AUTHENTIK_SECRET_KEY=$(test_secret)
+AUTHENTIK_BOOTSTRAP_PASSWORD=$(test_secret)
+worker=$(docker run --pull=never --rm -d --network "$lab" --name "$lab" \
+  -e AUTHENTIK_SECRET_KEY -e AUTHENTIK_BOOTSTRAP_PASSWORD \
+  -e AUTHENTIK_WEB__BASE_URL=https://auth.arbor.home.arpa \
+  -e AUTHENTIK_POSTGRESQL__HOST="$lab-db" -e AUTHENTIK_POSTGRESQL__PASSWORD=example \
+  -e AUTHENTIK_POSTGRESQL__USER=authentik -e AUTHENTIK_POSTGRESQL__NAME=authentik \
+  -e AUTHENTIK_WORKER__PROCESSES=1 "${mounts[@]}" "$(cat apps/authentik/image)" worker)
+for ((trial=0; trial<120; trial++)); do
+  if [[ $(docker exec "$db" psql -U authentik -Atc 'select count(*) from authentik_brands_brand' 2>/dev/null) == 1 ]]; then
+    break
+  fi
+  sleep 5
+done
+{
+  cat apps/authentik/{seed-users,passkeys,recovery,claims,oidc,authentik-homepage,account}.py
+  echo 'bootstrap()'
+  cat tests/services/authentik-mfa.py
+} | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test"}' \
+  -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
+  "$worker" ak shell 2>&1 | sed -n '/^PASS /p; /^  File "<string>"/p; /^AssertionError/p'
