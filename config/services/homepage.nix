@@ -93,9 +93,13 @@ in
       };
     }
     // lib.optionalAttrs showGrafana {
+      "Nix Arbor" = {
+        style = "row";
+        columns = 2;
+      };
       Observability = {
         style = "row";
-        columns = 3;
+        columns = 4;
       };
     };
   };
@@ -129,10 +133,29 @@ in
       ];
     }
     ++ lib.optional showGrafana {
+      "Nix Arbor" = [
+        {
+          Registry = {
+            icon = "mdi-database-outline";
+            description = "Identity, records and quarantine";
+            href = grafana.url + dashboards.registry.pages.registry;
+          };
+        }
+        {
+          Coordination = {
+            icon = "mdi-lan";
+            description = "Relationships, transport and sync";
+            href = grafana.url + dashboards.registry.pages.coordination;
+          };
+        }
+      ];
+    }
+    ++ lib.optional showGrafana {
       Observability = with dashboards; [
         (dashboardCard "mdi-chart-line" hosts)
         (dashboardCard "mdi-heart-pulse" services)
         (dashboardCard "mdi-shield-check-outline" security)
+        (dashboardCard "mdi-chart-timeline-variant" registry)
       ];
     }
     ++ [

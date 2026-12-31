@@ -71,6 +71,7 @@ in
 {
   observabilityCentral = [
     ./grafana-credentials.nix
+    ./registry
     component.nixosModules.default
     localNode
     (

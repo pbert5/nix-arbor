@@ -16,7 +16,8 @@ let
       hosts
       services
     ]
-    ++ lib.optional securityEnabled security;
+    ++ lib.optional securityEnabled security
+    ++ lib.optional grafana.registry.enable registry;
   dashboardLink = keepTime: { title, url }: {
     inherit title url keepTime;
     type = "link";
@@ -44,6 +45,7 @@ let
       uid,
       title,
       tags ? [ "arbor" ],
+      pages ? { },
       ...
     }:
     panels:
@@ -57,7 +59,17 @@ let
               url = lib.removeSuffix "/" grafana.rootUrl + entry.path;
             }) (builtins.filter (entry: entry.uid != uid) available)
           )
-          ++ map (dashboardLink false) grafana.dashboardLinks;
+          ++ map (dashboardLink false) grafana.dashboardLinks
+          ++ lib.mapAttrsToList (
+            name: path:
+            (dashboardLink false {
+              title = "Open " + name;
+              url = lib.removeSuffix "/" grafana.rootUrl + path;
+            })
+            // {
+              targetBlank = true;
+            }
+          ) pages;
         schemaVersion = 39;
         refresh = "1m";
         time = {
@@ -386,6 +398,9 @@ pkgs.linkFarm "arbor-observability-dashboards" (
       auditQuery
       ;
   })
+  // lib.optionalAttrs grafana.registry.enable {
+    "registry.json" = dashboard catalog.registry (import ./registry-dashboard.nix { inherit ui; });
+  }
   // lib.optionalAttrs securityEnabled {
     "security.json" = dashboard catalog.security (
       [

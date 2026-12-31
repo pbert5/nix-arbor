@@ -30,6 +30,10 @@ in
     {
       checks = {
         arbor-security-metrics = import ../tests/observability/securitydata.nix { inherit pkgs; };
+        arbor-registry-metrics = pkgs.runCommand "arbor-registry-metrics-test" { } ''
+          ${pkgs.python3}/bin/python3 -I ${../tests/observability/registry.py} ${../config/services/registry/collect.py}
+          touch "$out"
+        '';
         arbor-appdata = pkgs.runCommand "arbor-appdata-test" { } ''
           ${pkgs.python3}/bin/python3 -I ${../.}/tests/observability/grafana-appdata.py
           touch "$out"

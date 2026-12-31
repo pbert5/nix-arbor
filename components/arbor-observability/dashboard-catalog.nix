@@ -11,4 +11,12 @@ builtins.mapAttrs (_: dashboard: dashboard // { path = "/d/${dashboard.uid}"; })
     uid = "arbor-security";
     title = "Security controls";
   };
+  registry = {
+    uid = "arbor-registry";
+    title = "Registry & coordination";
+    pages = {
+      registry = "/arbor/registry";
+      coordination = "/arbor/coordination";
+    };
+  };
 }

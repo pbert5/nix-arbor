@@ -148,6 +148,7 @@ in
       description = "Optional IPv4 DNS servers used only by Blackbox Exporter.";
     };
     grafana = {
+      registry.enable = mkEnableOption "the Arbor Registry and coordination dashboard";
       dashboardLinks = links "External navigation links shown on every provisioned dashboard.";
       serviceLinks = links "Application links shown on the HTTP probe status panel.";
       port = mkOption {

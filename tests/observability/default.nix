@@ -134,6 +134,18 @@ assert lib.all
     monitored
   ];
 assert observability.grafana.rootUrl == grafana.url;
+assert observability.grafana.registry.enable;
+assert central.systemd.timers.arbor-registry-metrics.wantedBy == [ "timers.target" ];
+assert central.systemd.services.arbor-registry-metrics.serviceConfig.User == "arbor-registry";
+assert
+  central.systemd.services.arbor-registry-metrics.serviceConfig.RestrictAddressFamilies
+  == [ "AF_UNIX" ];
+assert !central.systemd.timers.arbor-runtime-status.enable;
+assert !central.systemd.services.arbor-runtime-status.enable;
+assert lib.elem "--collector.textfile.directory=/run/arbor-registry-metrics"
+  monitoring.exporters.node.extraFlags;
+assert !(monitored.systemd.services ? arbor-registry-metrics);
+assert !(machines.eVolver.config.systemd.services ? arbor-registry-metrics);
 assert central.services.grafana.settings.server.root_url == grafana.url;
 assert central.services.grafana.settings.server.http_addr == "127.0.0.1";
 assert central.services.grafana.settings."auth.anonymous".enabled == false;

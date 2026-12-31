@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nix Arbor · Registry &amp; coordination</title>
+<style>
+  :root { color-scheme:dark; --line:#2c3c43; --faint:#a4b7be; --mint:#7ee8bd; --amber:#ffbf78 }
+  * { box-sizing:border-box }
+  body { margin:0; background:#0c1319; color:#edf4f4; font:16px/1.5 system-ui,sans-serif }
+  main { width:min(65rem,92%); margin:auto }
+  header,nav,.row,footer { display:flex; align-items:center; gap:1rem; flex-wrap:wrap }
+  header { padding:1.4rem 0; border-bottom:1px solid var(--line) }
+  svg { color:var(--mint); width:2rem }
+  nav { margin-left:auto; font-size:.9rem; gap:1.4rem }
+  a { color:var(--faint); text-decoration:none }
+  a:hover, [aria-current] { color:var(--mint); text-decoration:underline; text-underline-offset:.5em }
+  .heading { margin:3rem 0 1.5rem; justify-content:space-between }
+  h1,h2,p,dl,dd { margin:0 }
+  h1 { font-size:clamp(2rem,5vw,3rem); letter-spacing:-.045em; font-weight:600 }
+  h2 { font-size:1.15rem; font-weight:550 }
+  p,dt,footer { color:var(--faint) }
+  small { font:bold .8rem ui-monospace,monospace; color:var(--mint); letter-spacing:.08em }
+  button { color:inherit; background:#1a292f; border:1px solid #49616a; border-radius:.5rem; padding:.6rem 1.05rem; font:inherit; cursor:pointer }
+  button:hover { border-color:var(--mint) }
+  button:disabled { opacity:.55 }
+  #message { margin-bottom:1rem; color:var(--amber) }
+  #message:empty { display:none }
+  section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.2rem }
+  [hidden] { display:none }
+  article { background:#121e26; padding:1.6rem; border:1px solid var(--line); border-radius:1rem }
+  article p { margin:.45rem 0 1.5rem; min-height:3em; font-size:.925rem }
+  dl > div { display:flex; gap:.5rem; align-items:baseline; justify-content:space-between; padding:.85rem 0; border-top:1px solid var(--line) }
+  dd { font-weight:550; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+  .ok { color:var(--mint) }
+  .warning { color:var(--amber) }
+  footer { justify-content:space-between; margin:1.5rem 0 3rem; font-size:.875rem }
+  footer a { color:var(--mint) }
+  @media(max-width:700px) {
+    section { grid-template-columns:1fr }
+    nav { margin:0; width:100% }
+    .heading { margin-top:1.5rem }
+    article { padding:1.15rem }
+  }
+</style>
+<main data-host="@host@" data-coordination="@coordination@">
+  <header>
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M16 30V7M16 20 6 13M16 24l10-7"/><circle cx="16" cy="5" r="3"/><circle cx="5" cy="11" r="3"/><circle cx="27" cy="15" r="3"/>
+    </svg>
+    <strong>Nix Arbor</strong>
+    <nav><a href="@registry@">Registry</a><a href="@coordination@">Coordination</a></nav>
+  </header>
+  <div class="row heading">
+    <div><small>@host@ · Read only</small><h1>Participant status</h1></div>
+    <button type="button">Refresh</button>
+  </div>
+  <p id="message" role="status">Loading the latest sample…</p>
+  <noscript>Enable JavaScript to view the current sample.</noscript>
+  <section id="registry" hidden>
+    <article>
+      <h2>Record counts</h2>
+      <p>The projection holds the current version of each accepted record.</p>
+      <dl>
+        <div><dt>Total records</dt><dd data-key="records"></dd></div>
+        <div><dt>Accepted</dt><dd data-key="accepted"></dd></div>
+        <div><dt>Quarantined</dt><dd data-key="quarantined"></dd></div>
+        <div><dt>In projection</dt><dd data-key="projected"></dd></div>
+      </dl>
+    </article>
+    <article>
+      <h2>Local identity</h2>
+      <p>Generation and origin of the identity on this participant.</p>
+      <dl>
+        <div><dt>Initialized</dt><dd data-key="initialized"></dd></div>
+        <div><dt>Generation</dt><dd data-key="generation"></dd></div>
+        <div><dt>Local genesis</dt><dd data-key="local_genesis"></dd></div>
+        <div><dt>Self-rooted</dt><dd data-key="self_rooted"></dd></div>
+      </dl>
+    </article>
+  </section>
+  <section id="coordination" hidden>
+    <article>
+      <h2>Relationships &amp; sync</h2>
+      <p>The Registry counts active relationships. The worker reports its latest sync attempt, including failures.</p>
+      <dl>
+        <div><dt>Parents</dt><dd data-key="parents"></dd></div>
+        <div><dt>Peers</dt><dd data-key="peers"></dd></div>
+        <div><dt>Sync worker</dt><dd data-key="sync_state"></dd></div>
+        <div><dt>Last attempt</dt><dd data-key="sync_attempt_seconds"></dd></div>
+      </dl>
+    </article>
+    <article>
+      <h2>Transport</h2>
+      <p>Connections track live sessions. A local-only participant can have zero connections and no listening addresses.</p>
+      <dl>
+        <div><dt>Connections</dt><dd data-key="connections"></dd></div>
+        <div><dt>Bootstrap peers</dt><dd data-key="bootstrap_peers"></dd></div>
+        <div><dt>Listening addresses</dt><dd data-key="listen_addresses"></dd></div>
+        <div><dt>Protocol epoch</dt><dd data-key="protocol_epoch"></dd></div>
+      </dl>
+    </article>
+  </section>
+  <footer><span id="sample">Read only · Updates every minute</span><a href="@dashboard@">History in Grafana ↗</a></footer>
+</main>
+<script src="/arbor/status.js"></script>
+</html>
