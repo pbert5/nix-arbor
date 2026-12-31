@@ -105,7 +105,7 @@ in
       ];
     };
     romm = {
-      image = "docker.io/rommapp/romm:latest";
+      image = "localhost/arbor-romm:managed";
       pull = "never";
       dependsOn = [ "romm-db" ];
       environment = {

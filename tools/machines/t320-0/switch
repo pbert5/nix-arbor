@@ -3,4 +3,14 @@ set -euo pipefail
 [[ $# == 0 ]] || { printf 'Usage: %s\n' "$0" >&2; exit 2; }
 [[ $(hostname -s) == t320-0 ]] || { printf 'Run locally on t320-0.\n' >&2; exit 1; }
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../../.." && pwd -P)
-exec sudo nixos-rebuild switch --flake "path:$repo_root#t320-0"
+cd "$repo_root"
+revision=$(git rev-parse HEAD)
+changes=$(git status --porcelain --ignore-submodules=none)
+[[ -z $changes ]] || { echo 'Commit changes before switching T320.' >&2; exit 1; }
+sudo nixos-rebuild switch --flake "git+file://$repo_root?rev=$revision#t320-0"
+if (( EUID == 0 )); then
+  echo 'System activated. Run tools/arbor/apps reconcile web as ash.' >&2
+else
+  [[ $(git rev-parse HEAD) == "$revision" ]] || { echo 'HEAD changed during activation.' >&2; exit 1; }
+  tools/arbor/apps reconcile web
+fi

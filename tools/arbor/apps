@@ -3,8 +3,8 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$root"
 usage() {
-  echo 'Usage: tools/arbor/apps {status|build|deploy|reconcile} [warhammer|depot|munda|launcher|homepage|romm]'
-  echo 'Default target is Warhammer. RomM supports status and build only.'
+  echo 'Usage: tools/arbor/apps {status|build|deploy|reconcile} [warhammer|depot|munda|launcher|web|homepage|nginx|authentik|grafana|romm]'
+  echo 'Default target is Warhammer. Use web for the local host web services.'
 }
 fail() { echo "arbor apps: $*" >&2; exit 1; }
 if (( $# > 2 )); then usage >&2; exit 2; fi
@@ -16,19 +16,30 @@ case $action in
   *) usage >&2; exit 2 ;;
 esac
 case $target in
-  homepage) exec "$root/apps/homepage/arbor-app" "$action" ;;
-  romm)
-    host=t320-0
-    output='systemd.units."podman-romm.service".unit'
-    unit=podman-romm
-    case $action in
-      status)
-        echo "$target is system-managed on $host"
-        if [[ $(hostname -s) == "$host" ]]; then systemctl is-active "$unit"; fi
-        exit ;;
-      build) exec nix build --no-link --print-out-paths ".#nixosConfigurations.$host.config.$output" ;;
-      *) fail "$target activation requires a $host system switch" ;;
-    esac ;;
+  homepage|nginx|authentik|grafana|romm) exec "$root/apps/$target/arbor-app" "$action" ;;
+  web)
+    ARBOR_WEB_REVISION=$(git rev-parse HEAD)
+    export ARBOR_WEB_REVISION
+    services=(homepage grafana authentik nginx)
+    if [[ $(hostname -s) == t320-0 ]]; then services=(romm nginx); fi
+    if [[ $action != build && -r /etc/arbor/web-apps ]]; then
+      mapfile -t services < <(grep -v '^$' /etc/arbor/web-apps)
+    fi
+    for service in "${services[@]}"; do
+      case $service in homepage|nginx|authentik|grafana|romm) ;; *) fail 'invalid host app list' ;; esac
+    done
+    if [[ $action == deploy || $action == reconcile ]]; then
+      [[ -d /var/lib/arbor-web ]] || fail 'activate the host web release configuration first'
+      exec 8</var/lib/arbor-web
+      flock -n 8 || fail 'another web release is in progress'
+      for service in "${services[@]}"; do
+        ARBOR_WEB_CHECK=1 "$root/apps/$service/arbor-app" "$action"
+      done
+    fi
+    for service in "${services[@]}"; do
+      "$root/apps/$service/arbor-app" "$action"
+    done
+    exit ;;
   warhammer|depot|munda|launcher) ;;
   *) usage >&2; exit 2 ;;
 esac

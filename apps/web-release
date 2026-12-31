@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+set -euo pipefail
+directory=$(cd "$(dirname "$0")" && pwd -P)
+app=${directory##*/}
+root=$(cd "$directory/../.." && pwd -P)
+cd "$root"
+state=/var/lib/arbor-$app
+base=/etc/arbor/$app-base
+active=/run/arbor-$app/active
+host=r640-0
+if [[ $app == romm || ( $app == nginx && $(hostname -s) == t320-0 ) ]]; then host=t320-0; fi
+output=nixosConfigurations.$host.config.system.build.arborWebApps.$app
+unit=$app.service
+case $app in
+  homepage)
+    unit=homepage-dashboard.service
+    output=nixosConfigurations.r640-0.config.system.build.arborHomepage ;;
+  grafana) active=/run/grafana/arbor-active ;;
+  romm) unit=podman-romm.service ;;
+  nginx|authentik) ;;
+  *) echo 'Run the arbor-app entry point in the application directory.' >&2; exit 2 ;;
+esac
+action=${1:-status}
+fail() { echo "$app: $*" >&2; exit 1; }
+usage() { echo "Usage: apps/$app/arbor-app {status|build|deploy|reconcile}"; }
+(( $# <= 1 )) || { usage >&2; exit 2; }
+case $action in
+  -h|--help) usage; exit ;;
+  build) exec nix build --no-link --print-out-paths ".#$output" ;;
+  status|deploy|reconcile) ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+# Verify both the process and its application-level endpoint.
+healthy() {
+  local response domain address
+  case $app in
+    homepage)
+      systemctl is-active --quiet "$unit" &&
+        curl --noproxy '*' -fsS --max-time 2 -H 'Host: arbor.home.arpa' \
+          http://127.0.0.1:3080/api/services | jq -e 'type == "array" and length > 0' >/dev/null ;;
+    grafana)
+      systemctl is-active --quiet "$unit" &&
+        curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:3200/api/health |
+          jq -e '.database == "ok"' >/dev/null ;;
+    romm)
+      systemctl is-active --quiet "$unit" &&
+        curl --noproxy '*' -fsS --max-time 4 -o /dev/null http://127.0.0.1:8095/api/heartbeat ;;
+    nginx)
+      domain=arbor.home.arpa
+      if [[ $host == t320-0 ]]; then domain=romm.arbor.home.arpa; fi
+      address=$(jq -er --arg host "$host" '.hosts[$host]' /etc/arbor/services/inventory.json) || return 1
+      systemctl is-active --quiet "$unit" || return 1
+      response=$(curl --noproxy '*' -sS --max-time 4 --cacert /var/lib/arbor-identity/ca.pem \
+        --resolve "$domain:443:$address" -o /dev/null -w '%{http_code} %{redirect_url}' \
+        "https://$domain/") || return 1
+      [[ $response == "302 https://$domain/outpost.goauthentik.io/start?"* ]] ;;
+    authentik)
+      systemctl is-active --quiet docker-arbor-authentik-worker.service &&
+        systemctl is-active --quiet docker-arbor-authentik-server.service &&
+        [[ $(docker inspect --format '{{.State.Health.Status}}' arbor-authentik-server arbor-authentik-worker) == $'healthy\nhealthy' ]] &&
+        curl --noproxy '*' -fsS --max-time 3 -o /dev/null http://127.0.0.1:9000/-/health/ready/ ;;
+  esac
+}
+matches() {
+  local expected
+  if [[ $app == authentik ]]; then
+    expected=$(docker image inspect --format '{{.Id}}' "$(<"$1/image")") || return 1
+    [[ $(docker inspect --format '{{.Image}}' arbor-authentik-server arbor-authentik-worker) == "$expected"$'\n'"$expected" ]]
+  else
+    [[ $(cat "$active" 2>/dev/null) == "$1" ]]
+  fi
+}
+validate() {
+  local image wanted
+  case $app in
+    homepage) [[ -x $1/bin/homepage && -s $1/config/services.yaml ]] ;;
+    romm)
+      read -r image < "$1/image" || return 1
+      [[ $image =~ ^docker\.io/rommapp/romm@sha256:[0-9a-f]{64}$ ]] ;;
+    nginx) [[ -s $1/nginx.conf ]] ;;
+    grafana)
+      [[ -s $1/provisioning/dashboards/dashboard.yaml ]] &&
+        jq -es 'length > 0 and all(.[]; (.uid | type) == "string" and (.panels | type) == "array")' \
+          "$1"/dashboards/*.json >/dev/null ;;
+    authentik)
+      read -r image < "$1/image" || return 1
+      [[ $image =~ ^ghcr\.io/goauthentik/server:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$ ]] || return 1
+      wanted=${BASH_REMATCH[1]}
+      [[ $wanted == "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' arbor-authentik-server)" ]] ||
+        fail 'Authentik version changes require a coordinated database upgrade'
+      docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" || return 1
+      [[ $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image") == "$wanted" ]] ;;
+  esac
+}
+restart() {
+  local attempts=30
+  case $app in
+    romm) attempts=120; systemctl --no-ask-password restart "$unit" || return 1 ;;
+    nginx)
+      if systemctl is-active --quiet nginx.service; then
+        systemctl --no-ask-password reload nginx.service || return 1
+      else
+        systemctl --no-ask-password restart nginx.service || return 1
+      fi ;;
+    authentik)
+      attempts=180
+      systemctl --no-ask-password restart docker-arbor-authentik-worker.service docker-arbor-authentik-server.service || return 1 ;;
+    *) systemctl --no-ask-password restart "$unit" || return 1 ;;
+  esac
+  for ((i=0; i<attempts; i++)); do
+    if matches "$1" 2>/dev/null && healthy 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+select_release() {
+  ln -s "$1" "$state/next.$$"
+  mv -Tf "$state/next.$$" "$state/current"
+}
+
+candidate=$(git rev-parse HEAD)
+[[ ${ARBOR_WEB_REVISION:-$candidate} == "$candidate" ]] || fail "checkout changed during web release"
+echo "$app on $host, checkout $candidate"
+if [[ $(hostname -s) != "$host" ]]; then
+  [[ $action == status ]] && exit 0
+  fail "run on $host"
+fi
+if [[ -r $base && ( $app == romm || $app == authentik ) ]]; then
+  read -r _ _ epoch < "$base"
+  [[ $epoch =~ ^[0-9a-f.]+$ ]] || fail 'invalid host release version'
+  state=$state-$epoch
+fi
+if [[ ! -r $base || ! -d $state ]]; then
+  echo "System-managed. Activate the committed $host configuration once."
+  if [[ $action == status ]]; then healthy && echo "$app healthy"; exit; fi
+  exit 1
+fi
+if [[ -d /var/lib/arbor-web ]]; then
+  if [[ ! /proc/$$/fd/8 -ef /var/lib/arbor-web ]]; then exec 8</var/lib/arbor-web; fi
+  flock -n 8 || fail 'another web release is in progress'
+fi
+exec 9<"$state"
+flock -n 9 || fail 'another release is in progress'
+if [[ $action != status ]]; then
+  [[ -w $state && $EUID != 0 ]] || fail 'run as the host app operator'
+fi
+# Keep both selections until a restart has passed the HTTP probe. A killed
+# deploy can be resumed even when the service is down or has no active marker.
+journal=$state/pending
+if [[ -f $journal ]]; then
+  [[ $action != status && ${ARBOR_WEB_CHECK:-0} != 1 ]] || fail 'interrupted activation, run reconcile for this app'
+  read -r old target < "$journal"
+  [[ $old =~ ^releases/[a-f0-9]{40}$ && $target =~ ^releases/[a-f0-9]{40}$ ]] ||
+    fail 'invalid activation record'
+  selected=$(readlink "$state/current")
+  [[ $selected == "$target" || $selected == "$old" ]] || fail 'unexpected selection during recovery'
+  if [[ $selected == "$target" ]] && matches "$(realpath -e "$state/$target")" && healthy; then
+    echo 'Confirmed healthy interrupted release.'
+  else
+    select_release "$old"
+    restored=$(realpath -e "$state/$old")
+    restart "$restored" || fail 'recovery failed, previous selection retained'
+    unlink "$journal"
+    fail 'restored previous release after interruption, inspect before retrying'
+  fi
+  unlink "$journal"
+fi
+previous=
+if [[ -L $state/current ]]; then
+  previous=$(readlink "$state/current")
+  [[ $previous =~ ^releases/([a-f0-9]{40})$ ]] || fail 'invalid release pointer'
+  revision=${BASH_REMATCH[1]}
+  bundle=$(realpath -e "$state/current")
+else
+  [[ ! -e $state/current ]] || fail 'invalid release pointer'
+  read -r revision bundle _ < "$base"
+fi
+echo "Selected $revision ($bundle)"
+[[ $revision =~ ^[a-f0-9]{40}$ ]] || fail 'activate a clean, committed system revision first'
+matches "$bundle" || fail 'running release differs from selection'
+healthy || fail 'existing release is unhealthy'
+if [[ $action == status ]]; then echo "$app healthy"; exit 0; fi
+if ! git merge-base --is-ancestor "$revision" "$candidate"; then
+  if [[ $action == reconcile ]] && git merge-base --is-ancestor "$candidate" "$revision"; then
+    echo "Keeping newer $app release."
+    exit 0
+  fi
+  fail 'refusing older, divergent or unknown release history'
+fi
+changes=$(git status --porcelain --ignore-submodules=none)
+[[ -z $changes ]] || fail 'commit changes before deploying'
+if [[ ${ARBOR_WEB_CHECK:-0} == 1 ]]; then
+  next=$(nix build --no-link --print-out-paths "git+file://$root?rev=$candidate#$output")
+  validate "$next" || fail 'invalid release bundle'
+  exit 0
+fi
+umask 022
+mkdir -p "$state/releases"
+# Pin the exact bootstrapped bundle before the first transaction. A system
+# switch during recovery can change /etc, but cannot change this rollback root.
+if [[ -z $previous ]]; then
+  previous=releases/$revision
+  nix build --out-link "$state/$previous" "$bundle"
+  if [[ $(realpath -e "$state/$previous") != "$bundle" ]] || ! matches "$bundle"; then
+    fail 'base changed during initialization'
+  fi
+  select_release "$previous"
+fi
+if [[ $revision == "$candidate" ]]; then echo 'Already current.'; exit 0; fi
+target=releases/$candidate
+# The out-link keeps the exact closure alive independently of system generations.
+next=$(nix build --out-link "$state/$target" --print-out-paths "git+file://$root?rev=$candidate#$output")
+if [[ $(realpath -e "$state/$target") != "$next" ]] || ! validate "$next"; then
+  fail 'incomplete release bundle'
+fi
+if [[ $(git rev-parse HEAD) != "$candidate" ]] || ! matches "$bundle"; then
+  fail 'checkout or running release changed during build'
+fi
+printf '%s %s\n' "$previous" "$target" > "$journal.$$"
+mv -T "$journal.$$" "$journal"
+select_release "$target"
+if [[ $next != "$bundle" ]] && ! restart "$next"; then
+  echo 'Activation failed, restoring the previous selection.' >&2
+  select_release "$previous"
+  restart "$bundle" || fail 'recovery needs operator attention'
+  unlink "$journal"
+  fail 'previous release restored'
+fi
+unlink "$journal"
+echo "$app ready at $candidate ($next)"

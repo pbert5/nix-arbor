@@ -80,7 +80,8 @@ in
 {
   imports = [
     ./identity.nix
-    ./authentik.nix
+    ../../apps/authentik/authentik.nix
+    ../../apps/web-releases.nix
     ../../apps/homepage/release.nix
   ];
   options.arbor.services = {
@@ -155,7 +156,7 @@ in
     };
     services.nginx = lib.mkIf ingress (
       if secure then
-        import ./identity-proxy.nix {
+        import ../../apps/nginx/identity-proxy.nix {
           inherit
             lib
             snapshot
@@ -165,7 +166,7 @@ in
             ;
         }
       else
-        import ./proxy.nix {
+        import ../../apps/nginx/proxy.nix {
           inherit
             lib
             snapshot

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Fake host and service interfaces. No real Docker, Podman or systemd actions.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+export fixture=$tmp
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
+mkdir -p "$tmp"/{repo/tools/arbor,bin,etc/arbor/services,var/lib/arbor-web,run/grafana}
+cd "$tmp/repo"
+adapt() {
+  sed -e "s|/var/lib/|$tmp/var/lib/|g" -e "s|/etc/arbor/|$tmp/etc/arbor/|g" \
+      -e "s|/run/|$tmp/run/|g" "$1" > "$2"
+  chmod +x "$2"
+}
+adapt "$root/tools/arbor/apps" tools/arbor/apps
+for name in nginx grafana authentik romm; do
+  mkdir -p "apps/$name"
+  adapt "$root/apps/web-release" "apps/$name/arbor-app"
+done
+git init -q
+git add .
+git commit -qm base
+first=$(git rev-parse HEAD)
+git commit -qm release --allow-empty
+for rev in one two; do
+  mkdir -p "$tmp/$rev"/{nginx,grafana/{dashboards,provisioning/dashboards},authentik,romm}
+  echo "$rev" > "$tmp/$rev/nginx/nginx.conf"
+  echo "$rev" > "$tmp/$rev/grafana/provisioning/dashboards/dashboard.yaml"
+  echo '{"uid":"a","panels":[]}' > "$tmp/$rev/grafana/dashboards/a.json"
+  cp "$root/apps/authentik/image" "$tmp/$rev/authentik/image"
+  cp "$root/apps/romm/image" "$tmp/$rev/romm/image"
+done
+sed -i 's/sha256:./sha256:b/' "$tmp/two/authentik/image"
+for name in nginx grafana authentik romm; do
+  epoch=
+  case $name in authentik|romm) epoch=123 ;; esac
+  mkdir -p "$tmp/var/lib/arbor-$name${epoch:+-$epoch}" "$tmp/run/arbor-$name"
+  echo "$first $tmp/one/$name $epoch" > "$tmp/etc/arbor/$name-base"
+  echo "$tmp/one/$name" > "$tmp/run/arbor-$name/active"
+done
+cp "$tmp/run/arbor-grafana/active" "$tmp/run/grafana/arbor-active"
+echo '{"hosts":{"r640-0":"127.0.0.1","t320-0":"127.0.0.1"}}' > "$tmp/etc/arbor/services/inventory.json"
+printf '%s\n' grafana authentik nginx > "$tmp/etc/arbor/web-apps"
+cat > "$tmp/bin/nix" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+ref=${!#}
+target="$fixture/two/${ref##*.}"
+if [[ $# == 4 && $2 == --out-link ]]; then ln -s "$4" "$3"; exit; fi
+if [[ $2 == --out-link ]]; then ln -sfn "$target" "$3"; fi
+echo "$target"
+STUB
+cat > "$tmp/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+if [[ $1 == is-active ]]; then exit 0; fi
+case "$*" in
+  "--no-ask-password restart grafana.service") app=grafana; marker=grafana/arbor-active ;;
+  "--no-ask-password reload nginx.service") app=nginx; marker=arbor-nginx/active ;;
+  "--no-ask-password restart docker-arbor-authentik-worker.service docker-arbor-authentik-server.service") app=authentik-123; marker=arbor-authentik/active ;;
+  "--no-ask-password restart podman-romm.service") app=romm-123; marker=arbor-romm/active ;;
+  *) exit 2 ;;
+esac
+echo "$app" >> "$fixture/actions"
+realpath -e "$fixture/var/lib/arbor-$app/current" > "$fixture/run/$marker"
+STUB
+cat > "$tmp/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  *Health.Status*) printf 'healthy\nhealthy\n' ;;
+  *image.version*) echo 2026.11.1 ;;
+  *'{{.Image}}'*)
+    id=$(cat "$(cat "$fixture/run/arbor-authentik/active")/image")
+    printf '%s\n' "$id" "$id" ;;
+  'image inspect'*) echo "${!#}" ;;
+  *) exit 1 ;;
+esac
+STUB
+cat > "$tmp/bin/curl" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *api/health*) echo '{"database":"ok"}' ;;
+  *https:*) echo '302 https://arbor.home.arpa/outpost.goauthentik.io/start?rd=test' ;;
+esac
+STUB
+cat > "$tmp/bin/hostname" <<'STUB'
+#!/bin/sh
+echo "${machine:-r640-0}"
+STUB
+chmod +x "$tmp"/bin/*
+export PATH="$tmp/bin:$PATH"
+sed -i 's/2026.11.1/2026.11.2/' "$tmp/two/authentik/image"
+if tools/arbor/apps deploy web; then exit 1; fi
+[[ ! -e $tmp/actions ]]
+sed -i 's/2026.11.2/2026.11.1/' "$tmp/two/authentik/image"
+tools/arbor/apps deploy web
+tools/arbor/apps reconcile web
+machine=t320-0 tools/arbor/apps deploy romm
+[[ $(cat "$tmp/actions") == $'grafana\nauthentik-123\nnginx\nromm-123' ]]
+git switch -q --detach "$first"
+if tools/arbor/apps deploy web; then exit 1; fi
+tools/arbor/apps reconcile web
+[[ $(wc -l < "$tmp/actions") == 4 ]]
+echo 'Web release preflight, activation, idempotence and downgrade checks passed'

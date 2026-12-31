@@ -139,6 +139,7 @@ if (( EUID != 0 )); then
   privilege=(sudo)
   printf 'Sudo may prompt for your password before activation.\n'
 fi
+# shellcheck disable=SC2016 # Expand positional parameters in the privileged shell.
 "${privilege[@]}" bash -ec '
   rollback_file=$1
   install -d -m 0700 "${rollback_file%/*}"
@@ -160,14 +161,14 @@ after_codex_switch=$(readlink -f "$system_codex_switch")
 printf 'codex-switch after: %s (%s)\n' "$after_codex_switch" "$expected_codex_switch_version"
 printf 'Rollback details: %s\n' "$rollback_file"
 if (( EUID == 0 )); then
-  echo "System activated as root. Run tools/arbor/apps reconcile as the Docker operator." >&2
+  echo "System activated as root. Run tools/arbor/apps reconcile web and tools/arbor/apps reconcile as ash." >&2
 elif [[ $(git -C "$repo_root" rev-parse HEAD) != "$head" ]]; then
   fail "system activated but Arbor HEAD changed. Skipping app reconciliation."
 else
   if [[ -z $checkout_status ]]; then
-    "$repo_root/tools/arbor/apps" reconcile homepage || fail "system activated, Homepage reconciliation incomplete"
+    "$repo_root/tools/arbor/apps" reconcile web || fail "system activated, web app reconciliation incomplete"
   else
-    echo "Local Arbor edits present. Skipping Homepage reconciliation." >&2
+    echo "Local Arbor edits present. Skipping web app reconciliation." >&2
   fi
   app_changes=$(git -C "$repo_root/apps/warhammer" status --porcelain --ignore-submodules=none --untracked-files=normal) || fail "system activated, cannot inspect Warhammer"
   if [[ -n $app_changes ]]; then

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Exercise the real Nix nginx binary and HUP path on an isolated Unix socket.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+nginx=${1:-nginx}
+tmp=$(mktemp -d)
+cleanup() {
+  if [[ -n ${master:-} ]]; then
+    kill -QUIT "$master" 2>/dev/null || true
+    wait "$master" || true
+  fi
+  rm -r "$tmp"
+}
+trap cleanup EXIT
+cd "$tmp"
+sed -e "s|^config=.*|config=$tmp/current.conf|" -e "s|^marker=.*|marker=$tmp/active|" \
+    "$here/activate" > activate
+for version in one two; do
+  mkdir "$version"
+  cat > "$version/nginx.conf" <<CONF
+daemon off;
+pid $tmp/master.pid;
+error_log stderr;
+events {}
+http {
+  access_log off;
+  client_body_temp_path $tmp/body;
+  proxy_temp_path $tmp/proxy;
+  fastcgi_temp_path $tmp/fastcgi;
+  uwsgi_temp_path $tmp/uwsgi;
+  scgi_temp_path $tmp/scgi;
+  server { listen unix:$tmp/http; location / { return 200 "$version"; } }
+}
+CONF
+done
+mkdir bad
+echo 'broken directive;' > bad/nginx.conf
+launch() { bash activate "$tmp/$1" "$nginx" "$(command -v pgrep)" "${@:2}"; }
+probe() { curl -fsS --unix-socket "$tmp/http" http://localhost/; }
+bash activate "$tmp/one" "$nginx" "$(command -v pgrep)" start &
+master=$!
+for _ in {1..50}; do if [[ -S $tmp/http ]]; then break; fi; sleep 0.1; done
+[[ $(probe) == one ]]
+launch two reload "$master"
+[[ $(probe) == two && $(cat active) == "$tmp/two" ]]
+if launch bad reload "$master"; then exit 1; fi
+[[ $(probe) == two && $(cat active) == "$tmp/two" ]]
+echo 'nginx reload and rejection passed'

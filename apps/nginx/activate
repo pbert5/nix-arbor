@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Runs as nginx in its existing NixOS sandbox.
+set -euo pipefail
+release=$1 nginx=$2 pgrep=$3 action=$4
+config=/run/nginx/arbor.conf
+marker=/run/arbor-nginx/active
+"$nginx" -e stderr -t -c "$release/nginx.conf"
+ln -sfn "$release/nginx.conf" "$config"
+if [[ $action == start ]]; then
+  echo "$release" > "$marker"
+  chmod 0644 "$marker"
+  exec "$nginx" -e stderr -c "$config"
+fi
+master=$5
+workers() { "$pgrep" -P "$master" -f '^nginx: worker process$'; }
+before=$(workers)
+kill -HUP "$master"
+for _ in {1..50}; do
+  for pid in $(workers); do
+    if ! grep -qx "$pid" <<< "$before"; then
+      echo "$release" > "$marker"
+      chmod 0644 "$marker"
+      exit 0
+    fi
+  done
+  sleep 0.2
+done
+echo 'nginx did not start a new worker generation' >&2
+exit 1

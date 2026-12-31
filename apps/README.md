@@ -11,7 +11,7 @@ tools/arbor/apps reconcile
 ```
 
 Warhammer is the default target. Munda includes the launcher. The shared
-release checkout is /mypool/code/warhammer. The parent command there is
+release checkout is /mypool/code/arbor-warhammer. The parent command there is
 `./tools/arbor-app deploy depot`. From its vendor/depot or vendor/mundamanager
 submodule use `./tools/arbor-app deploy`. These commands use the same
 Compose projects and existing credentials without a NixOS rebuild or sudo.
@@ -65,13 +65,60 @@ retrying. After an interrupted rollout, reconcile confirms a healthy
 selection or restores the previous one and stops for inspection.
 Keep the per-revision links in releases/ as Nix GC roots.
 
-The operator switch reconciles Homepage separately from Docker. Older
-switches keep newer releases, divergent histories stop, and dirty local
-switches skip app updates. Use a new revert commit for intentional rollback.
-The system still owns ports, allowed hosts, proxies, Authentik, widget
-credentials and service permissions. Changes to those require a switch.
-RomM remains system-managed. Use `tools/arbor/apps build romm` for the
-T320 Podman unit.
+### Web services on R640 and T320
+
+| Directory | Host | Standalone release |
+| --- | --- | --- |
+| apps/homepage | R640 | Dashboard executable and configuration |
+| apps/grafana | R640 | Provisioning and dashboards from components/arbor-observability |
+| apps/authentik | R640 | Docker server and worker together, same version only |
+| apps/romm | T320 | Preloaded Podman image built from the same source revision |
+| apps/nginx | Both | Generated nginx configuration, with the RomM SSO route required on T320 |
+
+Use a clean Git checkout on the host. The initial authorized host switch
+installs service wrappers, release storage and unit-specific polkit rules.
+Run `tools/r640/switch` or `tools/machines/t320-0/switch` as ash with sudo
+available for system activation. Follow the host's existing switch precautions.
+Both wrappers reconcile enabled web apps after a clean switch. R640 then
+reconciles Warhammer separately. After raw activation from an exact Git
+revision, run reconciliation yourself. A path-only flake has no commit ID.
+
+For routine releases as ash without sudo, replace nginx with any local target
+or use web for the group. Inside each directory use the same verbs with
+`./arbor-app`. Build previews the checkout. Deploy requires a clean commit.
+
+```sh
+tools/arbor/apps status web
+tools/arbor/apps build nginx
+tools/arbor/apps deploy nginx
+tools/arbor/apps reconcile web
+```
+
+The group checks history, health and bundles under one lock before changing
+selections. Activation follows /etc/arbor/web-apps in order. An activation
+failure can leave earlier apps updated. nginx tests the config in its service
+sandbox before reloading and checks for new workers and the HTTPS login
+redirect. Grafana checks dashboard JSON and database health. Verify affected
+routes and rendered dashboards separately. On interruption, run
+`tools/arbor/apps reconcile NAME` for the affected app before retrying the
+group. Inspect status if recovery fails. Preserve the release links.
+
+Deploy refuses older or unrelated commits. Reconcile keeps newer selections
+and stops on unknown history. Use a forward revert commit to undo a change.
+The guard applies within the installed host release version and checks
+Git ancestry. Review pins for intentional content changes even on newer
+commits. Direct container commands and older system generations without
+these wrappers can bypass it.
+
+Edit apps/authentik/image or apps/romm/image to pin a digest. Authentik
+checks the OCI version. RomM checks the source label at container start and
+never pulls. Confirm the digest is cached on T320 before deploying. A missing
+image can interrupt RomM while the tool restores the old selection. Version
+or source upgrades need a coordinated host change in apps/web-releases.nix,
+database review and a new release history. System changes also include
+listeners, firewall, certificates, credentials, identity provisioning,
+database services, runtime packages and service permissions. Keep those
+in the normal NixOS workflow. Old config/services paths remain symlinks.
 
 ### Shared paths
 
