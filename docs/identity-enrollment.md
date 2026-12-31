@@ -77,6 +77,27 @@ the application group as a **parent** of the cohort. Check effective
 memberships first. Keep application groups free of roles and further parents.
 Test with both an allowed and a denied ordinary user before widening access.
 
+## First enrollment for an existing personal administrator
+
+For an independently verified personal administrator who already has an
+approved UID and unique address, use the following **once** instead of
+`invite`. Verify the recipient in person and keep an independent emergency
+administrator session available. Run only in a private R640 terminal.
+
+```sh
+apps/authentik/account enroll-admin USERNAME
+```
+
+Use the same ten-minute private handoff and mandatory factor setup as above.
+Never hand over a device with the link open. The command refuses `akadmin`,
+ordinary users, inactive accounts, prior logins, authenticated sessions,
+pending flow tokens, password records and even incomplete factors. It grants
+no privileges. Supervise the entire enrollment. Opening a link consumes its
+token, but the command cannot detect an unfinished flow in a signed-out
+browser. Cancel any such flow and close that private session before retrying.
+Never delete credentials or demote an account to force eligibility.
+Use independent administrator recovery for an existing credential.
+
 ## Approve native sign-in
 
 Independently confirm ownership of the address and the corresponding application

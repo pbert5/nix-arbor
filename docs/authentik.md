@@ -122,8 +122,12 @@ address. Changing an address or reusing a username cannot transfer approval.
 
 For RomM or Grafana, use a personal Arbor account. The emergency administrator
 can still reach the gateway and use the application’s local password form.
-Native sign-in rejects emergency and unverified accounts before the OAuth
-callback. If a browser already has an administrator session, keep it open
+Native sign-in rejects `akadmin` and unverified accounts before the OAuth
+callback. A personal account with an existing verified UID and address retains
+access if it also administers Authentik. Group grants still apply. Use the
+[personal administrator procedure](identity-enrollment.md#first-enrollment-for-an-existing-personal-administrator)
+only for first enrollment. Normal invitations and new address approvals
+remain unavailable for superusers. If a browser already has an administrator session, keep it open
 for recovery and open the application in a separate private window. Complete
 personal account setup, confirm app membership, and verify the address using
 the procedure above. Never assign the administrator a household address.

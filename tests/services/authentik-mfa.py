@@ -86,9 +86,37 @@ def test_flows():
     print("PASS MFA enrollment, challenge, session revocation, link rotation, replay and claims")
 
 
-def test_invitation():
-    new = User.objects.create_user(username="local-invitation", name="New person")
-    link = account("invite", new.username)
+def test_invitation(personal_admin=False):
+    def denied(user, action="enroll-admin"):
+        try:
+            account(action, user.username)
+        except RuntimeError:
+            return
+        raise AssertionError("Unexpected privileged enrollment")
+
+    action = "enroll-admin" if personal_admin else "invite"
+    new = User.objects.create_user(username="local-" + action, name="New person",
+                                   email=action + "@example.invalid")
+    denied(new)
+    if personal_admin:
+        denied(User.objects.get(username="akadmin"))
+        group = Group.objects.create(name="personal-admin", is_superuser=True)
+        new.groups.add(group)
+        denied(new)
+        new.groups.remove(group)
+        account("verify-email", new.username)
+        new.groups.add(group)
+        denied(new, "invite")
+        incomplete = TOTPDevice.objects.create(user=new, confirmed=False)
+        denied(new)
+        incomplete.delete()
+        new.is_active = False
+        new.save()
+        denied(new)
+        new.is_active = True
+        new.save()
+    link = account(action, new.username)
+    denied(new)
     client = Client()
     slug = "arbor-recovery"
     challenge = request(client, slug, query=urlsplit(link).query)
@@ -105,7 +133,11 @@ def test_invitation():
     assert not AuthenticatedSession.objects.filter(user=new).exists()
     _, answer = login(new, password)
     assert answer["device_challenges"] and not answer["configuration_stages"]
-    print("PASS local invitation enrolls MFA and sets password without a session")
+    if personal_admin:
+        assert new.is_superuser
+        denied(new)
+        denied(new, "invite")
+    print("PASS", action, "enrolls MFA and sets password without a session")
 
 
 def test_access():
@@ -220,5 +252,6 @@ with transaction.atomic():
     test_access()
     test_flows()
     test_invitation()
+    test_invitation(True)
     test_passkey()
     transaction.set_rollback(True)

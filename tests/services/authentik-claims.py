@@ -53,6 +53,22 @@ def test_native_claims():
         check(user, False)
     account("verify-email", person.username)
     check(person, True)
+    # Keep the verified UID bound to its existing personal account even
+    # when that person receives Authentik administration privileges.
+    admins = Group.objects.create(name="test-personal-admins", is_superuser=True)
+    person.groups.add(admins)
+    person = User.objects.get(pk=person.pk)
+    assert person.is_superuser
+    policy = ExpressionPolicy.objects.get(name="Arbor native sign-in requires a verified email")
+    policy.expression = policy.expression.replace(
+        "request.user.username.casefold() != 'akadmin'", "not request.user.is_superuser")
+    policy.save(update_fields=["expression"])
+    for slug in ("romm", "grafana"):
+        assert not access(Application.objects.get(slug=slug), person).passing
+    bootstrap()
+    bootstrap()
+    check(person, True)
+    print("PASS verified personal administrator survives native policy migration")
     person.email = "changed@example.invalid"
     person.save()
     check(person, False)

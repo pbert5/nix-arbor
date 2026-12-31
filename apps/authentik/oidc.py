@@ -72,7 +72,7 @@ def require_verified_identity(app):
     expression = """from authentik.providers.oauth2.models import ScopeMapping
 mapping = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
 claim = mapping.evaluate(request.user, request.http_request)
-if (request.user.is_active and not request.user.is_superuser and request.user.email
+if (request.user.is_active and request.user.username.casefold() != 'akadmin' and request.user.email
         and claim.get("email_verified") is True and claim.get("email") == request.user.email):
     return True
 ak_message("This app needs a verified personal account. Open the app in a private window "
@@ -80,6 +80,13 @@ ak_message("This app needs a verified personal account. Open the app in a privat
            "verification, contact your Arbor administrator.")
 return False"""
     policy, _ = ExpressionPolicy.objects.get_or_create(name=name, defaults={"expression": expression})
+    # An already approved personal account may also administer Authentik.
+    # Upgrade only the exact previous policy, preserving all external edits.
+    previous = expression.replace("request.user.username.casefold() != 'akadmin'",
+                                  "not request.user.is_superuser")
+    if policy.expression == previous:
+        policy.expression = expression
+        policy.save(update_fields=["expression"])
     if policy.expression != expression:
         raise RuntimeError("Review native sign-in policy")
     binding, _ = PolicyBinding.objects.get_or_create(target=app, policy=policy, defaults={"order": 10})

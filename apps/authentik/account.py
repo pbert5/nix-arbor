@@ -4,6 +4,8 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from django.utils.timezone import now
 from authentik.admin.models import SystemSettings
+from authentik.core.models import AuthenticatedSession
+from authentik.stages.authenticator import devices_for_user
 from authentik.flows.models import FlowToken
 from authentik.flows.planner import FlowPlanner, PLAN_CONTEXT_PENDING_USER
 from authentik.stages.authenticator_static.models import StaticToken
@@ -40,11 +42,22 @@ def account(action, username):
         }.items())
     settings = SystemSettings.objects.select_for_update().get(pk=True)
     user = User.objects.select_for_update().get(username=username, type="internal")
-    if action == "invite":
+    if action in ("invite", "enroll-admin"):
         origin = settings.base_url.rstrip("/")
-        if (origin != "https://auth.arbor.home.arpa" or not user.is_active or user.is_superuser
+        if (origin != "https://auth.arbor.home.arpa" or not user.is_active
+                or user.username.casefold() == "akadmin"
+                or user.is_superuser != (action == "enroll-admin")
                 or not Brand.objects.filter(flow_recovery__slug="arbor-recovery").exists()):
             raise RuntimeError("Check account or recovery flow")
+        if action == "enroll-admin":
+            _, verified = read_claims()
+            if (not user.email or verified.get(user.uid) != user.email
+                    or User.objects.filter(email__iexact=user.email).count() != 1
+                    or user.last_login or hasattr(user, "password_device")
+                    or AuthenticatedSession.objects.filter(user=user).exists()
+                    or FlowToken.objects.filter(user=user).exists()
+                    or any(devices_for_user(user, confirmed=None, for_verify=True))):
+                raise RuntimeError("Expected an unused, independently verified personal administrator")
         flow = configure_recovery(*configure_passkeys())
         return issue_link(user, flow, origin)
     if action not in ("verify-email", "revoke-email"):
