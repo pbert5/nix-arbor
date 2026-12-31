@@ -120,6 +120,12 @@ listeners, firewall, certificates, credentials, identity provisioning,
 database services, runtime packages and service permissions. Keep those
 in the normal NixOS workflow. Old config/services paths remain symlinks.
 
+### Gitea and Jenkins on R640
+
+[Set up private Git hosting, issue tracking and manual CI](developer-tools.md).
+These opt-in services follow the R640 NixOS switch workflow. Their optional
+source submodules live under apps/pins.
+
 ### Shared paths
 
 Open apps/warhammer, apps/depot or apps/mundamanager for routine work on

@@ -156,6 +156,7 @@ let
     serverTools
     (import ./machines/r640-0/storage.nix)
     (import ./machines/r640-0/management.nix)
+    ../apps/developer-tools.nix
   ];
   arborParticipant = [
     inputs.arbor-registry.nixosModules.default

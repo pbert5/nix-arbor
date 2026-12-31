@@ -26,3 +26,11 @@
 	path = apps/pins/warhammer
 	url = https://github.com/pbert5/warhammer-depot.git
 	update = none
+[submodule "apps/gitea"]
+	path = apps/pins/gitea
+	url = https://github.com/go-gitea/gitea.git
+	update = none
+[submodule "apps/jenkins"]
+	path = apps/pins/jenkins
+	url = https://github.com/jenkinsci/jenkins.git
+	update = none
