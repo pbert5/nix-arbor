@@ -10,99 +10,112 @@ let
   serverImage = "ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d";
   zone = config.arbor.services.snapshot.zone;
   homepageOnly = config.arbor.services.identity.homepageOnly or false;
-  applications = {
+  webSSO = !homepageOnly && config.arbor.services.identity.webSSO;
+  homepage = {
     home = "homepage";
     r640-0 = "homepage";
     t320-0 = "homepage";
-  }
-  // lib.optionalAttrs (!homepageOnly) {
+  };
+  games = {
     depot = "warhammer";
     launcher = "warhammer";
     munda = "warhammer";
   };
-  blueprint = pkgs.writeText "arbor.yaml" ''
-    version: 1
-    metadata:
-      name: Arbor applications
-      labels:
-        blueprints.goauthentik.io/instantiate: "false"
-    entries:
-    - model: authentik_flows.flow
-      id: passkey-flow
-      identifiers:
-        slug: arbor-passkey
-      attrs:
-        name: Arbor passkey
-        title: Sign in to Arbor
-        designation: authentication
-        authentication: require_unauthenticated
-    - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
-      id: passkey-validation
-      identifiers:
-        name: arbor-passkey-validation
-      attrs:
-        device_classes: [webauthn]
-        not_configured_action: deny
-        webauthn_user_verification: required
-        last_auth_threshold: seconds=0
-    - model: authentik_flows.flowstagebinding
-      identifiers:
-        target: !KeyOf passkey-flow
-        stage: !KeyOf passkey-validation
-        order: 10
-    - model: authentik_flows.flowstagebinding
-      identifiers:
-        target: !KeyOf passkey-flow
-        stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
-        order: 20
-    ${lib.concatMapStrings
-      (group: ''
+  webApps = games // {
+    grafana = "grafana";
+    romm = "romm";
+  };
+  blueprintFor =
+    file: applications: groups: withPasskey:
+    pkgs.writeText file ''
+      version: 1
+      metadata:
+        name: Arbor applications
+        labels:
+          blueprints.goauthentik.io/instantiate: "false"
+      entries:
+      ${lib.optionalString withPasskey ''
+        - model: authentik_flows.flow
+          id: passkey-flow
+          identifiers:
+            slug: arbor-passkey
+          attrs:
+            name: Arbor passkey
+            title: Sign in to Arbor
+            designation: authentication
+            authentication: require_unauthenticated
+        - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+          id: passkey-validation
+          identifiers:
+            name: arbor-passkey-validation
+          attrs:
+            device_classes: [webauthn]
+            not_configured_action: deny
+            webauthn_user_verification: required
+            last_auth_threshold: seconds=0
+        - model: authentik_flows.flowstagebinding
+          identifiers:
+            target: !KeyOf passkey-flow
+            stage: !KeyOf passkey-validation
+            order: 10
+        - model: authentik_flows.flowstagebinding
+          identifiers:
+            target: !KeyOf passkey-flow
+            stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+            order: 20
+      ''}
+      ${lib.concatMapStrings (group: ''
         - model: authentik_core.group
           id: group-${group}
           identifiers:
             name: arbor-${group}
           state: created
-      '')
+      '') groups}
+      ${lib.concatStrings (
+        lib.mapAttrsToList (name: group: ''
+          - model: authentik_providers_proxy.proxyprovider
+            id: provider-${name}
+            identifiers:
+              name: arbor-${name}
+            attrs:
+              authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+              invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+              mode: forward_single
+              external_host: https://${lib.optionalString (name != "home") "${name}."}${zone}
+              intercept_header_auth: false
+              skip_path_regex: ""
+          - model: authentik_core.application
+            id: app-${name}
+            identifiers:
+              slug: arbor-${name}
+            attrs:
+              name: Arbor ${name}
+              provider: !KeyOf provider-${name}
+              policy_engine_mode: all
+          - model: authentik_policies.policybinding
+            identifiers:
+              target: !KeyOf app-${name}
+              group: !KeyOf group-${group}
+              order: 0
+            attrs:
+              enabled: true
+              negate: false
+        '') applications
+      )}
+    '';
+  blueprint =
+    blueprintFor "arbor.yaml" (homepage // lib.optionalAttrs (!homepageOnly && !webSSO) games)
       (
         [ "homepage" ]
-        ++ lib.optionals (!homepageOnly) [
+        ++ lib.optionals (!homepageOnly && !webSSO) [
           "warhammer"
           "romm"
         ]
       )
-    }
-    ${lib.concatStrings (
-      lib.mapAttrsToList (name: group: ''
-        - model: authentik_providers_proxy.proxyprovider
-          id: provider-${name}
-          identifiers:
-            name: arbor-${name}
-          attrs:
-            authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
-            invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
-            mode: forward_single
-            external_host: https://${lib.optionalString (name != "home") "${name}."}${zone}
-            intercept_header_auth: false
-            skip_path_regex: ""
-        - model: authentik_core.application
-          id: app-${name}
-          identifiers:
-            slug: arbor-${name}
-          attrs:
-            name: Arbor ${name}
-            provider: !KeyOf provider-${name}
-            policy_engine_mode: all
-        - model: authentik_policies.policybinding
-          identifiers:
-            target: !KeyOf app-${name}
-            group: !KeyOf group-${group}
-            order: 0
-          attrs:
-            enabled: true
-            negate: false
-      '') applications
-    )}
-  '';
+      true;
+  webBlueprint = blueprintFor "arbor-web.yaml" webApps (lib.unique (
+    builtins.attrValues webApps
+  )) false;
   shared = {
     image = serverImage;
     environment = {
@@ -141,7 +154,10 @@ in
             arbor-authentik-worker = shared // {
               cmd = [ "worker" ];
               environmentFiles = shared.environmentFiles ++ [ "${state}/bootstrap.env" ];
-              volumes = shared.volumes ++ [ "${blueprint}:/blueprints/arbor.yaml:ro" ];
+              volumes =
+                shared.volumes
+                ++ [ "${blueprint}:/blueprints/arbor.yaml:ro" ]
+                ++ lib.optional webSSO "${webBlueprint}:/blueprints/arbor-web.yaml:ro";
             };
             arbor-authentik-server = shared // {
               cmd = [ "server" ];
@@ -150,8 +166,8 @@ in
             };
           };
         };
-        systemd.services.arbor-authentik-homepage = lib.mkIf homepageOnly {
-          description = "Provision Arbor Homepage providers and the public trust guide link";
+        systemd.services.arbor-authentik-homepage = lib.mkIf (homepageOnly || webSSO) {
+          description = "Provision Arbor application providers and the public trust guide link";
           wantedBy = [ "multi-user.target" ];
           after = [
             "arbor-identity-bootstrap.service"
@@ -159,7 +175,7 @@ in
           ];
           wants = [ "docker-arbor-authentik-worker.service" ];
           requires = [ "arbor-identity-bootstrap.service" ];
-          unitConfig.ConditionPathExists = [
+          unitConfig.ConditionPathExists = lib.optionals homepageOnly [
             "${state}/first-install"
             "!${state}/homepage-installed"
           ];
@@ -173,6 +189,7 @@ in
             Restart = "on-failure";
             RestartSec = "30s";
           };
+          environment.ARBOR_WEB_APPS = builtins.toJSON (lib.optionalAttrs webSSO webApps);
           script = ''
             exec ${pkgs.bash}/bin/bash ${./authentik-provision.sh} ${state} ${./authentik-homepage.py}
           '';

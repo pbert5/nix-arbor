@@ -9,13 +9,21 @@ let
   cfg = config.arbor.services;
   secure = cfg.identity.enable;
   homepageOnly = secure && cfg.identity.homepageOnly;
+  webSSO = secure && !homepageOnly && cfg.identity.webSSO;
   inventory = import ./inventory.nix;
   snapshot = import ./snapshot.nix {
     inherit lib;
     inherit secure homepageOnly;
     inventory =
       if secure then
-        import ./identity-inventory.nix { inherit lib inventory homepageOnly; }
+        import ./identity-inventory.nix {
+          inherit
+            lib
+            inventory
+            homepageOnly
+            webSSO
+            ;
+        }
       else
         inventory;
   };
@@ -60,7 +68,7 @@ let
           lib.filterAttrs (_: s: s.host == host && (s.direct or false)) inventory.services
         )
         ++ lib.optionals (host == services.depot.host) [
-          services.depot.port
+          (if webSSO then 19099 else services.depot.port)
           services.auth.port
         ]
       );
@@ -159,6 +167,7 @@ in
             snapshot
             host
             homepageOnly
+            webSSO
             ;
         }
       else

@@ -3,6 +3,7 @@
   snapshot,
   host,
   homepageOnly ? false,
+  webSSO ? false,
 }:
 let
   inherit (snapshot)
@@ -51,7 +52,7 @@ let
         proxy_buffers 8 32k;
         ${lib.optionalString (!central) ''
           proxy_ssl_server_name on;
-          proxy_ssl_name $host;
+          proxy_ssl_name t320-0.${zone};
           proxy_ssl_verify on;
           proxy_ssl_trusted_certificate ${root}/ca.pem;
         ''}
@@ -80,11 +81,14 @@ let
     name: upstream: proxy:
     let
       gated =
-        !(builtins.elem name [
-          "auth"
-          "romm"
-          "grafana"
-        ]);
+        name != "auth"
+        && (
+          webSSO
+          || !(builtins.elem name [
+            "romm"
+            "grafana"
+          ])
+        );
     in
     tls
     // {
@@ -109,7 +113,16 @@ let
               add_header Cache-Control "private, no-store" always;
               proxy_hide_header Cache-Control;
             ''}
-            ${lib.optionalString (name == "depot") ''
+            ${lib.optionalString (name == "launcher" && webSSO) ''
+              # The current launcher builds HTTP links using retired direct ports.
+              proxy_set_header Accept-Encoding "";
+              sub_filter "link.port = link.id === 'munda' ? '19097' : '19096';" "link.hostname = link.id === 'munda' ? 'munda.${zone}' : 'depot.${zone}';";
+            ''}
+            ${lib.optionalString (name == "depot" && webSSO) ''
+              proxy_set_header X-Arbor-Subject "";
+              proxy_set_header X-Arbor-Proxy-Key "";
+            ''}
+            ${lib.optionalString (name == "depot" && !webSSO) ''
               auth_request_set $arbor_uid $upstream_http_x_authentik_uid;
               proxy_set_header X-Arbor-Subject $arbor_uid;
               include /run/arbor-identity/depot.conf;
@@ -214,6 +227,9 @@ in
         };
       };
       "t320-0.${zone}" = tls // {
+        # T320 verifies this relay's certificate with its dashboard SNI,
+        # while the HTTP Host header selects the correct outpost application.
+        serverAliases = lib.optional webSSO services.romm.fqdn;
         locations = outpost // {
           "/".return = 404;
         };

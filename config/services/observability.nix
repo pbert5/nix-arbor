@@ -42,7 +42,7 @@ let
     ${grafana.host} = endpoint "127.0.0.1";
   };
   probesFor =
-    current: secure:
+    current: secure: webSSO:
     let
       homepageProbes = lib.mapAttrsToList (host: page: {
         inherit host;
@@ -56,12 +56,13 @@ let
     ++ lib.concatMap (
       service:
       let
+        gated = webSSO && service.name != "auth";
         target = route: url: {
           inherit route;
           inherit (service) host;
           service = service.name;
-          url = url + service.healthPath;
-          allowRedirect = service.healthPath == "/";
+          url = url + (if gated then "/" else service.healthPath);
+          allowRedirect = service.healthPath == "/" || gated;
         };
       in
       lib.optional service.direct (target "direct" service.directUrl)
@@ -100,7 +101,9 @@ in
         arbor.observability.central = {
           enable = true;
           inherit nodeTargets;
-          probes = probesFor current secure;
+          probes = probesFor current secure (
+            secure && config.arbor.services.identity.webSSO && !config.arbor.services.identity.homepageOnly
+          );
           expectedSecurityChecks = lib.mapAttrs (
             host: _: builtins.attrNames (securityChecks host)
           ) nodeTargets;

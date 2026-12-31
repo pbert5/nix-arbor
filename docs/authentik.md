@@ -25,6 +25,11 @@ Retrieve the initial `akadmin` credential only in a private R640 terminal
 with `sudo cat /var/lib/arbor-identity/authentik/bootstrap.env`. Do not
 paste the output into logs or chat. Use the value after the equals sign.
 
+The default web SSO switch runs `arbor-authentik-homepage.service`
+to provision Homepage and a separate `arbor-web.yaml` batch. It validates
+existing providers and preserves memberships. Check all eight outpost
+providers before inviting users. See [web application rollout](identity.md).
+
 With `arbor.services.identity.enable` and `arbor.services.identity.homepageOnly`
 both enabled, the first install also starts `arbor-authentik-homepage.service`.
 The switch waits for both Docker health checks and retries provisioning
@@ -60,7 +65,7 @@ cd /var/lib/arbor-identity/authentik && test -s postgres/PG_VERSION &&
 
 ## Applications and passkeys
 
-For a full rollout, or when migrating from the Homepage-only stage,
+For native account migration after disabling web SSO,
 review any existing names beginning with `arbor-` before applying the
 blueprint. It manages those application, provider and binding records.
 Wait for the default flows to finish importing. Check the dry run before

@@ -50,8 +50,10 @@ No runtime state or image cache was inspected during preparation.
 ## RomM sign-in through Authentik
 
 With identity enabled, setting `arbor.services.identity.homepageOnly = false` removes the direct RomM listener and
-sets the browser origin to `https://romm.arbor.home.arpa`. Keep Homepage-only mode active
-until HTTPS and Authentik work on the private network.
+sets the browser origin to `https://romm.arbor.home.arpa`. The default web SSO mode uses
+Authentik before the existing RomM login. Keep that mode until account
+ownership is verified. Only disable `arbor.services.identity.webSSO` for
+native OIDC after completing the following preparation.
 
 1. Verify a restorable MariaDB backup and preserve the existing RomM state and
    image IDs. Confirm the cached image supports

@@ -12,6 +12,7 @@ let
           arbor.services.identity = {
             enable = true;
             homepageOnly = false;
+            webSSO = false;
           };
         }
       ];
@@ -63,7 +64,10 @@ let
       lib.genAttrs [ "r640-0" "t320-0" ] (
         host:
         let
-          c = config.flake.nixosConfigurations.${host}.config;
+          c =
+            (config.flake.nixosConfigurations.${host}.extendModules {
+              modules = [ { arbor.services.identity.homepageOnly = true; } ];
+            }).config;
           s = c.arbor.services.snapshot;
         in
         assert c.arbor.services.identity.enable && c.arbor.services.identity.homepageOnly;
@@ -73,6 +77,34 @@ let
         assert s.services.romm.url == "http://romm.arbor.home.arpa";
         assert !(c.systemd.services ? arbor-depot-key);
         assert host != "t320-0" || (c.systemd.sockets ? romm-direct);
+        {
+          nginx = c.environment.etc."nginx/nginx.conf".source;
+          guard = c.environment.etc."arbor/services/ingress.nft".source;
+          ip = s.hosts.${host};
+        }
+      )
+    )
+  );
+  web = pkgs.writeText "web.json" (
+    builtins.toJSON (
+      lib.genAttrs [ "r640-0" "t320-0" ] (
+        host:
+        let
+          c = config.flake.nixosConfigurations.${host}.config;
+          s = c.arbor.services.snapshot;
+        in
+        assert c.arbor.services.identity.webSSO && !c.arbor.services.identity.homepageOnly;
+        assert s.services.depot.port == 19096 && !(c.systemd.services ? arbor-depot-key);
+        assert lib.all (app: !app.direct && lib.hasPrefix "https://" app.url) (
+          builtins.attrValues s.services
+        );
+        assert !(c.systemd.sockets ? romm-direct);
+        assert
+          host != "t320-0"
+          || (
+            c.virtualisation.oci-containers.containers.romm.environment.ROMM_BASE_URL == s.services.romm.url
+            && !(c.virtualisation.oci-containers.containers.romm.environment ? OIDC_ENABLED)
+          );
         {
           nginx = c.environment.etc."nginx/nginx.conf".source;
           guard = c.environment.etc."arbor/services/ingress.nft".source;
@@ -117,5 +149,6 @@ pkgs.runCommand "arbor-identity"
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only
+    python3 ${./identity.py} ${web} web
     touch "$out"
   ''

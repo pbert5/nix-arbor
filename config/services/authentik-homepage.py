@@ -1,4 +1,5 @@
 """First-install integration, executed by the pinned worker through ak shell."""
+import json
 from os import environ
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -25,19 +26,30 @@ def bootstrap():
     outpost = Outpost.objects.select_for_update().get(managed=MANAGED_OUTPOST)
     if outpost.config.authentik_host.rstrip("/") != origin:
         raise RuntimeError("Check the embedded outpost's Authentik host")
-    # A restart after a committed transaction must leave operator edits intact.
-    if not Application.objects.filter(slug__in=names).exists():
-        if Group.objects.filter(name="arbor-homepage").exists() or ProxyProvider.objects.filter(
-            name__in=names
+    providers = []
+    web = json.loads(environ.get("ARBOR_WEB_APPS") or "{}")
+    groups = {slug: "arbor-homepage" for slug in names}
+    for name, group in web.items():
+        slug = f"arbor-{name}"
+        names[slug] = f"{name}.{zone}"
+        groups[slug] = f"arbor-{group}"
+
+    # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
+    for file, homepage in [("arbor.yaml", True), ("arbor-web.yaml", False)]:
+        batch = {slug: group for slug, group in groups.items()
+                 if (group == "arbor-homepage") == homepage}
+        if not batch or Application.objects.filter(slug__in=batch).exists():
+            continue
+        if Group.objects.filter(name__in=batch.values()).exists() or ProxyProvider.objects.filter(
+            name__in=batch
         ).exists():
             raise RuntimeError("Existing Arbor objects require operator review")
-        importer = Importer.from_string(Path("/blueprints/arbor.yaml").read_text())
+        importer = Importer.from_string((Path("/blueprints") / file).read_text())
         if not importer.validate()[0] or not importer.apply():
-            raise RuntimeError("Homepage blueprint failed. Check default flows and run a dry run.")
-    providers = []
+            raise RuntimeError(f"{file} failed. Check default flows and run a dry run.")
     for slug, host in names.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
-        PolicyBinding.objects.get(target=app, group__name="arbor-homepage", enabled=True,
+        PolicyBinding.objects.get(target=app, group__name=groups[slug], enabled=True,
                                   negate=False, dry_run=False, failure_result=False)
         providers.append(ProxyProvider.objects.get(
             pk=app.provider_id, name=slug, external_host=f"https://{host}",

@@ -11,7 +11,8 @@ let
   romm = config.arbor.services.snapshot.services.romm or { };
   identity =
     (config.arbor.services.identity.enable or false)
-    && !(config.arbor.services.identity.homepageOnly or false);
+    && !(config.arbor.services.identity.homepageOnly or false)
+    && !(config.arbor.services.identity.webSSO or false);
   direct = !identity && (romm.direct or false);
   snapshot = config.arbor.services.snapshot;
   authHost = "auth.${snapshot.zone}";

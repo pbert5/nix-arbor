@@ -12,7 +12,8 @@ import time
 
 hosts = json.loads(Path(sys.argv[1]).read_text())
 root = Path.cwd()
-staged = len(sys.argv) == 3
+staged = "homepage-only" in sys.argv
+web = "web" in sys.argv
 calls = []
 
 
@@ -21,7 +22,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({"yes": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({"yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
         elif self.path == "/api/dashboards/uid/arbor-registry":
             # Homepage's outpost cookie alone must never grant dashboard access.
@@ -57,7 +58,7 @@ def request(port, name, path, cookie, expected):
             assert response.headers["Location"] == "https://arbor.home.arpa" + path
         elif name == "auth" and expected == 200:
             assert b"Trust Arbor on this device" in response.read()
-        elif expected == 302 and name == "grafana":
+        elif expected == 302 and name == "grafana" and path.startswith("/arbor/"):
             assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
         elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
@@ -129,7 +130,19 @@ try:
                 request(port, "grafana", path, "yes", 302)
                 request(port, "grafana", path, "denied", 403)
                 request(port, "grafana", path, "viewer", 200)
-        for name in ["", host] + ([] if i or staged else ["depot", "launcher", "munda"]):
+                if web:
+                    request(port, "grafana", path, "no", 403)
+        apps = [] if i or staged else ["depot", "launcher", "munda"]
+        if web:
+            apps += ["romm"] if i else ["grafana"]
+            for name in apps:
+                domain = name + ".arbor.home.arpa"
+                connection = http.client.HTTPConnection("127.0.0.1", 23080+i, timeout=4)
+                connection.request("GET", "/?a=1", headers={"Host":domain})
+                response = connection.getresponse()
+                assert response.status == 308 and response.headers["Location"] == f"https://{domain}/?a=1"
+                connection.close()
+        for name in ["", host] + apps:
             before = len(calls)
             request(port, name, "/", "", 302)
             request(port, name, "/api/services", "", 401)
@@ -139,8 +152,8 @@ try:
             request(port, name, "/api/services", "yes", 200)
             assert len(calls) == before + 1
             if name == "depot":
-                assert calls[-1].get_all("X-Arbor-Subject") == ["verified"]
-                assert calls[-1].get_all("X-Arbor-Proxy-Key") == ["fixture"]
+                assert calls[-1].get_all("X-Arbor-Subject") == (None if web else ["verified"])
+                assert calls[-1].get_all("X-Arbor-Proxy-Key") == (None if web else ["fixture"])
                 request(port, name, "/api/depot-lan-access", "yes", 404)
 finally:
     for proc in processes:

@@ -62,6 +62,7 @@ in
   arbor.observability.central.grafana.registry.enable = true;
   services.nginx.virtualHosts.${grafana.proxyHost}.locations = import ./pages.nix {
     inherit pkgs grafana host;
+    webSSO = with config.arbor.services.identity; enable && !homepageOnly && webSSO;
     inherit (inputs.arbor-observability.lib.dashboards) registry;
   };
 }

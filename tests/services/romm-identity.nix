@@ -7,6 +7,7 @@ let
           arbor.services.identity = {
             enable = true;
             homepageOnly = false;
+            webSSO = false;
           };
         }
       ];

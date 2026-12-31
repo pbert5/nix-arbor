@@ -10,15 +10,15 @@ healthy() {
 for ((attempt=1; attempt<=60; attempt++)); do
   if healthy arbor-authentik-worker && healthy arbor-authentik-server; then
     # The default flows can still be importing after the first health check.
-    if docker exec -i arbor-authentik-worker ak shell < "$bootstrap"; then
+    if docker exec -i -e ARBOR_WEB_APPS arbor-authentik-worker ak shell < "$bootstrap"; then
       touch "$state/homepage-installed"
       exit 0
     fi
-    echo "Homepage provisioning pending. Retrying after the default flows load." >&2
+    echo "Arbor provisioning pending. Retrying after the default flows load." >&2
   elif (( attempt % 6 == 1 )); then
     echo "Waiting for the Authentik worker and server health checks." >&2
   fi
   sleep 10
 done
-echo "Homepage provisioning timed out. Check Authentik container health and default flows." >&2
+echo "Arbor provisioning timed out. Check Authentik container health and default flows." >&2
 exit 1

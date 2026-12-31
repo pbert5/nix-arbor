@@ -13,9 +13,13 @@ let
   dependencies = [
     bootstrap
   ]
-  ++ lib.optional (central && !cfg.identity.homepageOnly) "arbor-depot-key.service";
+  ++ lib.optional (
+    central && !cfg.identity.homepageOnly && !cfg.identity.webSSO
+  ) "arbor-depot-key.service";
 in
 {
+  options.arbor.services.identity.webSSO =
+    lib.mkEnableOption "protect existing application logins with Authentik forward auth";
   options.arbor.services.identity.homepageOnly =
     lib.mkEnableOption "stage Homepage sign-in before migrating applications";
   options.arbor.services.identity.enable =
@@ -53,25 +57,27 @@ in
       requires = [ bootstrap ];
       after = [ bootstrap ];
     };
-    systemd.services.arbor-depot-key = lib.mkIf (central && !cfg.identity.homepageOnly) {
-      description = "Prepare nginx credentials for the private Depot upstream";
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        RuntimeDirectory = "arbor-identity";
-        RuntimeDirectoryMode = "0750";
-        Group = config.services.nginx.group;
-        UMask = "0077";
-        LoadCredential = "key:/var/lib/arbor-identity/depot-proxy-key";
-      };
-      script = ''
-        set -eu
-        key=$(cat "$CREDENTIALS_DIRECTORY/key")
-        [[ $key =~ ^[0-9a-f]{64}$ ]] || exit 1
-        printf 'proxy_set_header X-Arbor-Proxy-Key "%s";\n' "$key" > "$RUNTIME_DIRECTORY/depot.conf"
-        chmod 0400 "$RUNTIME_DIRECTORY/depot.conf"
-        chown ${config.services.nginx.user} "$RUNTIME_DIRECTORY/depot.conf"
-      '';
-    };
+    systemd.services.arbor-depot-key =
+      lib.mkIf (central && !cfg.identity.homepageOnly && !cfg.identity.webSSO)
+        {
+          description = "Prepare nginx credentials for the private Depot upstream";
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            RuntimeDirectory = "arbor-identity";
+            RuntimeDirectoryMode = "0750";
+            Group = config.services.nginx.group;
+            UMask = "0077";
+            LoadCredential = "key:/var/lib/arbor-identity/depot-proxy-key";
+          };
+          script = ''
+            set -eu
+            key=$(cat "$CREDENTIALS_DIRECTORY/key")
+            [[ $key =~ ^[0-9a-f]{64}$ ]] || exit 1
+            printf 'proxy_set_header X-Arbor-Proxy-Key "%s";\n' "$key" > "$RUNTIME_DIRECTORY/depot.conf"
+            chmod 0400 "$RUNTIME_DIRECTORY/depot.conf"
+            chown ${config.services.nginx.user} "$RUNTIME_DIRECTORY/depot.conf"
+          '';
+        };
   };
 }

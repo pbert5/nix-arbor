@@ -1,6 +1,6 @@
 # Private HTTPS and sign-in
 
-## Homepage rollout
+## Web application rollout
 
 Run `tools/machines/deploy r640-0 t320-0` from the primary R640 checkout.
 The normal switch starts HTTPS and Authentik automatically. The first
@@ -20,13 +20,19 @@ on the authentication host. Verify the root fingerprint independently.
 See [first sign-in](authentik.md#first-install) for the administrator
 credential, enrollment and recovery.
 
-The Homepage-only stage preserves the existing application routes and
-direct ports. It does not authenticate Depot or change RomM accounts.
-The following full migration closes legacy ports including the LAN relay.
-The Authentik library at
-`https://auth.arbor.home.arpa` filters applications by group. Homepage itself
-has a shared catalog for everyone in `arbor-homepage`. Access to each target
-is checked separately. Grafana retains its native sign-in.
+The default `arbor.services.identity.webSSO` profile puts Authentik in front of
+Homepage, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
+providers and restricts each application to its group. Assign users explicitly
+to `arbor-homepage`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
+Existing application logins still apply. Depot profiles remain shared within
+the permitted group. Review access before adding anyone. Munda's independent
+Supabase endpoints are outside this web gateway.
+
+The firewall blocks direct web ports including the LAN relay before container
+port forwarding. Keep those rules active while the old Docker bindings exist.
+Non-browser clients without an Authentik session may fail. Setting
+`identity.homepageOnly = true` restores the earlier HTTP application routes
+and direct access. Treat rollback as reopening access.
 
 ## Trust and files
 
@@ -57,7 +63,7 @@ Renew both 180-day certificates before expiry. Use the archived CA to sign
 fresh leaf requests with the same names and extensions, verify them, install
 and restart nginx. A new CA requires another client trust rollout.
 
-## Later application cutover
+## Later native account migration
 
 1. Preserve both current system generations, SSH access, service data, images
    and LAN relay state. Follow the Warhammer checkout's
@@ -69,7 +75,7 @@ and restart nginx. A new CA requires another client trust rollout.
    Prepare the files in [Authentik first install](authentik.md).
    Restrict access to the operator during enrollment. Keep Depot stopped
    until the new account bindings and gateway are ready.
-3. Set `arbor.services.identity.homepageOnly = false;` in the R640 machine module.
+3. Set both `arbor.services.identity.webSSO = false;` and `arbor.services.identity.homepageOnly = false;` in the R640 machine module.
    Evaluate and build the system before authorized activation. During the
    transition use R640 DNS exclusively on the test client. Complete the
    Authentik bootstrap, blueprint, application bindings and passkey steps.
@@ -79,7 +85,7 @@ and restart nginx. A new CA requires another client trust rollout.
    19095 and 19097. Rotate the proxy key on both sides together and
    restart arbor-depot-key, nginx and the Depot API after rotation.
 4. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)
-   before setting the same option on T320. Restore dual DNS after both
+   before setting the same options on T320. Restore dual DNS after both
    serve identical records. The secondary forwards outpost requests over
    verified HTTPS to R640. Both dashboards require R640 for sign-in.
 5. Test the apex, home, both machine names, apps and direct IPs from a

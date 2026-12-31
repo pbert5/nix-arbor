@@ -3,6 +3,7 @@
   grafana,
   host,
   registry,
+  webSSO ? false,
 }:
 let
   inherit (registry) pages;
@@ -30,16 +31,44 @@ let
       add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
     '';
   };
-in
-{
-  "= ${pages.registry}" = page;
-  "= ${pages.coordination}" = page;
-  "= /arbor/status.js" = {
+  # nginx skips access checks on subrequests. Run both checks on the main
+  # request, with a post-access internal redirect between them.
+  gate = target: {
+    extraConfig = ''
+      auth_request /outpost.goauthentik.io/auth/nginx;
+      error_page 401 = @arbor_login;
+      root /dev/null;
+      try_files /unused /arbor/internal/${target};
+    '';
+  };
+  js = {
     alias = ./status.js;
     extraConfig = protected + ''
       default_type application/javascript;
     '';
   };
+in
+(
+  if webSSO then
+    {
+      "= ${pages.registry}" = gate "page";
+      "= ${pages.coordination}" = gate "page";
+      "= /arbor/status.js" = gate "js";
+      "= /arbor/internal/page" = page // {
+        extraConfig = "internal;\n" + page.extraConfig;
+      };
+      "= /arbor/internal/js" = js // {
+        extraConfig = "internal;\n" + js.extraConfig;
+      };
+    }
+  else
+    {
+      "= ${pages.registry}" = page;
+      "= ${pages.coordination}" = page;
+      "= /arbor/status.js" = js;
+    }
+)
+// {
   "= /arbor/access" = {
     proxyPass = "${grafana.upstreamUrl}/api/dashboards/uid/${registry.uid}";
     recommendedProxySettings = false;

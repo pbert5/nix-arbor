@@ -3,6 +3,7 @@
   lib,
   inventory,
   homepageOnly ? false,
+  webSSO ? false,
 }:
 let
   auth = {
@@ -27,13 +28,13 @@ lib.recursiveUpdate inventory (
     services = { inherit auth; };
   }
   // lib.optionalAttrs (!homepageOnly) {
-    infrastructure.depotLegacy = inventory.services.depot.port;
+    infrastructure.depotLegacy = if webSSO then 19099 else inventory.services.depot.port;
     services = {
       inherit auth;
       romm.direct = false;
       depot = {
         direct = false;
-        port = 19099;
+        port = if webSSO then inventory.services.depot.port else 19099;
       };
       launcher = {
         direct = false;
