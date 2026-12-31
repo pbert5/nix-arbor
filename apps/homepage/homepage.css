@@ -45,3 +45,15 @@
 .service .service-icon > [style*="mask"] {
   background: var(--accent) !important;
 }
+
+#arbor-account {
+  align-self: center;
+  color: #c4edff;
+  background: #172638;
+  border: 1px solid #38536c;
+  border-radius: 1rem;
+  padding: .3rem .8rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}

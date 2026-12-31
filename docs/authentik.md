@@ -125,3 +125,25 @@ recover through SSH while keeping application ingress closed.
 See the [upstream bootstrap options](https://docs.goauthentik.io/install-config/automated-install/),
 [forward authentication](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_nginx)
 and [passkey flow guidance](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/authenticator_validate).
+
+## Seed household accounts once
+
+On R640, after checking application group restrictions, run
+`apps/authentik/seed-users` from a reviewed checkout. It reads only the
+names and descriptions of normal R640 users (Ash and Madeline). It skips
+existing usernames case-insensitively, including disabled accounts, and
+creates missing internal users with only the `arbor-homepage` membership.
+It refuses a superuser group or a group with parents or roles. No Linux
+credentials, SSH keys or system privileges are copied.
+
+In **Directory → Users**, select each new account and set an initial
+password privately or issue a single-use recovery link. Grant other
+application groups explicitly. Manage future additions, edits, deactivations
+and removals in Authentik. Switches and app releases never run this import.
+Running it manually again will recreate missing usernames, including ones
+you renamed or deleted.
+
+Homepage displays the username returned by the authenticated nginx request
+beside the Arbor heading. The label clears when the tab is hidden and
+refreshes when you return. It stays hidden without a verified username.
+Both the nginx configuration and Homepage bundle must be active.

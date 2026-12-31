@@ -24,14 +24,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
             self.send_response({"yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
+            self.send_header("X-Authentik-Username", "verified-user")
         elif self.path == "/api/dashboards/uid/arbor-registry":
             # Homepage's outpost cookie alone must never grant dashboard access.
             self.send_response({"viewer": 200, "denied": 403}.get(self.headers["Cookie"], 401))
         else:
             calls.append(self.headers)
             self.send_response(200)
+            if self.headers["Host"] in ("arbor.home.arpa", "r640-0.arbor.home.arpa"):
+                self.send_header("X-Arbor-User", "untrusted")
         self.end_headers()
 
+
+    do_HEAD = do_GET
 
 def backend():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -45,15 +50,20 @@ context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected):
+def request(port, name, path, cookie, expected, method="GET"):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
-        conn.request("GET", path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
-                                          "X-Arbor-Proxy-Key": "forged"})
+        conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
+                                          "X-Authentik-Username": "forged", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, path, response.status)
+        if name in ("", "r640-0") and expected == 200:
+            assert response.headers.get_all("X-Arbor-User") == ["verified-user"]
+            assert "no-store" in response.headers["Cache-Control"]
+        else:
+            assert "X-Arbor-User" not in response.headers
         if expected == 308:
             assert response.headers["Location"] == "https://arbor.home.arpa" + path
         elif name == "auth" and expected == 200:
@@ -119,6 +129,8 @@ try:
         request(port, "home", "/?a=1", "", 308)
         if not i:
             request(port, "auth", "/trust/", "", 200)
+            request(port, "", "/", "yes", 200, method="HEAD")
+            request(port, host, "/", "", 302, method="HEAD")
             connection = http.client.HTTPConnection("127.0.0.1", 23080, timeout=4)
             connection.request("GET", "/trust/", headers={"Host":"auth.arbor.home.arpa"})
             response = connection.getresponse()

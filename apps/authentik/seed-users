@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Explicit, additive import. Never run this as part of reconciliation.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+export ARBOR_USERS
+ARBOR_USERS=$(nix eval --json .#nixosConfigurations.r640-0.config.users.users --apply '
+  users: builtins.listToAttrs (builtins.concatMap (key:
+    let user = users.${key}; in
+    if user.isNormalUser then [ { inherit (user) name; value = user.description; } ] else []
+  ) (builtins.attrNames users))')
+docker exec -i -e ARBOR_USERS arbor-authentik-worker ak shell < apps/authentik/seed-users.py

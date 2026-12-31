@@ -118,6 +118,11 @@ let
               add_header Cache-Control "private, no-store" always;
               proxy_hide_header Cache-Control;
             ''}
+            ${lib.optionalString (name == "home") ''
+              auth_request_set $arbor_username $upstream_http_x_authentik_username;
+              proxy_hide_header X-Arbor-User;
+              add_header X-Arbor-User $arbor_username;
+            ''}
             ${lib.optionalString (name == "launcher" && webSSO) ''
               # The current launcher builds HTTP links using retired direct ports.
               proxy_set_header Accept-Encoding "";

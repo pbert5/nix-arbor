@@ -75,6 +75,7 @@ let
 in
 {
   enable = true;
+  customJS = lib.optionalString secure (builtins.readFile ./account.js);
   customCSS = builtins.readFile ./homepage.css;
   listenPort = snapshot.infrastructure.homepage;
   allowedHosts = lib.concatStringsSep "," dashboardHosts;

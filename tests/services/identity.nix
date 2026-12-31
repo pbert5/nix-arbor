@@ -151,6 +151,7 @@ pkgs.runCommand "arbor-identity"
     mv saved central/authentik/postgres.env
     sha256sum --check before
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
+    python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py}
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only
