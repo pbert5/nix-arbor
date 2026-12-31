@@ -41,8 +41,7 @@ done
 {
   cat apps/authentik/{seed-users,passkeys,recovery,claims,oidc,authentik-homepage,account}.py
   echo 'bootstrap()'
-  if [[ -f tests/services/authentik-claims.py ]]; then cat tests/services/authentik-claims.py; fi
-  cat tests/services/authentik-mfa.py
+  cat tests/services/authentik-{claims,mfa}.py
 } | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test"}' \
   -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
   "$worker" ak shell 2>&1 | sed -n '/^PASS /p; /^  File "<string>"/p; /^AssertionError/p'

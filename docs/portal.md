@@ -16,8 +16,10 @@ review signed-in devices.
    in a private terminal. Share the single-use link directly with the verified
    recipient. Do not log it or paste it into chat.
 3. The recipient opens the link in a signed-out browser, sets up or confirms
-   a second factor, then chooses a password. Sign in separately with both
-   factors. Save recovery codes offline and test another independent factor.
+   a factor, then chooses an Authentik password for fallback. Sign in separately
+   with a [verified passkey](identity-enrollment.md#sign-in-with-a-passkey)
+   using the device PIN or biometrics. Password sign-in requires a second
+   factor. Save recovery codes offline and test another independent device.
 4. For native Grafana and RomM sign-in, also complete the
    [account ownership checks](identity-enrollment.md#approve-native-sign-in).
    Opening a gateway alone cannot establish ownership inside an app.
@@ -63,7 +65,7 @@ and inherited group changes. In a private test session switch from an
 administrator to the ordinary user. Check the apex and R640 alias, use Back,
 then hide and restore the tab. Neither the old username nor privileged
 cards or widget counts should reappear. Verify the pinned outpost clears
-the session and Authentik prompts for credentials and MFA. Test interrupted
+the session and Authentik requires a verified passkey or password plus MFA. Test interrupted
 logout, retry and revoked access before relying on shared-device switching.
 
 ## Release and checks

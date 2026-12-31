@@ -122,8 +122,8 @@ complete normal sign-in.
    that already trusts the Arbor CA. Keep the link in your custody. Authentik
    service logs may include its path and remain administrator-only.
 3. Verify access to the administration interface. Repair the administrator
-   password or factor, confirm normal password and MFA access from a second
-   browser session, and terminate the emergency session. Review the
+   password or factor. In a second browser session, test a verified passkey
+   and the Authentik password with a second factor. End the emergency session. Review the
    Authentik event record. If the link was disclosed, use an existing
    administrator session to invalidate it or wait for expiration before
    proceeding and inspect issued sessions.
