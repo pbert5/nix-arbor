@@ -4,18 +4,13 @@ Gitea hosts repositories, issues, pull requests and project boards. Jenkins
 runs and records builds that operators start. Each app is opt-in on
 `r640-0` and uses its native sign-in and access controls.
 
-| App | R640 loopback listeners | Persistent data | Source checkout |
-| --- | --- | --- | --- |
-| Gitea | HTTP 9480, Git SSH 9482 | `/var/lib/gitea` (includes SQLite, repositories and LFS) | `apps/pins/gitea` (v28.4.0) |
-| Jenkins | HTTP and agent WebSocket 9481 | `/var/lib/jenkins` | `apps/pins/jenkins` (jenkins-2.580.3) |
+| App module | R640 loopback listeners | Persistent data |
+| --- | --- | --- |
+| [Gitea](gitea/gitea.nix) | HTTP 9480, Git SSH 9482 | `/var/lib/gitea` (includes SQLite, repositories and LFS) |
+| [Jenkins](jenkins/jenkins.nix) | HTTP and agent WebSocket 9481 | `/var/lib/jenkins` |
 
-The gitlinks provide optional upstream source checkouts. The services use
-the packages in Nix Arbor's locked Nixpkgs and can build with both gitlinks
-uninitialized. Initialize just the source you need with
-`git submodule update --init --checkout apps/pins/gitea` or
-`git submodule update --init --checkout apps/pins/jenkins`. When upgrading,
-review upstream changes and advance the corresponding gitlink alongside the
-package version. Keep live data and credentials outside these checkouts.
+The modules use the packages from Nix Arbor's locked Nixpkgs. Review both
+upstream release notes when updating that input.
 
 ## Enable and connect
 

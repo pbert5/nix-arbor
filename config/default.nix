@@ -156,7 +156,8 @@ let
     serverTools
     (import ./machines/r640-0/storage.nix)
     (import ./machines/r640-0/management.nix)
-    ../apps/developer-tools.nix
+    ../apps/gitea/gitea.nix
+    ../apps/jenkins/jenkins.nix
   ];
   arborParticipant = [
     inputs.arbor-registry.nixosModules.default
