@@ -8,7 +8,6 @@ if [[ -e ../pending ]]; then previous=../pending; fi
 if [[ -e $previous ]]; then current=$(cat "$previous/revision"); fi
 [[ $current == "$1" ]] || { echo "Selection changed, retry deployment" >&2; exit 1; }
 compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
-"${compose[@]}" config -q
 data=$(jq -er .data settings.json)
 state=$(jq -er .state settings.json)
 [[ $data == /big/arbor-media && $state == /fast/arbor-media ]]
@@ -16,6 +15,17 @@ for pool in big fast; do
   [[ $(findmnt -rn -M "/$pool" -t zfs -o SOURCE) == "$pool" ]] ||
     { echo "Missing $pool ZFS mount" >&2; exit 1; }
 done
+# Docker leaves an empty settings.yml mount point. An operator-supplied
+# settings file takes precedence over the offline default on redeploy.
+if [[ -d recyclarr-guides ]]; then
+  chmod -R a+rX recyclarr-guides recyclarr-offline.yml
+  if [[ -s $state/recyclarr/settings.yml || -e $state/recyclarr/settings.yaml ]]; then
+    jq 'del(.services.recyclarr.volumes[] | select(.target == "/config/settings.yml"))' \
+      compose.json >compose.local.json
+    mv compose.local.json compose.json
+  fi
+fi
+"${compose[@]}" config -q
 if [[ $current == absent ]]; then
   [[ -z $(docker ps -aq --filter label=com.docker.compose.project=arbor-media) ]] ||
     { echo "Existing unmanaged media project" >&2; exit 1; }
