@@ -35,11 +35,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def set_cookies(self, cookies):
+        for name, token in cookies.items():
+            if not re.fullmatch(r"[a-zA-Z0-9_./=+%-]+", token):
+                raise ValueError("invalid cookie")
+            self.send_header("Set-Cookie", name + "_token=" + token
+                             + "; Secure; Path=/; HttpOnly; SameSite=Lax")
+
     def do_GET(self):
         try:
             app, uid, username, elevated = identity(self.headers, self.server.grants)
             path = urlsplit(self.path)
-            if app in LIBRARIES and self.headers.get("X-Arbor-Session") == "check":
+            if app == "audiobookshelf" and self.headers.get("X-Arbor-Session") == "refresh":
+                if path.path != "/auth/refresh" or self.headers.get("X-Arbor-Method") != "POST":
+                    raise PermissionError()
+                with SESSION_LOCKS[app]:
+                    result, cookies = bindings.refresh_abs(self.headers, uid, elevated)
+                payload = json.dumps(result).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.set_cookies(cookies)
+            elif app in LIBRARIES and self.headers.get("X-Arbor-Session") == "check":
                 cookie = bindings.check(self.headers, app, uid, elevated)
                 self.send_response(204)
                 if cookie:
@@ -67,9 +83,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 payload = json.dumps(result, allow_nan=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
-                for name, token in cookies.items():
-                    self.send_header("Set-Cookie", name + "_token=" + token
-                                     + "; Secure; Path=/; HttpOnly; SameSite=Lax")
+                self.set_cookies(cookies)
             else:
                 if self.headers.get("X-Arbor-Session") != "internal":
                     raise PermissionError()

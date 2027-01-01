@@ -31,11 +31,11 @@ def remember(app, uid, elevated, result):
             validate(db, token, app, uid, elevated)
 
 
-def validate(db, token, app, uid, elevated):
+def validate(db, token, app, uid, elevated, *, required=False):
     row = db.execute("SELECT app, subject, elevated FROM sessions WHERE key = ?",
                      (fingerprint(token),)).fetchone()
     # API keys issued separately by the application retain its native policy.
-    if row and row != (app, uid, elevated):
+    if (required or row) and row != (app, uid, elevated):
         raise PermissionError()
 
 
@@ -48,6 +48,9 @@ def check(headers, app, uid, elevated):
         tokens.extend(re.findall(r'(?i)\btoken\s*=\s*"?([^",\s]+)', header))
     query = headers.get("X-Arbor-Original-URI", "").partition("?")[2]
     tokens.extend(v for k, v in parse_qsl(query) if k.lower() in ("api_key", "token", "access_token"))
+    if app == "audiobookshelf" and headers.get("X-Arbor-Refresh-Header"):
+        with closing(database()) as db:
+            validate(db, headers["X-Arbor-Refresh-Header"], app, uid, elevated, required=True)
     access, refresh = headers.get("X-Arbor-Access"), headers.get("X-Arbor-Refresh")
     if not (any(tokens) or access or refresh):
         return ""
@@ -57,7 +60,7 @@ def check(headers, app, uid, elevated):
         if app == "audiobookshelf":
             try:
                 for token in filter(None, (access, refresh)):
-                    validate(db, token, app, uid, elevated)
+                    validate(db, token, app, uid, elevated, required=True)
             except PermissionError:
                 # Never send the previous user's SSR cookies. The shell can
                 # acquire a new session under the current outpost identity.
@@ -66,3 +69,24 @@ def check(headers, app, uid, elevated):
                 ("access_token", access), ("refresh_token", refresh)
             ) if v and re.fullmatch(r"[a-zA-Z0-9_./=+%-]+", v))
     return ""
+
+def refresh_abs(headers, uid, elevated):
+    """Rotate only the current subject's ABS session and bind both replacements."""
+    explicit = headers.get("X-Arbor-Refresh-Header")
+    refresh = explicit or headers.get("X-Arbor-Refresh")
+    if not refresh:
+        raise PermissionError()
+    with closing(database()) as db:
+        validate(db, refresh, "audiobookshelf", uid, elevated, required=True)
+    status, result, _ = common.request("audiobookshelf", "POST", "/auth/refresh", {},
+                                       {"X-Refresh-Token": refresh})
+    if status != 200:
+        raise PermissionError()
+    user = result["user"]
+    access, new = user["accessToken"], user["refreshToken"]
+    if not access or not new:
+        raise PermissionError()
+    remember("audiobookshelf", uid, elevated, {"_access_cookie": access, "_refresh_cookie": new})
+    if not explicit:
+        user["refreshToken"] = None
+    return result, {"access": access, "refresh": new}

@@ -50,6 +50,20 @@ class Sessions(unittest.TestCase):
         for uid in ("first", "second"):
             self.assertEqual(bool(bindings.check(headers, "audiobookshelf", uid, False)), uid == "first")
 
+    def test_abs_refresh(self):
+        headers = {"X-Arbor-Refresh-Header": "first-refresh"}
+        bindings.remember("audiobookshelf", "u1", True, {"_refresh_cookie": "first-refresh"})
+        with patch.object(common, "request") as req:
+            for user, role in [("u1", False), ("u2", True)]:
+                with self.assertRaises(PermissionError):
+                    bindings.refresh_abs(headers, user, role)
+            req.assert_not_called()
+            req.return_value = (200, {"user": {"accessToken": "next", "refreshToken": "new"}}, {})
+            bindings.refresh_abs(headers, "u1", True)
+            for token in ("next", "new"):
+                with self.assertRaises(PermissionError):
+                    bindings.check({"X-Arbor-Authorization": "Bearer " + token}, "audiobookshelf", "u2", True)
+
     def test_secrets(self):
         first = common.secret("first")
         self.assertEqual(common.secret("first"), first)

@@ -76,7 +76,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 assert self.headers["X-Arbor-Session"] == "internal"
                 self.send_header("X-Arbor-Backend-Cookie", "native=" + app)
             else:
-                assert self.headers["X-Arbor-Session"] in ("1", "check")
+                assert self.headers["X-Arbor-Session"] in ("1", "check", "refresh")
                 self.send_header("X-Fixture-App", app)
         elif self.path.startswith("/desktop/"):
             calls.append(self.headers)
@@ -512,6 +512,9 @@ try:
                     request(port, name, "/_arbor/session", "admin", 403)
                     headers = request(port, name, "/_arbor/session", grant, 200)
                     assert headers["X-Fixture-App"] == name
+                    if name == "audiobookshelf":
+                        result = request(port, name, "/auth/refresh", grant, 200, "POST")
+                        assert result["X-Fixture-App"] == name
                 assert calls[-1]["Host"] == name + ".arbor.home.arpa"
                 assert not calls[-1].get("X-Authentik-Groups")
         for name in ([] if i else ["", host]) + apps:

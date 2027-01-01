@@ -224,7 +224,9 @@ let
           proxy_set_header X-Arbor-Username $media_username;
           proxy_set_header X-Arbor-Groups $arbor_groups;
           proxy_set_header X-Arbor-Session ${mode};
-          ${lib.optionalString (mode == "check") ''
+          ${lib.optionalString (mode == "check" || mode == "refresh") ''
+            proxy_set_header X-Arbor-Method $request_method;
+            proxy_set_header X-Arbor-Refresh-Header $http_x_refresh_token;
             proxy_set_header X-Arbor-Authorization $http_authorization;
             proxy_set_header X-Arbor-Emby $http_x_emby_authorization;
             proxy_set_header X-Arbor-Token $http_x_emby_token;
@@ -246,6 +248,14 @@ let
         locations =
           protected
           // lib.optionalAttrs cookie { "= /_arbor/credentials" = sessionProxy "internal"; }
+          // lib.optionalAttrs (name == "audiobookshelf") {
+            "= /auth/refresh".extraConfig = ''
+              ${authorize}
+              root /dev/null;
+              try_files /absent $arbor_abs_refresh;
+            '';
+            "@media_refresh" = sessionProxy "refresh";
+          }
           // lib.optionalAttrs library {
             "= /_arbor/session".extraConfig = ''
               ${authorize}
@@ -340,6 +350,12 @@ in
   commonHttpConfig = ''
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
+    ${lib.optionalString (!central && media ? audiobookshelf) ''
+      map $arbor_groups $arbor_abs_refresh {
+        default @arbor_denied;
+        "~(^|[|])arbor-${media.audiobookshelf}([|]|$)" @media_refresh;
+      }
+    ''}
     ${lib.optionalString (!central && media ? seerr) ''
       map $arbor_groups $arbor_seerr_key {
         default "";
