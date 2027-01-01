@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Standalone R640 app, separate from the Warhammer checkout and NixOS units.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+action=${1:-status}
+state=$HOME/.local/state/arbor-desktop
+unit=$HOME/.config/systemd/user/arbor-desktop.service
+socket=/var/lib/arbor-nginx/desktop.sock
+head=$(git rev-parse HEAD)
+fail() { echo "Desktop: $*" >&2; exit 1; }
+[[ $(hostname -s) == r640-0 && $(id -un) == ash && $UID == 1000 && $(id -u nginx) == 60 ]] ||
+  fail 'expected the R640 Docker operator and nginx accounts'
+[[ $(loginctl show-user ash -p Linger --value) == yes ]] || fail 'user services must persist after logout'
+current() {
+  [[ -f $unit ]] || return 0
+  sed -n 's/^Description=Arbor Desktop \([0-9a-f]\{40\}\)$/\1/p' "$unit"
+}
+healthy() {
+  local pid
+  systemctl --user is-active --quiet arbor-desktop.service &&
+    pid=$(systemctl --user show -p MainPID --value arbor-desktop.service) &&
+    [[ $(readlink "/proc/$pid/exe") == "$state/$(current)/desktop" ]] &&
+    [[ $(curl --max-time 3 -s --unix-socket "$socket" -o /dev/null -w '%{http_code}' http://localhost/ready) == 204 ]] &&
+    [[ $(curl --max-time 3 -s --unix-socket "$socket" -o /dev/null -w '%{http_code}' http://localhost/desktop/status) == 403 ]]
+}
+case $action in
+  status)
+    echo "Desktop checkout=$head selected=$(current)"
+    healthy || fail 'service inactive or peer check failed'
+    docker ps --filter label=arbor.lab=r640 --format '{{.ID}} {{.Image}} {{.Status}}'
+    exit ;;
+  build|deploy|reconcile) ;;
+  *) fail 'expected status, build, deploy or reconcile' ;;
+esac
+umask 077
+mkdir -p "$state"
+exec 9<"$state"
+flock -n 9 || fail 'another desktop release is in progress'
+clean() {
+  [[ $(git rev-parse HEAD) == "$head" && -z $(git status --porcelain --ignore-submodules=none) ]] ||
+    fail 'deploy requires a clean, unchanged release'
+}
+if [[ $action != build ]]; then
+  clean
+  if [[ -e $unit ]]; then
+    previous=$(current)
+    [[ $previous =~ ^[0-9a-f]{40}$ ]] || fail 'unknown unit, review before replacing'
+    if [[ $previous == "$head" ]] && healthy; then echo 'Desktop already active'; exit; fi
+    if [[ $action == reconcile ]] && git merge-base --is-ancestor "$head" "$previous"; then
+      healthy || fail 'newer release is unhealthy'
+      echo 'Keeping newer desktop release'; exit
+    fi
+    git merge-base --is-ancestor "$previous" "$head" || fail 'older or unrelated desktop release'
+  fi
+fi
+for pin in xpra-html5 guacamole-client selkies; do
+  dir=apps/pins/$pin
+  [[ $(git -C "$dir" rev-parse HEAD) == "$(git rev-parse ":$dir")" ]] ||
+    fail "initialize the reviewed pin with git submodule update --init $dir"
+done
+tmp=$(mktemp -d "$state/build.XXXXXXXX")
+trap 'find "$tmp" -depth -delete' EXIT
+go=$(nix build --no-link --print-out-paths .#nixosConfigurations.r640-0.pkgs.go)/bin/go
+mkdir "$tmp/relay" "$tmp/xfce" "$tmp/source" "$tmp/clients"
+git -C apps/pins/selkies archive HEAD | tar -x -C "$tmp/source"
+chmod -R a+rX "$tmp/source"
+docker build -f apps/desktop/selkies.Dockerfile --output "type=local,dest=$tmp/clients/selkies" "$tmp/source"
+(
+  cd apps/desktop
+  export CGO_ENABLED=0
+  "$go" test ./...
+  "$go" build -trimpath -buildvcs=false -o "$tmp/relay/desktop" .
+)
+cp apps/desktop/relay.Dockerfile "$tmp/relay/Dockerfile"
+cp apps/desktop/{Dockerfile,start} "$tmp/xfce/"
+git -C apps/pins/xpra-html5 archive HEAD html5 | tar -x -C "$tmp/xfce"
+chmod -R a+rX "$tmp/xfce"
+cp -R "$tmp/xfce/html5" "$tmp/clients/xpra"
+# Bind Xpra to the selected profile and render guest text as text.
+patch_file=$PWD/apps/desktop/xpra.patch
+patch -d "$tmp/clients/xpra" --batch --fuzz=0 -p1 < "$patch_file"
+for client in xpra selkies; do
+  [[ -s "$tmp/clients/$client/index.html" ]] || fail "missing $client client"
+done
+[[ -z $(find "$tmp/clients" -type l -print -quit) ]] || fail 'unexpected client symlink'
+for pin in apps/desktop/images/*; do
+  image=$(cat "$pin")
+  [[ $image =~ ^[a-z0-9./-]+@sha256:[a-f0-9]{64}$ ]] || fail 'invalid image pin'
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+done
+# Bind the reviewed upstream releases to their immutable OCI manifests.
+check_release() {
+  local repo=$1 tag=$2 image
+  image=$(cat "apps/desktop/images/$3")
+  [[ $(git -C "apps/pins/$repo" rev-parse HEAD) == "$4" ]] || fail "review $repo image and source together"
+  [[ $(docker buildx imagetools inspect "${image%@*}:$tag" | awk '/^Digest:/ {print $2}') == "${image#*@}" ]] ||
+    fail "unexpected image digest for $repo $tag"
+}
+check_release selkies 2.3.2-debiantrixie selkies 6119e62d5578ca093b8474fccdff3fa75fc96d27
+check_release guacamole-client 1.6.0 guac 0537c89cd783681b986ff8f8c4e0b97ec6873371
+check_release guacamole-client 1.6.0 guacd 0537c89cd783681b986ff8f8c4e0b97ec6873371
+docker run --rm --network none --cap-drop ALL --entrypoint cat "$(cat apps/desktop/images/guac)" /opt/guacamole/bin/entrypoint.sh |
+  cmp - apps/pins/guacamole-client/guacamole-docker/bin/entrypoint.sh
+for image in relay xfce; do
+  docker build --iidfile "$tmp/$image.id" --label "org.opencontainers.image.revision=$head" \
+    -t "arbor-desktop-$image:$head" "$tmp/$image"
+done
+(
+  cd apps/desktop
+  export ARBOR_TEST_CLIENTS="$tmp/clients"
+  export ARBOR_TEST_XFCE=$(cat "$tmp/xfce.id") ARBOR_TEST_RELAY=$(cat "$tmp/relay.id")
+  CGO_ENABLED=0 "$go" test -v -count=1 -run TestBuiltDesktops .
+)
+if [[ $action == build ]]; then exit; fi
+clean
+mkdir -p "$state/$head" "$(dirname "$unit")"
+cp -R "$tmp/clients" "$state/$head/"
+install -m 700 "$tmp/relay/desktop" "$state/$head/desktop"
+cat >"$tmp/service" <<UNIT
+[Unit]
+Description=Arbor Desktop $head
+
+[Service]
+Environment=PATH=/run/current-system/sw/bin
+ExecStart=$state/$head/desktop $(cat "$tmp/xfce.id") $(cat "$tmp/relay.id")
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
+UNIT
+if [[ -f $unit ]]; then cp "$unit" "$tmp/before"; fi
+if [[ -f $unit ]] && systemctl --user is-active --quiet arbor-desktop.service; then
+  curl --max-time 10 --unix-socket "$socket" -fsS -X POST http://localhost/drain ||
+    fail 'wait for active desktops to close before releasing'
+fi
+install -m 600 "$tmp/service" "$unit"
+activate() {
+  systemctl --user daemon-reload && systemctl --user enable arbor-desktop.service &&
+    systemctl --user restart arbor-desktop.service || return 1
+  for i in {1..40}; do if healthy; then return 0; fi; sleep 1; done
+  return 1
+}
+if ! activate; then
+  if [[ -f $tmp/before ]]; then
+    install -m 600 "$tmp/before" "$unit"
+    activate
+  else
+    systemctl --user disable --now arbor-desktop.service
+    unlink "$unit"
+    systemctl --user daemon-reload
+  fi
+  fail 'activation failed, check the user journal'
+fi
+echo "Desktop active at $head"

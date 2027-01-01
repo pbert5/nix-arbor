@@ -65,6 +65,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "viewer": "arbor-homepage|arbor-grafana",
                 "missing": "arbor-grafana|arbor-annex|authentik Admins",
             }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins|arbor-whisparr-extra"))
+        elif self.path.startswith("/desktop/"):
+            calls.append(self.headers)
+            self.send_response(200)
         elif self.path.startswith("/api/profiles/") and self.command == "POST":
             # Warhammer derives the API scheme from the listener, even if
             # the outer gateway sets X-Forwarded-Proto on both ports.
@@ -109,13 +112,14 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
         conn.request(method, path, headers={"Accept": accept, "Cookie": cookie, "X-Arbor-Subject": "forged",
+                                          "X-Desktop-Uid": "forged", "X-Desktop-Grant": "1", "X-Desktop-Admin": "1",
                                           **({"Origin": origin} if origin else {}),
                                           **({"Upgrade": "websocket"} if path.endswith("/websockify") else {}),
                                           "X-Authentik-Username": "ash", "X-Arbor-Admin": "forged",
                                           "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins|arbor-whisparr|arbor-hydrus", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, urlsplit(path).path, response.status)
-        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/", "/hydrus/")):
+        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/", "/desktop/", "/hydrus/")):
             assert response.headers.get_all("X-Arbor-User") == [hydrus_users.get(cookie, ("verified-user",))[0]]
             assert "no-store" in response.headers["Cache-Control"]
         else:
@@ -290,6 +294,11 @@ try:
         if web:
             for name in cfg["repos"]:
                 conf = conf.replace(f"/run/arbor-annex-{name}.sock", start_annex(name, cfg))
+        if not i and web:
+            sock = str(root / "desktop.sock")
+            desktop = socketserver.UnixStreamServer(sock, Handler)
+            threading.Thread(target=desktop.serve_forever, daemon=True).start()
+            conf = conf.replace("/var/lib/arbor-nginx/desktop.sock", sock)
         assert ("/run/arbor-hydrus/" in conf) == (not i and web)
         if not i and web:
             sock = str(root / "hydrus.sock")
@@ -373,6 +382,14 @@ try:
         if web:
             test_annex(port, host, cfg)
         if not i and web:
+            request(port, "", "/desktop/", "anonymous", 302)
+            request(port, "", "/desktop/status", "no", 403)
+            for cookie, grant, admin in [("admin", "1", "1"), ("yes", "1", "0"), ("missing", "0", "1")]:
+                request(port, "", "/desktop/status", cookie, 200)
+                assert calls[-1].get_all("X-Desktop-Uid") == ["verified"]
+                assert calls[-1].get_all("X-Desktop-Grant") == [grant]
+                assert calls[-1].get_all("X-Desktop-Admin") == [admin]
+                assert "Cookie" not in calls[-1] and "X-Authentik-Username" not in calls[-1]
             origin = "https://r640-0.arbor.home.arpa"
             for cookie, status in [("", 302), ("yes", 403), ("reused", 403), ("renamed", 403),
                                    ("missing", 403), ("error", 500), ("admin", 200),
@@ -397,6 +414,10 @@ try:
                     headers = request(port, name, "/", cookie, 200, "HEAD")
                     assert [key for key in ("Admin", "Annex", "Games", "RomM", "Grafana")
                             if "X-Arbor-" + key in headers] == expected, headers
+                    if cookie == "missing":
+                        assert "X-Arbor-Desktop" not in headers
+                    else:
+                        assert json.loads(headers["X-Arbor-Desktop"])[0]["href"] == "https://arbor.home.arpa/desktop/"
                     if cookie == "annex":
                         assert [c["href"] for c in json.loads(headers["X-Arbor-Annex"])] == [
                             f"https://{h}.arbor.home.arpa/annex/" for h in hosts]

@@ -341,6 +341,7 @@ in
     # Native webapp URLs carry a per-process token. Keep the query out
     # of both the local and relayed outpost headers.
     map $request_uri $arbor_forward_url {
+      ~^/desktop/ https://$host/desktop/;
       ~^/annex/ https://$host/annex/;
       default https://$host$request_uri;
     }
@@ -369,7 +370,15 @@ in
         default = true;
         locations."/".return = 404;
       };
-      "${zone}" = if snapshot.homepages ? ${host} then home else tls // { locations."/".return = 404; };
+      "${zone}" =
+        if snapshot.homepages ? ${host} then
+          home
+          // {
+            locations =
+              home.locations // lib.optionalAttrs (central && webSSO) (import ./desktop.nix { inherit zone; });
+          }
+        else
+          tls // { locations."/".return = 404; };
       "home.${zone}" = tls // {
         locations."/".return = redirect zone;
       };

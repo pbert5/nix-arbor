@@ -61,6 +61,16 @@ let
   }
   // lib.optionalAttrs (webSSO && media != { }) mediaGrants
   // lib.optionalAttrs webSSO {
+    Desktop = {
+      group = "arbor-homepage";
+      cards = [
+        {
+          name = "Desktop";
+          description = "Xpra, Selkies and Apache Guacamole";
+          href = "https://${snapshot.zone}/desktop/";
+        }
+      ];
+    };
     Hydrus = {
       cards = [
         {

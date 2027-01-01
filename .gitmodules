@@ -26,3 +26,12 @@
 	path = apps/pins/warhammer
 	url = https://github.com/pbert5/warhammer-depot.git
 	update = none
+[submodule "apps/pins/xpra-html5"]
+	path = apps/pins/xpra-html5
+	url = https://github.com/Xpra-org/xpra-html5.git
+[submodule "apps/pins/guacamole-client"]
+	path = apps/pins/guacamole-client
+	url = https://github.com/apache/guacamole-client.git
+[submodule "apps/pins/selkies"]
+	path = apps/pins/selkies
+	url = https://github.com/selkies-project/selkies.git
