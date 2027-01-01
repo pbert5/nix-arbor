@@ -18,7 +18,21 @@ class CanvasGuard:
         if not write and not (writer and canvas):
             return await self.app(scope, receive, send)
 
-        async with self.lock:
+        await self.lock.acquire()
+        held = True
+
+        async def respond(message):
+            nonlocal held
+            if not write and message["type"] == "http.response.start":
+                message["headers"].append((b"x-arbor-generation", self.version))
+            await send(message)
+            # FastAPI runs scan jobs after sending the response. Their stop
+            # endpoint and editor requests must remain available during a scan.
+            if held and message["type"] == "http.response.body" and not message.get("more_body"):
+                self.lock.release()
+                held = False
+
+        try:
             if write:
                 if writer and scope["path"].rstrip("/") == "/api/v1/canvas/save":
                     if dict(scope["headers"]).get(b"if-match") != self.version:
@@ -26,14 +40,10 @@ class CanvasGuard:
                         return await send(dict(type="http.response.body", body=b""))
                 # Invalidate on every attempt, including a partial or failed write.
                 self.version = uuid4().hex.encode()
-                return await self.app(scope, receive, send)
-
-            async def with_version(message):
-                if message["type"] == "http.response.start":
-                    message["headers"].append((b"x-arbor-generation", self.version))
-                await send(message)
-
-            return await self.app(scope, receive, with_version)
+            return await self.app(scope, receive, respond)
+        finally:
+            if held:
+                self.lock.release()
 
 
 def create_app():

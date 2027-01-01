@@ -89,6 +89,32 @@ class Inventory(unittest.TestCase):
         self.assertEqual(result["edges"], [edge])
         self.assertTrue({edge["source"], edge["target"]} <= {n["id"] for n in result["nodes"]})
 
+    def test_background_scan_can_stop(self):
+        async def exercise():
+            running = asyncio.Event()
+            stopped = asyncio.Event()
+
+            async def backend(scope, receive, send):
+                await send(dict(type="http.response.start", status=200, headers=[]))
+                await send(dict(type="http.response.body", body=b""))
+                if scope["path"].endswith("/stop"):
+                    stopped.set()
+                else:
+                    running.set()
+                    await stopped.wait()
+
+            async def send(message):
+                pass
+
+            app = guard.CanvasGuard(backend)
+            scan = dict(type="http", method="POST", path="/api/v1/scan", headers=[])
+            task = asyncio.create_task(app(scan, None, send))
+            await running.wait()
+            await asyncio.wait_for(app(dict(scan, path="/api/v1/scan/id/stop"), None, send), 1)
+            await task
+
+        asyncio.run(exercise())
+
     def test_concurrent_save(self):
         messages = []
 
