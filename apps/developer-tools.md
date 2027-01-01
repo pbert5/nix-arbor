@@ -41,7 +41,8 @@ output and logs that contain credentials as private.
 ## First sign-in
 
 On first activation, Authentik provisions a private application and access
-group for each service. It adds the pinned `ash` and `akadmin` administrators.
+group for each service. Every provisioning run restores both groups for
+the pinned `ash` and `akadmin` administrators.
 Both accounts must have their own [verified addresses](../docs/identity-enrollment.md#approve-native-sign-in)
 to sign in. Provisioning requires the original verified owner `ash` and can
 proceed while `akadmin` awaits independent verification. Never approve a
@@ -51,17 +52,16 @@ credentials from systemd. Trust the same Arbor HTTPS certificate on your
 workstation that you use for the Authentik portal.
 
 1. Open Gitea through the tunnel and sign in to Authentik as `ash`. Gitea
-   grants administration to its first user. Its Authentik policy admits only
-   the original verified account during this step.
+   grants administration to its first user. Its local OAuth source requires
+   the original verified owner's subject until Gitea confirms that account.
 2. Open Jenkins through the tunnel, select **Log in**, and sign in to
    Authentik as `ash`. Confirm access to **Manage Jenkins**. Its authorization
    rules retain the admin grant for the original Authentik subject.
-3. Before opening Gitea to `akadmin` and collaborators, confirm the original `ash` user already
-   appears as an administrator in Gitea. In Authentik edit the
-   **Arbor developer OIDC gitea** policy to remove the final
-   `and request.user.uid == …` condition, keeping the owner comment, verified
-   mail check, and application bindings. Restart Gitea so it can confirm the
-   initial administrator is present before admitting other accounts. Grant
+3. At the next startup after the original `ash` sign-in, Gitea verifies
+   the active administrator's subject and login source, then opens access
+   to verified `akadmin` and approved collaborators. No Authentik policy
+   edit is needed. If the owner record is missing or disabled, the local
+   restriction stays in place. Grant
    individually verified accounts access through the `arbor-gitea` group,
    then use repository permissions or organization teams in Gitea.
 4. For later Jenkins collaborators, grant individually verified accounts
