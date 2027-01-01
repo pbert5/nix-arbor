@@ -99,6 +99,14 @@ for _ in {1..24}; do
       fi
     done < <(jq -r 'keys[]' ports.json)
     python3 -B bootstrap/manage.py provision
+    while read -r app; do
+      route=/
+      if [[ $app == plex ]]; then route=/web/index.html; fi
+      code=$(curl --silent --show-error --max-time 8 --unix-socket "/run/arbor-media/$app.sock" \
+        --noproxy "*" -H "Host: $app.arbor.home.arpa" -H "X-Forwarded-Proto: https" \
+        -o /dev/null -w "%{http_code}" "http://localhost$route")
+      [[ $code =~ ^([23][0-9][0-9]|401)$ ]] || { echo "$app proxy returned $code" >&2; exit 1; }
+    done < <(jq -r "keys[]" ports.json)
     mv -Tf ../pending ../current
     cat checks.log
     exit 0
