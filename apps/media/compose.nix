@@ -68,7 +68,16 @@ let
       };
       volumes = [
         ((bind "/var/lib/arbor-media/recyclarr-secrets" "/run/secrets") // { read_only = true; })
-      ];
+      ]
+      ++ (
+        if downloads then
+          [ ]
+        else
+          [
+            ((bind "./recyclarr-guides" "/arbor-guides") // { read_only = true; })
+            ((bind "./recyclarr-offline.yml" "/config/settings.yml") // { read_only = true; })
+          ]
+      );
     };
     kometa.user = "34760:34760";
     tdarr = {

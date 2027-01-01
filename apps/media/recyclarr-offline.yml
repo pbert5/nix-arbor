@@ -1,0 +1,5 @@
+resource_providers:
+  - name: arbor
+    type: trash-guides
+    path: /arbor-guides
+    replace_default: true
