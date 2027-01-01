@@ -87,8 +87,70 @@ The two qBittorrent instances see different host directories at
 and adds the precise SABnzbd hostname. [kometa.yml](kometa.yml) seeds the
 scheduler only on a fresh install. No indexers, media acquisitions,
 Plex claims, library scans or provider tokens are configured by this release.
-Application changes made in web UIs are runtime state. Keep new portable,
-non-secret defaults in Git and back up mutable state before upgrades.
+Capture portable web UI changes before switching. Back up mutable state before upgrades.
+
+## Back up and restore preferences with Git
+
+[preferences.json](bootstrap/preferences.json) contains the portable settings
+Arbor owns. A T320 switch applies these after first-run setup and reads them
+back before accepting the release. A switch also restores managed preferences
+changed through a web UI. Capture changes you want to keep **before switching**.
+Avoid concurrent UI edits during a capture or switch. Several native APIs
+require replacing an entire settings document after a fresh read.
+
+Run from the repository root on R640 with the normal SSH access to T320.
+
+```sh
+apps/media/arbor-app config-diff
+apps/media/arbor-app config-capture
+git diff -- apps/media/bootstrap/preferences.json
+git add apps/media/bootstrap/preferences.json
+git commit -m 'Save reviewed media preferences'
+```
+
+`config-diff` compares the checkout with T320. It exits 0 for a match and
+1 for differences. Check stderr for SSH, health or validation failures.
+`config-export` writes only validated JSON to stdout. `config-capture`
+replaces the tracked file atomically, refusing staged or unstaged changes
+to that file. It never stages, commits, pushes or deploys. Both sides
+check exact keys and a closed set of types, values and ranges. Unknown
+formats fail without dumping native responses. The release lock prevents
+reading a partially applied switch. The server must already have a release
+with the capture tool installed.
+
+To change defaults, edit the file directly or commit a reviewed capture.
+To restore an earlier configuration, start with a clean file, use
+`git restore --source=<known-good-commit> -- apps/media/bootstrap/preferences.json`
+and commit the change on the current branch. Use the guarded T320 deployment
+above, then run `apps/media/arbor-app config-diff`. A new commit preserves
+the release ancestry check. On the same release, restarting the bootstrap
+unit reapplies the selected copy. Failed verification may leave some settings
+applied. Correct the cause and retry without deleting application data.
+
+| Services | Managed preferences |
+| --- | --- |
+| Sonarr, Radarr, Lidarr, Whisparr, Prowlarr | UI, naming and media handling where supported |
+| Jellyfin, Audiobookshelf, Kavita, Seerr | Library presentation, playback and request visibility |
+| Both qBittorrent queues, SABnzbd, Bazarr | Confirmation prompts, display and pagination |
+| Plex, Tautulli, Tdarr, Kometa | Transcoding, dashboard, log limits and run order |
+| Recyclarr | Direct Git sources in [recyclarr-offline.yml](recyclarr-offline.yml) and [recyclarr-guides.nix](recyclarr-guides.nix) |
+
+Recyclarr's offline provider is mounted from Git unless a local override
+exists. Its database, instance connections and sync schedules stay out of
+the JSON. File edits can restart individual services. Keep Kometa's four
+run steps and avoid YAML anchors and aliases when changing their order. Capture and
+native preference restore use the current fully isolated deployment.
+If either VPN mode is enabled, export refuses and bootstrap skips preference
+reconciliation until shared-network authentication is implemented.
+
+This is a selective configuration backup. Add new fields to the corresponding
+`bootstrap/*_settings.py` schema and tests before including them. Never add
+unrestricted text, keys, identities, provider URLs, indexers or job queues.
+Neither the JSON nor the web tools change VPN settings, Plex claims or SSO.
+Use the encrypted backup below for everything else, including app databases,
+watch history, provider credentials and configuration outside the schema.
+
+## Encrypted state backup
 
 For a consistent encrypted backup of an already verified release, install
 age locally and run `apps/media/backup-state RECIPIENTS /secure/path/media.age`
