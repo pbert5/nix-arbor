@@ -13,13 +13,15 @@ from pathlib import Path
 def stage_source(database, issuer, secret, owner):
     if not re.fullmatch(r"[A-Za-z0-9_-]{64}", secret) or not re.fullmatch(r"[0-9a-f]{64}", owner):
         raise ValueError("Invalid Authentik client credential or owner subject")
-    config = {
+    legacy = {
         "Provider": "openidConnect",
         "ClientID": "arbor-gitea",
         "ClientSecret": secret,
         "OpenIDConnectAutoDiscoveryURL": issuer + ".well-known/openid-configuration",
         "Scopes": ["openid", "profile", "email"],
     }
+    config = {**legacy, "GroupClaimName": "arbor_developer_roles", "AdminGroup": "arbor-developer-admin"}
+    legacy_owner = {**legacy, "RequiredClaimName": "sub", "RequiredClaimValue": owner}
     owner_only = {**config, "RequiredClaimName": "sub", "RequiredClaimValue": owner}
     # Gitea 28.4.0 type 6 binds OAuth2 users to a login source and the OIDC sub.
     # Start owner-only because Gitea grants its first user administration.
@@ -34,7 +36,7 @@ def stage_source(database, issuer, secret, owner):
                 raise ValueError("Review the existing Gitea authentication source")
             source_id, *_, saved = sources[0]
             saved_config = json.loads(saved)
-            if saved_config not in (config, owner_only):
+            if saved_config not in (config, owner_only, legacy, legacy_owner):
                 raise ValueError("Review the existing Gitea authentication source")
             has_owner = conn.execute(
                 """SELECT 1 FROM "user"

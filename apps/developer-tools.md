@@ -41,8 +41,12 @@ output and logs that contain credentials as private.
 ## First sign-in
 
 On first activation, Authentik provisions a private application and access
-group for each service. It grants access initially to the existing verified
-personal `ash` account. The services read their individual client
+group for each service. It adds the pinned `ash` and `akadmin` administrators.
+Both accounts must have their own [verified addresses](../docs/identity-enrollment.md#approve-native-sign-in)
+to sign in. Provisioning requires the original verified owner `ash` and can
+proceed while `akadmin` awaits independent verification. Never approve a
+placeholder address or link one person's existing account to someone else.
+The services read their individual client
 credentials from systemd. Trust the same Arbor HTTPS certificate on your
 workstation that you use for the Authentik portal.
 
@@ -51,8 +55,8 @@ workstation that you use for the Authentik portal.
    the original verified account during this step.
 2. Open Jenkins through the tunnel, select **Log in**, and sign in to
    Authentik as `ash`. Confirm access to **Manage Jenkins**. Its authorization
-   rules bind the admin grant to the original Authentik subject.
-3. For later Gitea collaborators, confirm the original `ash` user already
+   rules retain the admin grant for the original Authentik subject.
+3. Before opening Gitea to `akadmin` and collaborators, confirm the original `ash` user already
    appears as an administrator in Gitea. In Authentik edit the
    **Arbor developer OIDC gitea** policy to remove the final
    `and request.user.uid == …` condition, keeping the owner comment, verified
@@ -64,6 +68,17 @@ workstation that you use for the Authentik portal.
    access through the `arbor-jenkins` group. Use Jenkins's project-based
    authorization to grant project permissions. Jenkins identifies each
    person by their Authentik subject.
+
+After each rollout, test both administrators in separate browser profiles.
+Check **Site Administration** in Gitea and **Manage Jenkins** in Jenkins.
+Also check a verified collaborator has only ordinary access and an ungranted
+account cannot sign in. Both clients use the OIDC `arbor_developer_roles`
+claim. Authentik emits `arbor-developer-admin` only for the pinned, active
+administrators with verified addresses and current direct grants. A normal
+group of the same name grants nothing. Gitea synchronizes site administration
+from this claim at sign-in. Review existing site administrators before
+migration. Keep repository, team and Jenkins project permissions in their
+respective apps. Revoke app sessions, keys and tokens separately on departure.
 
 ## Use Gitea
 
