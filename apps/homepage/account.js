@@ -242,11 +242,17 @@
     const heading = element("h1", storageName);
     heading.tabIndex = -1;
     decorate(heading, storageName);
-    storage.append(heading, element("p", "Staging keeps unsorted files out of the library. Someone must choose the destination and import or copy each file. These steps never start a download."));
+    storage.append(heading);
     const grid = element("div");
     grid.className = "arbor-guide-grid";
-    storage.append(grid);
     const code = text => element("code", text);
+    if (canManage || games || canPrivate) {
+      const bookmark = element("p");
+      bookmark.append("On your operator account, open and bookmark ",
+        code("sftp://ash@t320-0/big/arbor-media/drop/"), " in your file manager. Use the subfolders below.");
+      storage.append(bookmark);
+    }
+    storage.append(grid);
     function task(title, accent, steps) {
       const section = element("section");
       section.dataset.name = accent;
@@ -263,16 +269,16 @@
       return section;
     }
     if (canManage) {
-      task("Import unsorted media", "Media tools", [
-        ["From the Arbor checkout on R640, run ", code("apps/media/import stage movies FILE"), ". This copies the file to ", code("/big/arbor-media/public/imports/movies"), " on t320-0. Staging leaves it there for review."],
-        ["Open Radarr → Manual Import. Select ", code("/data/imports/movies"), " and check the title and year. Confirm the import into ", code("/data/library/movies"), "."],
-        ["For TV, use Sonarr and replace movies with ", code("tv"), ". For albums, use Lidarr and ", code("music"), ". Refresh the player’s library and verify playback."],
+      task("Drop in a video", "Media tools", [
+        ["Drop a loose video into ", code("inbox"), ". Arbor checks every minute and moves files that have been unchanged for at least 90 seconds and are no longer open."],
+        [code("Show.Name.S01E02.mkv"), " goes to ", code("tv/Show Name/Season 01/original/"), ". Other loose videos go to ", code("movies/<filename stem>/original/"), ". Both paths are under ", code("/big/arbor-media/public/library/"), "."],
+        ["Arbor uses filenames and folders to sort offline. It skips internet metadata and Radarr, Sonarr and Lidarr matching. Conflicts, partial uploads and unsupported files stay in the import folder for review."],
+        ["Open the matching player and check the file. Refresh its library if the file hasn’t appeared."],
       ]);
-      task("Copy sorted files directly", "Media", [
-        ["If metadata matching is unavailable offline, organize the files yourself. Use ", code("apps/media/import publish movies FOLDER"), " with a local title folder like ", code("Title (Year)/Title (Year).mkv"), ". For TV, use ", code("Show/Season 01/Show - S01E01.mkv"), "."],
-        ["On t320-0 the finished files go under ", code("/big/arbor-media/public/library/"), " in the chosen category."],
-        ["Use ", code("movies"), ", ", code("tv"), " or ", code("music"), " for organized titles. For ", code("books"), ", ", code("audiobooks"), " and ", code("podcasts"), ", this is the simplest route. All six folders also exist under ", code("imports/"), " for sorting."],
-        ["Keep each title together, for example ", code("books/Author/Title/Title.epub"), ". Refresh the matching library in the reader or player and open the new item."],
+      task("Drop into a specific library", "Media", [
+        ["Drop files and folders into ", code("movies"), ", ", code("tv"), ", ", code("music"), ", ", code("books"), ", ", code("audiobooks"), " or ", code("podcasts"), " alongside ", code("inbox"), "."],
+        ["Group books by author and title, music by artist and album, and podcasts by show. Arbor preserves the folder structure within each category, such as ", code("books/Author/Title/Title.epub"), "."],
+        ["A loose video in ", code("tv"), " without an episode number such as ", code("S01E02"), " stays there for review. Refresh the matching library in the reader or player and open the imported item."],
       ]);
     } else if (groups.some(([key]) => key === "Media" || key === "Requests")) {
       task("Add a household title", "Media", [
@@ -282,28 +288,35 @@
     }
     if (games) {
       task("Add a game to RomM", "RomM", [
-        ["Ask the operator to copy unsorted files to ", code("/fast/GameLibrary/incoming/manual"), " on t320-0."],
-        ["Copy each game into ", code("/fast/GameLibrary/roms/<platform>"), ". For Game Boy Advance, use ", code("/fast/GameLibrary/roms/gba/Example.gba"), "."],
-        ["Run a library scan in RomM with scan access. Check the platform and open the game. ", code("/big/GameLibrary"), " is a separate archive. The helper does not track files in Git-annex."],
+        ["Drop the game into its platform folder under ", code("roms"), ". For Game Boy Advance, use ", code("roms/gba/Example.gba"), "."],
+        ["When the transfer has settled, Arbor moves the game to the matching platform in ", code("/fast/GameLibrary/roms"), ". Loose games outside a platform folder stay in ", code("/fast/GameLibrary/incoming/manual"), " for review."],
+        ["Run a library scan in RomM with scan access. Check the platform and open the game. ", code("/big/GameLibrary"), " is a separate archive."],
       ]);
     }
     if (canPrivate) {
       task("Import private videos", "Whisparr", [
-        ["With operator root SSH access, run ", code("apps/media/import stage private FILE"), " for ", code("/big/arbor-media/private/imports"), " on t320-0. Keep these files out of household folders."],
-        ["In Whisparr, choose Manual Import from ", code("/data/imports"), ". Review the match and import into ", code("/data/library"), "."],
-        ["Verify the file in ", code("/big/arbor-media/private/library"), " and check the title in Whisparr."],
+        ["Drop the video into ", code("private"), " using the operator’s file manager. This folder accepts uploads. Access to the finished private library is separate."],
+        ["Arbor watches ", code("/big/arbor-media/private/imports"), " separately and moves settled videos into ", code("/big/arbor-media/private/library"), ". Check the title in Whisparr."],
       ]);
+    }
+
+    if (canManage || canPrivate) {
+      const commands = element("details");
+      commands.append(element("summary", "Copy from R640 with the import helper"),
+        element("p", "From the repository root, replace FILE or FOLDER with your source path. The helper copies files and skips existing ones."));
+      if (canManage) {
+        commands.append(element("p", "Use stage to queue an automatic household import or publish to copy an organized folder directly into the library."),
+          code("apps/media/import stage movies FILE"), code("apps/media/import publish movies FOLDER"));
+        if (games) commands.append(code("apps/media/import stage games FILE"), code("apps/media/import publish games/gba FILE"));
+      }
+      if (canPrivate) {
+        commands.append(element("p", "The private transfer helper uses root SSH access to copy as the private user."),
+          code("apps/media/import stage private FILE"));
+      }
+      storage.append(commands);
     }
     if (!canManage) return;
 
-    const commands = element("details");
-    commands.append(element("summary", "Copy from R640 with the import helper"),
-      element("p", "From the repository root, replace FILE or FOLDER with your source path. Choose stage for unsorted files or publish for organized files. Each command copies from your local machine and skips existing files. Wait for transfers to finish before editing or scanning. For SFTP as ash on T320, check that uploaded household files are readable and folders traversable by the apps."));
-    for (const example of ["stage movies FILE", "publish movies FOLDER",
-      ...(games ? ["stage games FILE", "publish games/gba FILE"] : [])]) {
-      commands.append(code("apps/media/import " + example));
-    }
-    storage.append(commands);
     const map = element("div");
     map.className = "arbor-storage-map";
     function machine(host, title, pools) {
