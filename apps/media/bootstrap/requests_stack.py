@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
-from common import request, secret
+from common import STATE, request, secret
 
 
 class JellyfinSetup(http.server.BaseHTTPRequestHandler):
@@ -122,10 +122,11 @@ def _cookie(headers, prefix):
     raise RuntimeError("Missing native session cookie")
 
 
-def _seerr(method, path, data=None, cookie=None):
-    status, result, headers = request(
-        "seerr", method, "/api/v1" + path, data, {"Cookie": cookie} if cookie else {}
-    )
+def _seerr(method, path, data=None, cookie=None, *, api_key=None):
+    headers = {"X-Api-Key": api_key} if api_key else {}
+    if cookie:
+        headers["Cookie"] = cookie
+    status, result, headers = request("seerr", method, "/api/v1" + path, data, headers)
     if status not in (200, 201, 204):
         raise RuntimeError(f"Seerr {path} returned HTTP {status}")
     return result, headers
@@ -145,11 +146,45 @@ def _owner():
     return cookie
 
 
+def _resume_seerr():
+    # A crash can lose the setup cookie after Seerr has already stored the
+    # Jellyfin owner. Use Seerr's server API key only during this handoff.
+    if not (STATE / "seerr-owner").exists():
+        raise RuntimeError("No pending Seerr owner credential")
+    password = secret("seerr-owner")
+    key = subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            "arbor-media-seerr-1",
+            "node",
+            "-p",
+            "require('/app/config/settings.json').main.apiKey",
+        ],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    ).strip()
+    owner, _ = _seerr("GET", "/auth/me", api_key=key)
+    if (
+        owner.get("id") != 1
+        or owner.get("email") != OWNER
+        or owner.get("jellyfinUsername") != "arbor"
+    ):
+        raise RuntimeError("Unexpected Seerr owner")
+    path = "/user/1/settings/password"
+    state, _ = _seerr("GET", path, api_key=key)
+    if state.get("hasPassword") is False:
+        _seerr("POST", path, {"newPassword": password}, api_key=key)
+
+
 def _provision_seerr():
     settings, _ = _seerr("GET", "/settings/public")
     if not settings["initialized"]:
         if settings["mediaServerType"] == 4:
+            secret("seerr-owner")  # Persist before Seerr changes mediaServerType.
             _setup_seerr()
+        elif settings["mediaServerType"] == 2:
+            _resume_seerr()
         _seerr("POST", "/settings/initialize", {}, _owner())
     _owner()
 
