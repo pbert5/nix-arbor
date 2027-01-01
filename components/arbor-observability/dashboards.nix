@@ -199,7 +199,7 @@ let
   '' host;
   filesystems = ''job="node",fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|autofs"'';
   storage = import ./storage-dashboard.nix {
-    inherit (grafana) storageMap storageTreemap;
+    inherit (grafana) storageMap storageMapQueries storageTreemap;
     inherit
       lib
       ui

@@ -4,6 +4,7 @@
   datasource,
   filesystems,
   storageMap,
+  storageMapQueries,
   storageTreemap,
 }:
 let
@@ -361,10 +362,22 @@ let
           };
         };
       };
+  # A text panel can interpolate variables, but cannot render data frames.
+  # Refresh with the time range and never accept map readings from the URL.
+  mapVariable = name: expr: {
+    inherit name datasource;
+    type = "query";
+    hide = 2;
+    refresh = 2;
+    skipUrlSync = true;
+    # Grafana's classic query_result parser matches a single line.
+    query = "query_result(" + lib.replaceStrings [ "\n" ] [ " " ] expr + ")";
+    regex = ''/display="(?<value>[0-9.]+);(?<text>[^"]+)"/'';
+  };
   layout = {
     type = "text";
     title = "Physical layout · select a group or drive for live I/O";
-    description = "Reference map for both machines. Device names can change. Confirm the model in the live inventory below. Capacities are decimal sizes reported by Linux. RAID controllers may report a logical volume.";
+    description = "Bars show mounted filesystem usage at the end of the selected time range. Full includes reserved space. ZFS datasets share space. Drive cards show surveyed disk sizes, including logical RAID volumes. Verify device names in the live inventory below.";
     options = {
       mode = "html";
       content = storageMap;
@@ -405,7 +418,8 @@ in
     (variable "mount" "Mount · capacity"
       "label_values(node_filesystem_size_bytes{${mounts}}, mountpoint)"
     )
-  ];
+  ]
+  ++ lib.mapAttrsToList mapVariable storageMapQueries;
   panels = ui.rows (
     [
       [
@@ -432,7 +446,7 @@ in
       ]
     ]
     ++ lib.optional (storageMap != "") [
-      14
+      (if storageMapQueries == { } then 14 else 20)
       [
         24
         layout

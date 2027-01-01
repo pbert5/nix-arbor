@@ -167,6 +167,11 @@ in
         default = null;
         description = "Optional path to a protected treemap on the Grafana origin.";
       };
+      storageMapQueries = mkOption {
+        type = types.attrsOf types.str;
+        default = { };
+        description = "Instant PromQL queries supplying the storage map's percentage and caption variables.";
+      };
       storageMap = mkOption {
         type = types.lines;
         default = "";

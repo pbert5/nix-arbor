@@ -72,6 +72,38 @@ def check_dns():
         proc.wait(timeout=10)
 
 
+def check_storage_map(storage, html):
+    # Run the shipped Grafana expressions with a tiny pool and an outage.
+    # Grafana's classic variable parser sends multiline query_result strings
+    # to the series endpoint instead of executing instant queries.
+    readings = {v["name"]: v for v in storage["templating"]["list"] if v["name"].startswith("map_")}
+    assert len(readings) == 11
+    series = [{"series": 'up{job="node",instance="r640-0"}', "values": "1 0"}]
+    # The duplicate paths share a device and must consume only one rank.
+    for device, path, used in (("small", "small", 5), ("large", "large", 45),
+                               ("medium", "a&b", 20), ("medium", "a&b-alias", 20)):
+        labels = f'job="node",instance="r640-0",device="mypool/{device}",mountpoint="/mypool/{path}",fstype="zfs"'
+        for name, gb in (("size", 50), ("free", 50 - used), ("avail", 49 - used)):
+            series.append({"series": f"node_filesystem_{name}_bytes{{{labels}}}", "values": str(gb * 10**9)})
+    expected = {
+        "map_r640_0_mypool1": "92;/mypool/large · 45 / 50 GB · 92%",
+        "map_r640_0_mypool2": "42;Other mount · 20 / 50 GB · 42%",
+        "map_r640_0_mypool3": "12;/mypool/small · 5 / 50 GB · 12%",
+    }
+    cases = []
+    for name, var in readings.items():
+        assert var["hide"] == var["refresh"] == 2 and var["skipUrlSync"]
+        assert "${" + name + ":text}" in html and "width:${" + name + ":raw}%" in html
+        query = var["query"]
+        assert query.startswith("query_result(") and query.endswith(")") and "\n" not in query
+        for time, display in (("0m", expected.get(name, "0;No reading")), ("1m", "0;No reading")):
+            cases.append({"expr": "count by (display) (" + query[13:-1] + ")", "eval_time": time,
+                          "exp_samples": [{"labels": '{display="' + display + '"}', "value": 1}]})
+    Path("storage-map.yml").write_text(json.dumps({"tests": [{"interval": "1m", "input_series": series,
+                                                             "promql_expr_test": cases}]}))
+    subprocess.run(["promtool", "test", "rules", "storage-map.yml"], check=True)
+
+
 def check_dashboards():
     provider = Path(fixtures["grafanaDashboards"])
     details = {}
@@ -99,6 +131,7 @@ def check_dashboards():
     assert storage["uid"] == "arbor-disks" and "arbor" in storage["tags"]
     layout, = [panel for panel in storage["panels"] if panel["type"] == "text"]
     assert layout["options"]["mode"] == "html"
+    check_storage_map(storage, layout["options"]["content"])
     for host in ("r640-0", "t320-0"):
         assert f'/d/arbor-disks/disks-storage?var-machine={host}&amp;var-drive=' in layout["options"]["content"]
     tiles, = [panel for panel in storage["panels"] if panel.get("repeat") == "machine"]
