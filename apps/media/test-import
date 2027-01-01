@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Exercise the real CLI with a fake transport. Nothing leaves this directory.
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export PATH="$tmp:$PATH"
+printf '#!%s\n' "$(command -v bash)" > "$tmp/rsync"
+cat >> "$tmp/rsync" <<'STUB'
+printf '%s\n' "$@"
+STUB
+chmod +x "$tmp/rsync"
+mkdir "$tmp/Some Title"
+touch "$tmp/Some Title/a.mkv"
+ln -s "$tmp/Some Title" "$tmp/redirect"
+bash ./import --dry-run stage movies "$tmp/Some Title/" > "$tmp/args"
+grep -Fx -- "--dry-run" "$tmp/args"
+grep -Fx -- "--ignore-existing" "$tmp/args"
+grep -Fx "$tmp/Some Title" "$tmp/args"
+grep -F "/big/arbor-media/public/imports/movies" "$tmp/args"
+grep -Fx "ash@t320-0:./" "$tmp/args"
+bash ./import publish books "$tmp/Some Title" | grep -F "/big/arbor-media/public/library/books"
+bash ./import stage games "$tmp/Some Title" | grep -F "/fast/GameLibrary/incoming/manual"
+bash ./import publish games/gba "$tmp/Some Title" | grep -F "/fast/GameLibrary/roms/gba"
+bash ./import stage private "$tmp/Some Title" > "$tmp/args"
+grep -F "/big/arbor-media/private/imports" "$tmp/args"
+grep -F "setpriv --reuid=34761 --regid=34761 --clear-groups" "$tmp/args"
+for bad in games 'games/../../' 'games/gba;exit' 'games/gba/rom' '../movies' fake; do
+  if bash ./import publish "$bad" "$tmp/Some Title" 2>/dev/null; then exit 1; fi
+done
+if bash ./import stage tv "$tmp/redirect" 2>/dev/null; then exit 1; fi
+echo 'Import route tests passed'
