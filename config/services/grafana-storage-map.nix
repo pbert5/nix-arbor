@@ -35,7 +35,7 @@ let
     count: name:
     group (map (rank: {
       key = "${name}${toString rank}";
-      selector = ''fstype="zfs",device=~"${name}(/.*)?",mountpoint=~"[/a-zA-Z0-9_. -]+",mountpoint!~"/nix/store|.*/zfs/graph/.*"'';
+      selector = ''fstype="zfs",device=~"${name}(/.*)?",mountpoint!~"/nix/store|.*/zfs/graph/.*"'';
       inherit rank;
     }) (lib.range 1 count)) name;
 
@@ -56,7 +56,8 @@ let
           and on(instance) (up{job="node",instance="${host}"} == 1)
         )
       '';
-      top = n: "topk(${toString n}, ${used})";
+      # A bind mount can expose the same dataset at multiple paths.
+      top = n: "topk(${toString n}, topk by (device) (1, ${used}))";
       selected = top rank + lib.optionalString (rank > 1) " unless ${top (rank - 1)}";
       field = label: expr: ''count_values by (mountpoint) ("${label}", ${expr})'';
       fields = ''
@@ -69,7 +70,12 @@ let
     # enter its caption. A missing rank or offline exporter clears the bar.
     ''
       label_replace(
-        label_join(${fields}, "row", "|", "mountpoint", "usedGB", "totalGB", "pct"),
+        label_join(
+          label_replace(
+            label_replace(${fields}, "caption", "Other mount", "", ""),
+            "caption", "$1", "mountpoint", "([a-zA-Z0-9_./ -]+)"
+          ), "row", "|", "caption", "usedGB", "totalGB", "pct"
+        ),
         "display", "$4;$1 · $2 / $3 GB · $4%", "row",
         "([a-zA-Z0-9_./ -]+)[|]([0-9.]+)[|]([0-9.]+)[|]([0-9.]+)"
       ) or on() label_replace(vector(0), "display", "0;No reading", "", "")

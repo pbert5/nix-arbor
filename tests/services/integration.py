@@ -79,13 +79,15 @@ def check_storage_map(storage, html):
     readings = {v["name"]: v for v in storage["templating"]["list"] if v["name"].startswith("map_")}
     assert len(readings) == 11
     series = [{"series": 'up{job="node",instance="r640-0"}', "values": "1 0"}]
-    for path, used in (("small", 5), ("large", 45), ("medium", 20)):
-        labels = f'job="node",instance="r640-0",device="mypool/{path}",mountpoint="/mypool/{path}",fstype="zfs"'
+    # The duplicate paths share a device and must consume only one rank.
+    for device, path, used in (("small", "small", 5), ("large", "large", 45),
+                               ("medium", "a&b", 20), ("medium", "a&b-alias", 20)):
+        labels = f'job="node",instance="r640-0",device="mypool/{device}",mountpoint="/mypool/{path}",fstype="zfs"'
         for name, gb in (("size", 50), ("free", 50 - used), ("avail", 49 - used)):
             series.append({"series": f"node_filesystem_{name}_bytes{{{labels}}}", "values": str(gb * 10**9)})
     expected = {
         "map_r640_0_mypool1": "92;/mypool/large · 45 / 50 GB · 92%",
-        "map_r640_0_mypool2": "42;/mypool/medium · 20 / 50 GB · 42%",
+        "map_r640_0_mypool2": "42;Other mount · 20 / 50 GB · 42%",
         "map_r640_0_mypool3": "12;/mypool/small · 5 / 50 GB · 12%",
     }
     cases = []
