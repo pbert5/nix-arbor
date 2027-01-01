@@ -26,6 +26,10 @@ Use `--rebuild` for fresh execution when the VM result is already cached. Run Re
 
 ## Installation and custody
 
+R640 uses [automatic switch commissioning](arbor-canary.md#automatic-openbao-setup).
+Follow its host-key backup exclusions and recovery instructions. The
+following manual commissioning instructions apply to the generic profile.
+
 Import the profile explicitly on each participating node. Set the realm and a private commissioning mailbox on both sides, `cluster.baoLocal.slots` to local unit basenames, `cluster.baoDelivery.slots` to allowed issuers per slot and `clockWitness` to a root-controlled path in /run. Refresh that witness only while time is trusted within 30 seconds. Configure the issuer verifier and notify-capable consumers under Registry's modules/delivery.md. Only name services in notifySlots whose READY contract verifies the exact credential against the issuer. Set the public installed inventory, give approved operators the arbor-operators group and verify sudo prompts. Disable swap or use encrypted swap. Follow Registry's modules/bao-local.md for commissioning, protected descriptors and unseal. Keep independent custody away from both the instance and backup. Pair according to [the existing-root procedure](registry-root-pair.md). Pin the peer route to each confirmed identity before delivery.
 
 For cold recovery, first freeze administrative actions, withdraw or fence consumers, stop refresh timers and jobs, Registry, transport, broker socket and instances, then Bao. Verify quiescence. Preserve numeric owners and modes for /var/lib/arbor-bao, arbor-bao-local, arbor-delivery-private, arbor-registry and arbor-registry-transport together, adjusting for explicit state directory settings. Encrypt the complete export for an independent custodian. Exclude /run, unlock shares and recovery private keys. Record the current authenticated bundle digest, configuration, signer generations, denials and version watermarks in separate trusted custody. Never infer freshness from the bundle itself.

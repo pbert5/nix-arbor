@@ -230,7 +230,7 @@ function render() {
     const guide = el("details");
     guide.open = true;
     guide.append(el("summary","Custodian operations · " + overview.bao.state),
-      el("p","Use the private host console for initial setup and unseal. Never paste shares, tokens or recovery material into this page."),
+      el("p","An R640 switch sets up a new vault. Managed vaults reopen automatically on restart. Never paste shares, tokens or recovery material here."),
       el("p","For a restore, stop writers and consumers, verify the latest encrypted backup independently and keep the original node offline."));
     $("links").append(guide);
   }

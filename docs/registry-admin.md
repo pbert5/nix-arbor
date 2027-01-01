@@ -9,12 +9,13 @@ Grafana's Registry and Coordination pages remain available for monitoring.
 1. Use the primary checkout on R640. Set `REV` to the exact reviewed root
    SHA. Use the locked revisions in [the build checks](arbor-offline.md).
    Confirm the current rollback generation, a second management session,
-   independent console access, a working passkey for each administrator,
-   and the four public age recipients described in [custody](arbor-canary.md#attended-bao-commissioning).
+   independent console access and a working passkey for each administrator.
    Verify the existing Registry identity and transport peer before touching either daemon.
 2. Follow the [R640 deployment gate](arbor-canary.md#r640-deployment-gate)
-   in order. The old single-account layout needs a stopped migration.
-   Freeze writers and stop both units before the cold backup.
+   in order. If transport already runs as `arbor-registry-transport` with
+   the isolated service profile, use `tools/r640/switch --expected-head "$REV"`.
+   Continue with step 3. Only the old single-account layout needs a stopped
+   migration. In that case freeze writers and stop both units before the cold backup.
 
    ```bash
    sudo systemctl stop arbor-registry.service arbor-registry-transport.service
@@ -39,9 +40,10 @@ Grafana's Registry and Coordination pages remain available for monitoring.
    Each unit must be active. The HTTP worker starts on the first connection.
    Stop on any mismatch and use the [rollback procedure](arbor-canary.md).
    Never initialize a replacement Registry identity to repair an existing node.
-4. For a genuinely new vault, complete [attended commissioning](arbor-canary.md#attended-bao-commissioning).
-   An existing vault requires its custodians. No automatic initialization or
-   unseal runs at boot. Confirm `ready` and complete the
+4. A real switch automatically initializes, unseals and configures a new
+   vault. Managed vaults reopen on restart. Verify `OpenBao ready.` in the
+   switch output. Review [host custody and recovery](arbor-canary.md#automatic-openbao-setup)
+   and complete the
    [local rotation rehearsal](arbor-canary.md#local-rotation-and-delivery-rehearsal)
    before adding a real issuer. No shares or bootstrap tokens go into a browser.
 5. Sign in separately as `ash` and `akadmin`. Verify the node fingerprint

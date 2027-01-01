@@ -14,11 +14,11 @@ The R640 profile is present when the selected components expose
 `nixosModules.arborBaoDelivery`. A build using the old pins can still run
 the legacy participant. Verify the exact candidate with the
 [reproduction commands](arbor-offline.md) before any switch. Only R640
-selects local Bao. Its new services never initialize, unseal, enroll a
-peer or grant service access at boot. Ash keeps full wheel sudo and joins
+selects local Bao. A real switch commissions the new vault. Subsequent boots
+reopen it automatically. No peer enrollment or service grant runs at boot. Ash keeps full wheel sudo and joins
 `arbor-operators`. No other account gains adapter access from this profile.
 
-R640's observed legacy layout **requires an attended migration**.
+Only the legacy single-account layout requires an attended migration.
 Both daemons ran as `arbor-registry`, with runtime directories mode 0755
 and a 0600 token. Both historical and canary state exist. Leave the
 historical directories alone. The changed component also changes eVolver's
@@ -50,7 +50,12 @@ x86_64 release pins [OpenBao 2.7.4](https://github.com/openbao/openbao/releases/
 with Raft and mlock disabled. The private network namespace isolates its
 unencrypted loopback API. Never join another service to that namespace.
 
-Freeze writers. With both service layouts accounted for, stop the running
+If the transport already runs as `arbor-registry-transport` and both
+runtime directories are 0750, skip the legacy migration. Run
+`tools/r640/switch --expected-head "$REV"` and check
+[automatic setup](#automatic-openbao-setup).
+
+**Legacy layout only.** Freeze writers. With both service layouts accounted for, stop the running
 Registry and transport, verify both are inactive and take a quiescent,
 independently verified encrypted backup under [the recovery procedure](arbor-offline.md).
 Do not proceed on a partial stop, unexpected owners, unverified backup or
@@ -65,7 +70,68 @@ remain empty. On failure fence both daemons and follow
 [the ownership reversal steps](registry-root-pair.md). Do not start old
 binaries on migrated state or initialize an identity to fix an error.
 
+## Automatic OpenBao setup
+
+On R640, a real NixOS switch starts `arbor-bao-bootstrap.service` even
+on an unchanged generation. No separate key generation, enrollment or
+operator input is needed. A build, dry run, boot or ordinary service restart
+cannot initialize a new vault. After successful setup, service restarts and
+boots automatically unseal the same vault. Already commissioned manual
+installations retain their existing custody. Unseal those with the existing
+custodians before switching.
+
+The switch checks for `ready` before application reconciliation. It initializes
+only an empty instance, configures KV and scoped AppRoles and revokes the
+initial root token. A new installation uses a 2-of-3 quorum. All three shares
+are held in a single root-only envelope at
+`/var/lib/arbor-bao-custody/vault.cred`, encrypted with the
+[systemd host key](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html).
+The host has no usable TPM. Root access or a disk image containing the
+envelope, machine identity and host key grants access to the quorum.
+Treat these as sensitive. Keep swap disabled. No private material belongs
+in Git, the Nix store, browser, service logs or command arguments.
+
+### Recovery copies
+
+Independently encrypted recovery shares allow recovery if the host key or
+disk is lost. Export them before relying on cold recovery. This is optional
+for switching. Three custodians each keep their own age identity off-host.
+Supply their distinct public recipients from a trusted console.
+
+```bash
+sudo arbor-bao-export-custody "$SHARE1_PUBLIC" "$SHARE2_PUBLIC" "$SHARE3_PUBLIC"
+```
+
+Transfer each numbered file in the printed directory under `/run` to its
+corresponding recipient. Each custodian should verify decryption off-host.
+Exclude `/var/lib/systemd/credential.secret`, `/var/lib/arbor-bao-custody`
+and `/run` from the normal encrypted data backup. Preserve the host-custody
+marker alongside the backed-up local state. For recovery on a different host,
+fence the original node and restore the matched cold backup offline. Have
+two custodians unseal the restored instance via `arbor-bao-local unseal`.
+Verify its identity and health before moving the old host-custody marker
+out of the restored state under administrator control. This returns the
+restored node to attended custody. Do not initialize a replacement vault.
+
+### If setup stops
+
+Check `systemctl status arbor-bao-bootstrap` and `sudo arbor-bao-local health`.
+Never discard a marker, replace an envelope or rerun initialization to clear
+an error. If initial encryption failed, keep the machine running. The response
+is temporarily in `/run/arbor-bao-local/initial-response` on root-only tmpfs.
+Fix the storage or host credential error and switch again. The service resumes
+from that response or the encrypted envelope. A partially completed bootstrap
+can retain the encrypted temporary token until successful revocation.
+If the response was lost before encryption or revocation is uncertain, stop
+and investigate. No automatic operation can recover an init response lost
+between server commit and local receipt. Missing, mismatched or corrupt
+custody on a managed node requires restoration from known good material.
+
 ## Attended Bao commissioning
+
+This alternative is for manually managed installations. The normal R640
+switch already handles commissioning. Never run the following initialization
+commands against a switch-managed instance.
 
 Use a private, unrecorded console. Check `sudo arbor-bao-local health`.
 An existing or ambiguous installation requires recovery. Initialize only
