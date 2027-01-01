@@ -24,7 +24,10 @@ class AdminTest(unittest.TestCase):
             offline = admin._manager_auth("sonarr", True, original)
             self.assertIn(">External<", offline)
             self.assertEqual(admin._manager_auth("sonarr", True, offline), offline)
-            self.assertEqual(admin._manager_auth("sonarr", False, offline), original)
+            self.assertEqual(admin._manager_auth("sonarr", False, offline),
+                             original.replace(">None<", ">Forms<"))
+        fresh = admin._manager_auth("radarr", True, None)
+        self.assertIn(">Forms<", admin._manager_auth("radarr", False, fresh))
 
     def test_qt_formats(self):
         for section, key in (("Preferences", "WebUI\\LocalHostAuth"), ("WebUI", "LocalHostAuth")):

@@ -94,8 +94,11 @@ assert lib.all
     false
   ];
 pkgs.runCommand "arbor-media" { } ''
-  for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,release,verify,test-sockets,queue-init.sh}; do
+  for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,switch,authorize-switch,release,verify,test-sockets,queue-init.sh}; do
     ${pkgs.bash}/bin/bash -n "$script"
+  done
+  for test in ${../../apps/media/bootstrap}/*_test.py; do
+    ${pkgs.python3}/bin/python3 -B "$test"
   done
   # Replay first start and upgrade using only disposable app directories.
   sed -e "s|/config/|$PWD/config/|g; s|/defaults/|$PWD/defaults/|g; /^exec \/init/d" ${../../apps/media/queue-init.sh} > queue

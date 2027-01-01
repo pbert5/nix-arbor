@@ -32,9 +32,8 @@ def _manager_auth(app, isolated, xml):
     # namespace must not carry over an offline authentication exemption.
     saved = RELEASE / (app + ".native-auth")
     if xml is None:
-        if not isolated:
-            return None
-        return "<Config>\n  <AuthenticationMethod>External</AuthenticationMethod>\n</Config>\n"
+        method = "External" if isolated else "Forms"
+        return f"<Config>\n  <AuthenticationMethod>{method}</AuthenticationMethod>\n</Config>\n"
     root = ET.fromstring(xml)
     if root.tag != "Config" or len(root.findall("AuthenticationMethod")) != 1:
         raise RuntimeError("unexpected manager configuration")
@@ -47,9 +46,11 @@ def _manager_auth(app, isolated, xml):
         saved.write_text(method)
         target = "External"
     else:
-        if method != "External":
+        if method not in ("None", "External"):
             return xml
-        target = saved.read_text() if saved.exists() else ("Forms" if app == "whisparr" else "None")
+        target = saved.read_text() if saved.exists() else "Forms"
+        if target == "None":
+            target = "Forms"
         if target not in ("None", "Basic", "Forms"):
             raise RuntimeError("invalid saved manager authentication method")
     result, count = re.subn(
