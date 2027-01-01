@@ -236,6 +236,9 @@ func (s *session) proxy(w http.ResponseWriter, r *http.Request, path, clients st
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			if app == "guacamole" && path == "app.css" && resp.ContentLength == 0 {
+				resp.Header.Set("Content-Type", "text/css")
+			}
 			if guest {
 				headers := http.Header{}
 				if resp.StatusCode == 101 {
