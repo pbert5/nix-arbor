@@ -1,8 +1,8 @@
 # Gitea and Jenkins on R640
 
 Gitea hosts repositories, issues, pull requests and project boards. Jenkins
-runs and records builds that operators start. Each app is opt-in on
-`r640-0` and uses its native sign-in and access controls.
+runs and records builds that operators start. The `r640-0` configuration
+enables both apps. Each uses its native sign-in and access controls.
 
 | App module | R640 loopback listeners | Persistent data |
 | --- | --- | --- |
@@ -12,19 +12,12 @@ runs and records builds that operators start. Each app is opt-in on
 The modules use the packages from Nix Arbor's locked Nixpkgs. Review both
 upstream release notes when updating that input.
 
-## Enable and connect
+## Connect
 
-When authorized to deploy, add one or both options to
-`config/machines/r640-0/configuration.nix`, review and commit the host change,
-then follow the [R640 switch workflow](../docs/r640-switch.md).
+The enable options are set in `config/machines/r640-0/configuration.nix`.
+Deploy configuration changes through the [R640 switch workflow](../docs/r640-switch.md).
 
-```nix
-arbor.apps.gitea.enable = true;
-arbor.apps.jenkins.enable = true;
-```
-
-Use your existing authorized R640 SSH login. Run this on your workstation,
-omitting any forward for a service you left disabled.
+Use your existing authorized R640 SSH login. Run this on your workstation.
 
 ```sh
 ssh -NT -o ExitOnForwardFailure=yes \

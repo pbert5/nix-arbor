@@ -1,6 +1,10 @@
 { lib, ... }:
 {
   imports = [ ../../services/participant.nix ];
+  arbor.apps = {
+    gitea.enable = true;
+    jenkins.enable = true;
+  };
   arbor.services.depotProtection.enable = true;
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
   boot.loader.systemd-boot.enable = true;

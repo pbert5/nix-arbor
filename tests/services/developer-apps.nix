@@ -9,17 +9,18 @@ let
     (host.extendModules {
       modules = [
         {
-          arbor.apps.gitea.enable = gitea;
-          arbor.apps.jenkins.enable = jenkins;
+          arbor.apps.gitea.enable = lib.mkForce gitea;
+          arbor.apps.jenkins.enable = lib.mkForce jenkins;
         }
       ];
     }).config;
+  neither = withApps false false;
   giteaOnly = withApps true false;
   jenkinsOnly = withApps false true;
   both = withApps true true;
-  gitea = both.services.gitea;
-  jenkins = both.services.jenkins;
-  firewall = both.networking.firewall;
+  gitea = host.config.services.gitea;
+  jenkins = host.config.services.jenkins;
+  firewall = host.config.networking.firewall;
   appPorts = [
     gitea.settings.server.HTTP_PORT
     jenkins.port
@@ -33,9 +34,10 @@ let
       && !(lib.any (range: range.from <= port && port <= range.to) rules.allowedTCPPortRanges)
     ) appPorts;
 in
-assert !(host.config.services.gitea.enable || host.config.services.jenkins.enable);
+assert !(neither.services.gitea.enable || neither.services.jenkins.enable);
 assert giteaOnly.services.gitea.enable && !giteaOnly.services.jenkins.enable;
 assert jenkinsOnly.services.jenkins.enable && !jenkinsOnly.services.gitea.enable;
+assert both.services.gitea.enable && both.services.jenkins.enable;
 assert gitea.enable && jenkins.enable;
 assert gitea.settings.server.HTTP_ADDR == "127.0.0.1";
 assert gitea.settings.server.ROOT_URL == "http://127.0.0.1:9480/";

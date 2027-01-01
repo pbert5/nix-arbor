@@ -123,8 +123,8 @@ in the normal NixOS workflow. Old config/services paths remain symlinks.
 ### Gitea and Jenkins on R640
 
 [Set up private Git hosting, issue tracking and manual CI](developer-tools.md).
-These opt-in services use their own app modules and follow the R640 NixOS
-switch workflow.
+R640 enables both services through its NixOS configuration. Follow the R640
+switch workflow for service configuration changes.
 
 ### Shared paths
 
