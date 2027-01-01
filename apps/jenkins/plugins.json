@@ -1,0 +1,117 @@
+{
+  "asm-api": {
+    "version": "9.11.1-226.vff833a_e4c58e",
+    "url": "https://updates.jenkins.io/download/plugins/asm-api/9.11.1-226.vff833a_e4c58e/asm-api.hpi",
+    "hash": "sha256-ujFf5ye+AxHNURUgWgmiq7VQtzKHzE7gevX372UC8fg="
+  },
+  "auth-commons": {
+    "version": "4.v3a_81b_3693e3d",
+    "url": "https://updates.jenkins.io/download/plugins/auth-commons/4.v3a_81b_3693e3d/auth-commons.hpi",
+    "hash": "sha256-LL1R+Wo/XOKmQPUHFD3MCqcrFo0Sb6sqWisfo63OhfE="
+  },
+  "bouncycastle-api": {
+    "version": "2.30.1.87-312.v7904f076cdfd",
+    "url": "https://updates.jenkins.io/download/plugins/bouncycastle-api/2.30.1.87-312.v7904f076cdfd/bouncycastle-api.hpi",
+    "hash": "sha256-S6lSlZMyBnDKqSXOOgzIJviMTAJsqCdBGTBxo3hu1kg="
+  },
+  "commons-lang3-api": {
+    "version": "3.21.0-122.v6a_ea_4fd34049",
+    "url": "https://updates.jenkins.io/download/plugins/commons-lang3-api/3.21.0-122.v6a_ea_4fd34049/commons-lang3-api.hpi",
+    "hash": "sha256-TWGU+NOz8raSZPBAP+WlGEYjakH042P2quRfgvd2Flc="
+  },
+  "commons-text-api": {
+    "version": "1.15.0-218.va_61573470393",
+    "url": "https://updates.jenkins.io/download/plugins/commons-text-api/1.15.0-218.va_61573470393/commons-text-api.hpi",
+    "hash": "sha256-riq9+VdpT0qjm5ugtTntq8OE89ondVGHnjT/si+xN2Q="
+  },
+  "display-url-api": {
+    "version": "2.226.vff1391f4a_9c4",
+    "url": "https://updates.jenkins.io/download/plugins/display-url-api/2.226.vff1391f4a_9c4/display-url-api.hpi",
+    "hash": "sha256-6ev/bLiseu499MTF1HnLr3c3/Si3kbnQg0RYsFWGDrg="
+  },
+  "instance-identity": {
+    "version": "203.v15e81a_1b_7a_38",
+    "url": "https://updates.jenkins.io/download/plugins/instance-identity/203.v15e81a_1b_7a_38/instance-identity.hpi",
+    "hash": "sha256-3ysyBaYXckjxKylGUKYEBfZbos1QPKlZmy3LcsHeUBg="
+  },
+  "ionicons-api": {
+    "version": "113.ve4e1b_0b_09616",
+    "url": "https://updates.jenkins.io/download/plugins/ionicons-api/113.ve4e1b_0b_09616/ionicons-api.hpi",
+    "hash": "sha256-lpkZLS5GSkTgFSO46kmOT0Hv3qzbu+AMvotAAomqp10="
+  },
+  "jackson-annotations2-api": {
+    "version": "2.23-28.v3db_d0f5f2387",
+    "url": "https://updates.jenkins.io/download/plugins/jackson-annotations2-api/2.23-28.v3db_d0f5f2387/jackson-annotations2-api.hpi",
+    "hash": "sha256-eRz29TrdtaEbT8UOl33n04ZXlWs9B2qCswAOrmfCsyw="
+  },
+  "jackson2-api": {
+    "version": "2.22.4-449.v4ee9f4ec4123",
+    "url": "https://updates.jenkins.io/download/plugins/jackson2-api/2.22.4-449.v4ee9f4ec4123/jackson2-api.hpi",
+    "hash": "sha256-MzM4DvIRdTJHN5Lb3RwgbWjoosG1NMWlpI0fpZIFA64="
+  },
+  "jakarta-activation-api": {
+    "version": "2.1.4-1",
+    "url": "https://updates.jenkins.io/download/plugins/jakarta-activation-api/2.1.4-1/jakarta-activation-api.hpi",
+    "hash": "sha256-5iKYNBdC8Us3QEU4e6ZBrYoZN2eTx2va/rtKBbUJlxI="
+  },
+  "jakarta-mail-api": {
+    "version": "2.1.5-1",
+    "url": "https://updates.jenkins.io/download/plugins/jakarta-mail-api/2.1.5-1/jakarta-mail-api.hpi",
+    "hash": "sha256-JEc16oWlEzLAedI1pXE+cNOBC+piMyiUACrMOZFM4Rs="
+  },
+  "jakarta-xml-bind-api": {
+    "version": "4.0.9-19.v2b_a_5b_44d9a_1c",
+    "url": "https://updates.jenkins.io/download/plugins/jakarta-xml-bind-api/4.0.9-19.v2b_a_5b_44d9a_1c/jakarta-xml-bind-api.hpi",
+    "hash": "sha256-L1kieTZofsAPfqYrVQ56bpyGzaNCPzVn/+ZrvfI1/7U="
+  },
+  "javax-activation-api": {
+    "version": "1.2.0-8",
+    "url": "https://updates.jenkins.io/download/plugins/javax-activation-api/1.2.0-8/javax-activation-api.hpi",
+    "hash": "sha256-6W6IxS7fB7oA+0WybMQRp6lfo9RJGqoaXTZjdmWIBWA="
+  },
+  "jaxb": {
+    "version": "2.3.9-143.v5979df3304e6",
+    "url": "https://updates.jenkins.io/download/plugins/jaxb/2.3.9-143.v5979df3304e6/jaxb.hpi",
+    "hash": "sha256-ON30z122GlkQRBMML3zLK3qpq+vI/NimlT+NpVDQAu0="
+  },
+  "json-api": {
+    "version": "20261213-235.v45ea_a_9ef118b_",
+    "url": "https://updates.jenkins.io/download/plugins/json-api/20261213-235.v45ea_a_9ef118b_/json-api.hpi",
+    "hash": "sha256-zFNRdL5twi93+6Nc5XxbkhVXGT1FJN6QUYV/DecjDSg="
+  },
+  "json-path-api": {
+    "version": "3.0.0-236.v4298487c9d01",
+    "url": "https://updates.jenkins.io/download/plugins/json-path-api/3.0.0-236.v4298487c9d01/json-path-api.hpi",
+    "hash": "sha256-OwesvUZNhEl6RAiVMdgfcxqn2Lu5qRNn2whXq3MFwF4="
+  },
+  "mailer": {
+    "version": "534.v1b_36f5864073",
+    "url": "https://updates.jenkins.io/download/plugins/mailer/534.v1b_36f5864073/mailer.hpi",
+    "hash": "sha256-VCamaj+HnSX8tLr/Z4ooQir7q/8izW5PD5mPxno9w/o="
+  },
+  "matrix-auth": {
+    "version": "3.3.1",
+    "url": "https://updates.jenkins.io/download/plugins/matrix-auth/3.3.1/matrix-auth.hpi",
+    "hash": "sha256-Qf2lYrjpBW/dU5vTzzABlAdJ3u0Snv5Fh6suXdVv/Ns="
+  },
+  "nimbus-jose-jwt-api": {
+    "version": "10.11.1-19.v408a_c5066329",
+    "url": "https://updates.jenkins.io/download/plugins/nimbus-jose-jwt-api/10.11.1-19.v408a_c5066329/nimbus-jose-jwt-api.hpi",
+    "hash": "sha256-uKz86XOFb6HvA2OD+NxBpaO4umq0j7/Q4cwZ6DWXnuM="
+  },
+  "oic-auth": {
+    "version": "4.741.ve990de97ea_5b_",
+    "url": "https://updates.jenkins.io/download/plugins/oic-auth/4.741.ve990de97ea_5b_/oic-auth.hpi",
+    "hash": "sha256-yXyyurk74TSRiYtaoY9z9BUpKwVz0VYx5scqKCGClLQ="
+  },
+  "snakeyaml-api": {
+    "version": "2.7-152.vc672728cf536",
+    "url": "https://updates.jenkins.io/download/plugins/snakeyaml-api/2.7-152.vc672728cf536/snakeyaml-api.hpi",
+    "hash": "sha256-v6WVooNjTI3WOqjRsDnPPT9S4JUgSAWPwLmkgmygZQg="
+  },
+  "woodstox-core-api": {
+    "version": "7.3.0-16.v017f30ed004c",
+    "url": "https://updates.jenkins.io/download/plugins/woodstox-core-api/7.3.0-16.v017f30ed004c/woodstox-core-api.hpi",
+    "hash": "sha256-/KDOfNGSdIM98ibNZ0bXHOQCW3hKgb1bhRJzD100qd8="
+  }
+}

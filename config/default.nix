@@ -156,6 +156,7 @@ let
     serverTools
     (import ./machines/r640-0/storage.nix)
     (import ./machines/r640-0/management.nix)
+    ../apps/authentik/developer-apps.nix
     ../apps/gitea/gitea.nix
     ../apps/jenkins/jenkins.nix
   ];

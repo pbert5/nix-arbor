@@ -3,6 +3,7 @@
 Gitea hosts repositories, issues, pull requests and project boards. Jenkins
 runs and records builds that operators start. The `r640-0` configuration
 enables both apps. Each uses its native sign-in and access controls.
+Sign in to both apps with your verified personal Authentik account.
 
 | App module | R640 loopback listeners | Persistent data |
 | --- | --- | --- |
@@ -37,22 +38,36 @@ listen on R640's `127.0.0.1`. For startup errors use
 `journalctl -u gitea -b` or `journalctl -u jenkins -b` locally. Treat bootstrap
 output and logs that contain credentials as private.
 
-## Set up Gitea
+## First sign-in
 
-Once the service is active, create the first administrator on R640. Substitute
-your username and email. The command prints a temporary password to your
-terminal.
+On first activation, Authentik provisions a private application and access
+group for each service. It grants access initially to the existing verified
+personal `ash` account. The services read their individual client
+credentials from systemd. Trust the same Arbor HTTPS certificate on your
+workstation that you use for the Authentik portal.
 
-```sh
-sudo -u gitea env GITEA_WORK_DIR=/var/lib/gitea GITEA_CUSTOM=/var/lib/gitea/custom \
-  /run/current-system/sw/bin/gitea --config /var/lib/gitea/custom/conf/app.ini \
-  admin user create --username arbor-admin --email admin@example.com \
-  --admin --random-password --must-change-password=true
-```
+1. Open Gitea through the tunnel and sign in to Authentik as `ash`. Gitea
+   grants administration to its first user. Its Authentik policy admits only
+   the original verified account during this step.
+2. Open Jenkins through the tunnel, select **Log in**, and sign in to
+   Authentik as `ash`. Confirm access to **Manage Jenkins**. Its authorization
+   rules bind the admin grant to the original Authentik subject.
+3. For later Gitea collaborators, confirm the original `ash` user already
+   appears as an administrator in Gitea. In Authentik edit the
+   **Arbor developer OIDC gitea** policy to remove the final
+   `and request.user.uid == …` condition, keeping the owner comment, verified
+   mail check, and application bindings. Restart Gitea so it can confirm the
+   initial administrator is present before admitting other accounts. Grant
+   individually verified accounts access through the `arbor-gitea` group,
+   then use repository permissions or organization teams in Gitea.
+4. For later Jenkins collaborators, grant individually verified accounts
+   access through the `arbor-jenkins` group. Use Jenkins's project-based
+   authorization to grant project permissions. Jenkins identifies each
+   person by their Authentik subject.
 
-Sign in and change the temporary password. Use Site Administration to create
-individual accounts, and give collaborators access through repository
-permissions or organization teams. New repositories default to private.
+## Use Gitea
+
+New repositories default to private.
 Create a repository and use its Issues, Pull Requests and Projects tabs to
 track work. Add a personal public key in Gitea to use its Git SSH clone URL
 through the 9482 forward. Before accepting the first host key, compare the
@@ -60,30 +75,26 @@ fingerprint shown by the client with the public key fingerprint on R640.
 
 ## Set up Jenkins and run a first build
 
-1. Read `/var/lib/jenkins/secrets/initialAdminPassword` on R640 with sudo in
-   a private terminal. Use it in the setup wizard, create your own
-   administrator and set the Jenkins URL to `http://127.0.0.1:9481/`.
-   Install the Git, Pipeline, Folders and Matrix Authorization Strategy
-   plugins. Before adding users, select **Project-based Matrix Authorization
-   Strategy** under **Manage Jenkins → Security**. Keep Overall/Administer on
-   your administrator account and leave self-signup off and anonymous
-   permissions empty. Give collaborators Overall/Read and grant Job/Read and
-   Job/Build where needed through the project or folder matrix.
-2. Before adding jobs, set the built-in node's executor count to zero under
-   **Manage Jenkins → Nodes**. Create an inbound WebSocket agent on a separate
-   build machine or VM with Java, Git and any needed build tools. Use the
+1. Install the Git, Pipeline and Folders plugins. Keep anonymous permissions
+   empty. Grant collaborators Job/Read and Job/Build through the project or
+   folder matrix where needed.
+2. Leave the built-in node's executor count at zero. Create an inbound
+   WebSocket agent on a separate build machine or VM with Java, Git, OpenSSH
+   and any needed build tools. Use the
    command from the node's Jenkins page, substitute the forwarded loopback URL,
    and supply the agent secret using a protected file. Run the agent without
    administrative privileges, Docker socket access or access to personal files.
    For the build machine, forward ports 9480 and 9481 with the SSH command
    above using an authorized forwarding identity. Keep the SSH private key
    and the forwarding process under an account separate from the build agent.
-3. Give a dedicated Gitea account read access to the target repository. Use a
-   repository-read token with access to the private repo. Store the account
-   name and token as a Jenkins **Username with password** credential in the
-   job's folder, with the token in the password field.
+3. Add a read-only SSH deploy key in the target Gitea repository. Store its
+   private key as a Jenkins **SSH Username with private key** credential in
+   the job's folder. Under **Manage Jenkins → Security**, use the Git host key
+   verification setting to provide Gitea's verified SSH host keys for
+   `[127.0.0.1]:9482` on the controller and agent.
 4. Create a Jenkins Pipeline job with **Pipeline script from SCM**, choose
-   Git, and use `http://127.0.0.1:9480/OWNER/REPO.git` with that credential.
+   Git, and use the repository's SSH clone URL through the 9482 tunnel with
+   that credential. Forward 9482 from the build machine as well.
    Select the intended branch and use the repo's `Jenkinsfile` with an
    explicit label for the separate agent. Leave build triggers empty. Choose
    **Build Now** and check that the build ran on the agent and checked out the
