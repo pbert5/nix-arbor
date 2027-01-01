@@ -166,7 +166,7 @@ func (l *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case action == "start" && !l.disabled[profile]:
-		err = l.start(id, profile)
+		err = l.start(uid, profile)
 	case action == "stop":
 		err = l.stop(id)
 	case admin && (action == "disable" || action == "enable"):

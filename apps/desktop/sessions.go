@@ -101,9 +101,17 @@ XML
 unset DESKTOP_SECRET
 exec /opt/guacamole/bin/entrypoint.sh`
 
+// All three admin clients mount one named volume per verified UID.
+// Docker rm -v only removes anonymous volumes, so stop, reap and startup
+// cleanup retain this home independently of the release and runtime paths.
+func (l *lab) adminHome(uid string) string {
+	return "arbor-desktop-" + l.label + "-home-" + key(uid, "admin-home")
+}
+
 // Called with the registry locked. Reserve a slot before doing slow I/O,
 // and publish it only if it is still enabled when startup finishes.
-func (l *lab) start(id, profile string) (err error) {
+func (l *lab) start(uid, profile string) (err error) {
+	id := key(uid, profile)
 	if l.draining {
 		return errors.New("maintenance")
 	}
@@ -156,10 +164,20 @@ func (l *lab) start(id, profile string) (err error) {
 		cpus, mem = "6", "8g"
 	}
 	app := strings.TrimSuffix(profile, "-admin")
-	args := []string{"--shm-size=1g", "--read-only", "--tmpfs", "/tmp:size=1g,mode=1777", "--tmpfs", "/home/desktop:size=1g,uid=1000,gid=1000", l.desktop, app}
+	home, tmp := "/home/desktop", "/tmp:size=1g,mode=1777"
 	if app == "selkies" {
-		args = []string{"--shm-size=1g", "--read-only", "--tmpfs", "/tmp:size=1g,mode=1777,exec", "--tmpfs", "/home/ubuntu:size=1g,uid=1000,gid=1000",
-			"-e", "SELKIES_ENABLE_HTTPS=false", "-e", "SELKIES_BASIC_AUTH_USER=desktop", "-e", "SELKIES_BASIC_AUTH_PASSWORD", "--entrypoint", "bash", selkies, "-ec", `cp -r /etc/service /tmp/service; sed "s@/etc/service@/tmp/service@g" /etc/container-entrypoint.sh > /tmp/init; exec bash /tmp/init`}
+		home, tmp = "/home/ubuntu", tmp+",exec"
+	}
+	args := []string{"--shm-size=1g", "--read-only", "--tmpfs", tmp}
+	if admin {
+		args = append(args, "--mount", "type=volume,src="+l.adminHome(uid)+",dst="+home)
+	} else {
+		args = append(args, "--tmpfs", home+":size=1g,uid=1000,gid=1000")
+	}
+	if app == "selkies" {
+		args = append(args, "-e", "SELKIES_ENABLE_HTTPS=false", "-e", "SELKIES_BASIC_AUTH_USER=desktop", "-e", "SELKIES_BASIC_AUTH_PASSWORD", "--entrypoint", "bash", selkies, "-ec", `cp -r /etc/service /tmp/service; sed "s@/etc/service@/tmp/service@g" /etc/container-entrypoint.sh > /tmp/init; exec bash /tmp/init`)
+	} else {
+		args = append(args, l.desktop, app)
 	}
 	cid, err := run("none", cpus, mem, args...)
 	if err != nil {
@@ -214,26 +232,30 @@ func (l *lab) start(id, profile string) (err error) {
 
 func (l *lab) reap() {
 	for range time.Tick(time.Minute) {
-		l.Lock()
-		ids, err := docker("", "ps", "-q", "--no-trunc", "--filter", "label=arbor.lab="+l.label)
-		if err == nil {
-			for id, s := range l.sessions {
-				if s.starting {
-					continue
+		l.reapOnce()
+	}
+}
+
+func (l *lab) reapOnce() {
+	l.Lock()
+	defer l.Unlock()
+	ids, err := docker("", "ps", "-q", "--no-trunc", "--filter", "label=arbor.lab="+l.label)
+	if err == nil {
+		for id, s := range l.sessions {
+			if s.starting {
+				continue
+			}
+			expired := s.active.Load() == 0 && time.Since(time.Unix(s.last.Load(), 0)) > time.Hour
+			for _, cid := range s.ids {
+				if !strings.Contains(ids, cid) {
+					expired = true
 				}
-				expired := s.active.Load() == 0 && time.Since(time.Unix(s.last.Load(), 0)) > time.Hour
-				for _, cid := range s.ids {
-					if !strings.Contains(ids, cid) {
-						expired = true
-					}
-				}
-				if expired || l.disabled[s.profile] {
-					if e := l.stop(id); e != nil {
-						log.Print(e)
-					}
+			}
+			if expired || l.disabled[s.profile] {
+				if e := l.stop(id); e != nil {
+					log.Print(e)
 				}
 			}
 		}
-		l.Unlock()
 	}
 }

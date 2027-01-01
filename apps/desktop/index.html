@@ -38,7 +38,7 @@ code{color:#e2ecfa}
 <nav><a href="/">← Arbor Homepage</a><span>R640 · Desktop lab</span></nav>
 <h1>Desktop</h1>
 <p>Choose a desktop to start or resume. Each session belongs to you.</p>
-<p>Files disappear when you stop a session or leave it disconnected for an hour. Save your work first.</p>
+<p>Sessions stop after an hour disconnected. Save your work before leaving.</p>
 <p id="message" role="status">Checking access…</p>
 <div id="sections"></div>
 </main>
@@ -63,9 +63,10 @@ function render({admin, cards}) {
     element(header,"h2",fast ? "Administrator desktops" : "Isolated desktops");
     element(header,"span",fast ? "6 CPUs · 8 GiB each" : "2 CPUs · 3 GiB each");
     if (fast) {
+      element(section,"p","Your home folder is stored on R640 and shared across your three administrator desktops. Saved files and settings survive stops and restarts.");
       const p = element(section,"p","R640 SSH is available with your own credentials. In a terminal, run ");
       element(p,"code","ssh -p 2222 USER@127.0.0.1");
-    } else element(section,"p","No external network, host files or shared sessions.");
+    } else element(section,"p","Temporary storage. Files are deleted when the session stops. No external network or host access.");
     const grid = element(section,"div",null,"grid");
     for (const {Name, Running, Disabled} of cards.filter(c => c.Name.endsWith("-admin") === fast)) {
       const [title, description, accent, path] = tools[Name.split("-")[0]];
@@ -106,8 +107,11 @@ async function refresh() {
 }
 async function change(action,name,title) {
   if (busy) return;
-  if (action==="stop" && !confirm("Stop your "+title+" desktop and discard its files?")) return;
-  if (action==="disable" && !confirm("Disable this "+title+" option for everyone? All running sessions for this option will stop and lose their files.")) return;
+  const storage = name.endsWith("-admin")
+    ? "Saved home files will remain on R640. Unsaved changes will be lost."
+    : "All files in the affected desktops will be deleted.";
+  if (action==="stop" && !confirm("Stop your "+title+" desktop? "+storage)) return;
+  if (action==="disable" && !confirm("Disable "+title+" for everyone and stop all sessions for this option? "+storage)) return;
   busy = true;
   sections.querySelectorAll("button").forEach(b => b.disabled = true);
   message.textContent = action==="start" ? "Starting "+title+"… This may take a moment." : "Updating desktops…";
