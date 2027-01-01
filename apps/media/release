@@ -2,7 +2,7 @@
 # Received from the exact Git tree by arbor-app, under the host release lock.
 set -euo pipefail
 # Catch missing host tools before stopping any running process.
-for tool in bash docker jq ip curl nsenter python3 systemctl findmnt mountpoint; do
+for tool in bash docker jq ip curl nsenter python3 systemctl findmnt mountpoint setfacl; do
   command -v "$tool" >/dev/null || { echo "Missing media runtime tool: $tool" >&2; exit 1; }
 done
 [[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
@@ -77,6 +77,7 @@ for dir in "$data/public/library"/{movies,tv,music,books,audiobooks,podcasts} "$
   [[ $(realpath -m "$dir") == "$dir" ]]
   if [[ ! -d $dir ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$dir"; fi
 done
+python3 -B bootstrap/imports.py
 # Kometa fetches its template online if missing. Seed only a fresh config.
 if [[ ! -e $state/kometa/config.yml && ! -L $state/kometa/config.yml ]]; then
   install -m 0600 -o 34760 -g 34760 kometa.yml "$state/kometa/config.yml"

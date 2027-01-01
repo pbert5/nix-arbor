@@ -44,6 +44,32 @@ in
       ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd 127.0.0.1:${toString port}";
     };
   };
+  # Existing RomM library only. Never point a scanner at the unsorted drop.
+  systemd.services.romm-incoming = {
+    description = "Prepare the manual game inbox outside RomM's platform folders";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.RequiresMountsFor = [ "/fast/GameLibrary" ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "ash";
+      RemainAfterExit = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "/fast/GameLibrary" ];
+      NoNewPrivileges = true;
+    };
+    path = [ pkgs.coreutils pkgs.util-linux ];
+    script = ''
+      set -euo pipefail
+      cd -P /fast/GameLibrary
+      [[ $PWD == /fast/GameLibrary && $(findmnt -rn --nofsroot -T . -t zfs -o SOURCE) == fast ]]
+      for dir in incoming manual; do
+        [[ ! -L $dir ]]
+        mkdir -p "$dir"
+        cd -P "$dir"
+      done
+      [[ $PWD == /fast/GameLibrary/incoming/manual && -w . ]]
+    '';
+  };
   systemd.services.romm-state = {
     description = "Require existing RomM state (never initialize or generate secrets)";
     serviceConfig = {

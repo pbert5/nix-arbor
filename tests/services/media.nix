@@ -101,7 +101,7 @@ assert lib.all
     false
   ];
 pkgs.runCommand "arbor-media" { } ''
-  for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,switch,authorize-switch,release,verify,test-sockets,queue-init.sh}; do
+  for script in ${../../apps/media}/{arbor-app,import,backup-state,init-recyclarr,switch,authorize-switch,release,verify,test-sockets,queue-init.sh}; do
     ${pkgs.bash}/bin/bash -n "$script"
   done
   for test in ${../../apps/media/bootstrap}/*_test.py; do
