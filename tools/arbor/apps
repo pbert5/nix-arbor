@@ -32,14 +32,25 @@ case $target in
       [[ -d /var/lib/arbor-web ]] || fail 'activate the host web release configuration first'
       exec 8</var/lib/arbor-web
       flock -n 8 || fail 'another web release is in progress'
+    fi
+    # Explicit group releases preflight together. During a switch each app
+    # runs its own guards and can resume its own interrupted transaction.
+    if [[ $action == deploy ]]; then
       for service in "${services[@]}"; do
         ARBOR_WEB_CHECK=1 "$root/apps/$service/arbor-app" "$action"
       done
     fi
+    incomplete=()
     for service in "${services[@]}"; do
-      "$root/apps/$service/arbor-app" "$action"
+      if ! "$root/apps/$service/arbor-app" "$action"; then
+        [[ $action == reconcile || $action == status ]] || exit 1
+        incomplete+=("$service")
+      fi
     done
-    exit ;;
+    if (( ${#incomplete[@]} )); then
+      fail "web $action incomplete for ${incomplete[*]}"
+    fi
+    exit 0 ;;
   warhammer|depot|munda|launcher) ;;
   *) usage >&2; exit 2 ;;
 esac
