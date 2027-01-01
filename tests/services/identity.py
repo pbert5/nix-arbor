@@ -520,6 +520,10 @@ try:
                     headers = request(port, name, "/_arbor/session", grant, 200)
                     assert headers["X-Fixture-App"] == name
                     if name == "audiobookshelf":
+                        assert calls[-1]["X-Arbor-Uid"] == "verified"
+                        assert calls[-1]["X-Arbor-Elevated"] == "0"
+                        request(port, name, "/api/me", "all-apps", 200)
+                        assert calls[-1]["X-Arbor-Elevated"] == "1"
                         result = request(port, name, "/auth/refresh", grant, 200, "POST")
                         assert result["X-Fixture-App"] == name
                 assert calls[-1]["Host"] == name + ".arbor.home.arpa"

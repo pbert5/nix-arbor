@@ -294,6 +294,8 @@ let
                   auth_request /_arbor/check;
                   ${lib.optionalString (name == "audiobookshelf") ''
                     auth_request_set $library_cookie $upstream_http_x_arbor_backend_cookie;
+                    proxy_set_header X-Arbor-Uid $media_uid;
+                    proxy_set_header X-Arbor-Elevated $media_elevated;
                     proxy_set_header Cookie $library_cookie;
                   ''}
                   proxy_set_header Accept-Encoding "";
@@ -351,6 +353,10 @@ in
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
     ${lib.optionalString (!central && media ? audiobookshelf) ''
+      map $arbor_groups $media_elevated {
+        default 0;
+        "~^(?=.*(?:^|[|])authentik Admins(?:[|]|$))(?=.*(?:^|[|])arbor-media-admins(?:[|]|$))" 1;
+      }
       map $arbor_groups $arbor_abs_refresh {
         default @arbor_denied;
         "~(^|[|])arbor-${media.audiobookshelf}([|]|$)" @media_refresh;

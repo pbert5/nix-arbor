@@ -96,7 +96,9 @@ let
     };
     audiobookshelf = {
       user = "34760:34760";
+      environment.NODE_OPTIONS = "--require=/arbor/abs.cjs";
       volumes = [
+        ((bind "./bootstrap/abs.cjs" "/arbor/abs.cjs") // { read_only = true; })
         (bind "${state}/audiobookshelf-metadata" "/metadata")
         (bind "${data}/public/library/audiobooks" "/audiobooks")
         (bind "${data}/public/library/podcasts" "/podcasts")

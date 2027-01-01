@@ -34,7 +34,13 @@ let
           v:
           v.bind.create_host_path == false
           && (
-            (name == "recyclarr" && v.source == "/var/lib/arbor-media/recyclarr-secrets" && v.read_only)
+            (
+              name == "audiobookshelf"
+              && v.source == "./bootstrap/abs.cjs"
+              && v.target == "/arbor/abs.cjs"
+              && v.read_only
+            )
+            || (name == "recyclarr" && v.source == "/var/lib/arbor-media/recyclarr-secrets" && v.read_only)
             || (
               name == "recyclarr"
               && !online

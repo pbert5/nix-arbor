@@ -29,7 +29,7 @@ stage_compose() {
   fi
 }
 if [[ $1 == build ]]; then
-  cp recyclarr-offline.yml "$work/"
+  cp -R bootstrap recyclarr-offline.yml "$work/"
   stage_compose .
   docker compose --env-file /dev/null -f "$work/compose.json" config --format json
   exit

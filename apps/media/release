@@ -29,6 +29,7 @@ if [[ -d recyclarr-guides ]]; then
     mv compose.local.json compose.json
   fi
 fi
+chmod 0444 bootstrap/abs.cjs
 "${compose[@]}" config -q
 if [[ $current == absent ]]; then
   [[ -z $(docker ps -aq --filter label=com.docker.compose.project=arbor-media) ]] ||
