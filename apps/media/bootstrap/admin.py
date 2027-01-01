@@ -15,6 +15,7 @@ from pathlib import Path
 from common import request
 
 STATE = Path("/fast/arbor-media")
+RELEASE = Path("/var/lib/arbor-media")
 MANAGERS = {
     "sonarr": ("v3", "/data/library/tv"),
     "radarr": ("v3", "/data/library/movies"),
@@ -25,23 +26,42 @@ MANAGERS = {
 QUEUES = ("qbittorrent", "privatequeue")
 
 
-def _external(xml):
+def _manager_auth(app, isolated, xml):
     # Preserve native users, API key and unrelated XML, including comments.
+    # Only a mode name is remembered. A switch back to the shared VPN
+    # namespace must not carry over an offline authentication exemption.
+    saved = RELEASE / (app + ".native-auth")
     if xml is None:
+        if not isolated:
+            return None
         return "<Config>\n  <AuthenticationMethod>External</AuthenticationMethod>\n</Config>\n"
     root = ET.fromstring(xml)
     if root.tag != "Config" or len(root.findall("AuthenticationMethod")) != 1:
         raise RuntimeError("unexpected manager configuration")
+    method = root.findtext("AuthenticationMethod")
+    if isolated:
+        if method == "External":
+            return xml
+        if method not in ("None", "Basic", "Forms"):
+            raise RuntimeError("unexpected manager authentication method")
+        saved.write_text(method)
+        target = "External"
+    else:
+        if method != "External":
+            return xml
+        target = saved.read_text() if saved.exists() else ("Forms" if app == "whisparr" else "None")
+        if target not in ("None", "Basic", "Forms"):
+            raise RuntimeError("invalid saved manager authentication method")
     result, count = re.subn(
         r"<AuthenticationMethod>[^<]*</AuthenticationMethod>",
-        "<AuthenticationMethod>External</AuthenticationMethod>", xml,
+        f"<AuthenticationMethod>{target}</AuthenticationMethod>", xml,
     )
     if count != 1:
         raise RuntimeError("ambiguous manager authentication")
     return result
 
 
-def _loopback(conf):
+def _loopback(conf, isolated):
     if conf is None:
         return None  # queue-init seeds the pinned defaults on first launch.
     # The image template uses Qt's old Preferences format. v5 migrates
@@ -49,6 +69,7 @@ def _loopback(conf):
     modern = "[WebUI]" in conf.splitlines()
     section = "[WebUI]" if modern else "[Preferences]"
     key = "LocalHostAuth" if modern else "WebUI\\LocalHostAuth"
+    value = key + ("=false\n" if isolated else "=true\n")
     lines = conf.splitlines(keepends=True)
     if sum(line.strip() == section for line in lines) != 1:
         raise RuntimeError("unexpected qBittorrent configuration")
@@ -57,14 +78,21 @@ def _loopback(conf):
         if lines[i].startswith("["):
             break
         if lines[i].partition("=")[0].strip() == key:
-            lines[i] = key + "=false\n"
+            lines[i] = value
             return "".join(lines)
-    lines[start] = section + "\n" + key + "=false\n"
+    if not isolated:
+        return conf  # The image defaults to requiring authentication.
+    lines[start] = section + "\n" + value
     return "".join(lines)
 
 
-def _tdarr(conf):
+def _tdarr(conf, isolated):
     settings = {} if conf is None else json.loads(conf)
+    if not isolated:
+        if settings.get("auth") is not False:
+            return conf
+        settings["auth"] = True
+        return json.dumps(settings, indent=2) + "\n"
     if settings.get("auth") is False:
         return conf
     db = STATE / "tdarr-server/Tdarr/DB2"
@@ -127,16 +155,26 @@ def _edit(app, relative, transform):
         os.close(directory)
 
 
-def prepare():
+def _isolated():
     services = json.loads(Path("compose.json").read_text())["services"]
-    if any(services[app].get("network_mode") != "none"
-           for app in (*MANAGERS, *QUEUES, "tdarr", "sabnzbd", "bazarr", "recyclarr")):
-        raise RuntimeError("media sign-in requires isolated containers")
+    isolated = set()
+    for app in (*MANAGERS, *QUEUES, "tdarr", "sabnzbd", "bazarr", "recyclarr"):
+        mode = services[app]["network_mode"]
+        gateway = "gluetun-private" if app in ("whisparr", "privatequeue") else "gluetun"
+        if mode == "none":
+            isolated.add(app)
+        elif mode != "service:" + gateway:
+            raise RuntimeError(f"{app}: unexpected network mode")
+    return isolated
+
+
+def prepare():
+    isolated = _isolated()
     for app in MANAGERS:
-        _edit(app, "config.xml", _external)
+        _edit(app, "config.xml", lambda xml: _manager_auth(app, app in isolated, xml))
     for app in QUEUES:
-        _edit(app, "qBittorrent/qBittorrent.conf", _loopback)
-    _edit("tdarr", "Tdarr_Server_Config.json", _tdarr)
+        _edit(app, "qBittorrent/qBittorrent.conf", lambda conf: _loopback(conf, app in isolated))
+    _edit("tdarr", "Tdarr_Server_Config.json", lambda conf: _tdarr(conf, "tdarr" in isolated))
 
 
 def _get(app, path, headers=None):
@@ -147,7 +185,11 @@ def _get(app, path, headers=None):
 
 
 def _manager(app, version, folder):
-    key = ET.parse(STATE / app / "config.xml").findtext("ApiKey")
+    directory = os.open(STATE / app, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        key = ET.fromstring(_read(directory, "config.xml")).findtext("ApiKey")
+    finally:
+        os.close(directory)
     if not key:
         raise RuntimeError(f"{app}: missing API key")
     headers = {"X-Api-Key": key}
@@ -204,10 +246,16 @@ def recyclarr_cookie():
 
 
 def provision():
+    isolated = _isolated()
     for app, args in MANAGERS.items():
-        _manager(app, *args)
+        if app in isolated:
+            _manager(app, *args)
     for app in QUEUES:
-        _get(app, "/api/v2/app/version")
-    _get("sabnzbd", "/?skip_wizard=1")
-    _get("bazarr", "/")
-    _get("tdarr", "/")
+        if app in isolated:
+            _get(app, "/api/v2/app/version")
+    if "sabnzbd" in isolated:
+        _get("sabnzbd", "/?skip_wizard=1")
+    if "bazarr" in isolated:
+        _get("bazarr", "/")
+    if "tdarr" in isolated:
+        _get("tdarr", "/api/v2/auth/verify-token")
