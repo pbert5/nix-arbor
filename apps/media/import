@@ -4,9 +4,9 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 Usage: apps/media/import [--dry-run] stage|publish CATEGORY FILE_OR_DIRECTORY [...]
-  stage       Keep loose files outside the scanned library for review
+  stage       Send to automatic import (loose games wait for a platform)
   publish     Copy already organized files into the scanned library
-  CATEGORY    movies | tv | music | books | audiobooks | podcasts | private
+  CATEGORY    inbox (stage only) | movies | tv | music | books | audiobooks | podcasts | private
   Games       stage games or publish games/PLATFORM (existing folder, e.g. gba)
 A directory is copied with its name. Existing files are skipped. Private media
 requires an operator SSH key for root on T320. Transfers run as the private UID.
@@ -28,6 +28,7 @@ user=ash
 receiver='flock . rsync'
 mode='Dug=rwx,Do=,Fug=rw,Fo='
 case $category in
+  inbox) [[ $action == stage ]] || { usage; exit 2; }; dest=/big/arbor-media/public/imports/inbox ;;
   movies|tv|music|books|audiobooks|podcasts) dest="/big/arbor-media/public/$tree/$category" ;;
   private)
     dest="/big/arbor-media/private/$tree"

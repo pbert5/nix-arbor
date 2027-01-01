@@ -187,7 +187,7 @@ async function test(browser) {
   }
   const instructions = await storage.textContent();
   for (const text of ["sftp://ash@t320-0/big/arbor-media/drop/", "every minute", "90 seconds",
-    "Show.Name.S01E02.mkv", "tv/Show Name/Season 01/original/", "movies/<filename stem>/original/",
+    "Show.Name.S01E02.mkv", "tv/Show Name/Season 01/Show.Name.S01E02.mkv", "movies/<filename stem>/<original filename>",
     "books/Author/Title/Title.epub", "without an episode number",
     "stage movies FILE", "publish movies FOLDER", "stage games FILE", "publish games/gba FILE",
     "/big/arbor-media/private/imports", "/big/arbor-media/private/library",

@@ -72,6 +72,12 @@ in
         cd -P "$dir"
       done
       [[ $PWD == /fast/GameLibrary/incoming/manual && -w . ]]
+      for platform in /fast/GameLibrary/roms/*; do
+        name=$(basename "$platform")
+        [[ -d $platform && ! -L $platform && $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+        [[ ! -L $name ]]
+        mkdir -p -- "$name"
+      done
     '';
   };
   systemd.services.romm-state = {

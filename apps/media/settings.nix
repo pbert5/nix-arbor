@@ -1,4 +1,6 @@
 {
+  # Move completed local uploads only. No downloader or network access.
+  autoImport = true;
   # Each domain needs its own WireGuard key and endpoint. No direct mode.
   downloads = false;
   privateDownloads = false;

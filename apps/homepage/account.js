@@ -271,7 +271,7 @@
     if (canManage) {
       task("Drop in a video", "Media tools", [
         ["Drop a loose video into ", code("inbox"), ". Arbor checks every minute and moves files that have been unchanged for at least 90 seconds and are no longer open."],
-        [code("Show.Name.S01E02.mkv"), " goes to ", code("tv/Show Name/Season 01/original/"), ". Other loose videos go to ", code("movies/<filename stem>/original/"), ". Both paths are under ", code("/big/arbor-media/public/library/"), "."],
+        [code("Show.Name.S01E02.mkv"), " goes to ", code("tv/Show Name/Season 01/Show.Name.S01E02.mkv"), ". Other loose videos go to ", code("movies/<filename stem>/<original filename>"), ". Both paths are under ", code("/big/arbor-media/public/library/"), "."],
         ["Arbor uses filenames and folders to sort offline. It skips internet metadata and Radarr, Sonarr and Lidarr matching. Conflicts, partial uploads and unsupported files stay in the import folder for review."],
         ["Open the matching player and check the file. Refresh its library if the file hasn’t appeared."],
       ]);
@@ -296,7 +296,7 @@
     if (canPrivate) {
       task("Import private videos", "Whisparr", [
         ["Drop the video into ", code("private"), " using the operator’s file manager. This folder accepts uploads. Access to the finished private library is separate."],
-        ["Arbor watches ", code("/big/arbor-media/private/imports"), " separately and moves settled videos into ", code("/big/arbor-media/private/library"), ". Check the title in Whisparr."],
+        ["Arbor watches this folder and ", code("/big/arbor-media/private/imports"), " separately and moves settled videos into ", code("/big/arbor-media/private/library"), ". Check the title in Whisparr."],
       ]);
     }
 
