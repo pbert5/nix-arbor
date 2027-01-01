@@ -13,4 +13,16 @@ sed -i '
   /^\[program:fvwm\]/a user=hydrus
   /^\[program:hydrus\]/a stopwaitsecs=120
 ' /etc/supervisord.conf
+# Keep the API inside this network namespace, including after service edits.
+controller=/opt/hydrus/hydrus/client/ClientController.py
+pattern='^        services = \[ self.services_manager.GetService( service_key ) for service_key in ( CC.CLIENT_API_SERVICE_KEY, ) \]$'
+test "$(grep -c "$pattern" "$controller")" = 1
+sed -i "/$pattern/c\        from hydrus.client.ArborHydrui import local_api\n        services = [local_api(self, self.services_manager.GetService(CC.CLIENT_API_SERVICE_KEY))]" "$controller"
+cat >>/etc/supervisord.conf <<'EOF'
+
+[program:hydrui]
+command=/bin/sh /web.sh
+user=hydrus
+autorestart=true
+EOF
 exec /bin/sh /opt/hydrus/static/build_files/docker/client/entrypoint.sh

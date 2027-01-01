@@ -287,6 +287,7 @@ pkgs.runCommand "arbor-identity"
     }/bin/python3 ${./enrollment-qr.py} ${dashboard.system.build.arborEnrollmentQR}
     bash ${./grafana-stage.sh} ${../../apps/grafana/stage-oidc}
     bash ${./romm-migration.sh} ${../../apps/romm/check-claims}
+    python3 ${./hydrui.py} ${../../apps/hydrus/provision.py}
     python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}

@@ -61,7 +61,7 @@ superusers may bypass provider policies and cannot serve as denial fixtures.
 | Grafana, Registry and Coordination | Login required | `arbor-grafana` shows dashboards and aggregate counts, verify native Viewer login | No links, stats 403, direct gateway denied | Same card grant, check actual Grafana role |
 | Manage Registry | Login required | No access | Direct requests denied | Pinned `ash` and `akadmin` verify a passkey at entry and for each write |
 | Git-annex on R640 and T320 | Login required | `arbor-annex` shows both full webapps | No cards or webapp access | Same explicit group required |
-| [Hydrus Network](../apps/hydrus/README.md) on R640 | Login required | Verified Ash with the dedicated grant opens the shared desktop | No card or desktop access | Exact `authentik Admins` group, including `akadmin` |
+| [Hydrui and Hydrus Network](../apps/hydrus/README.md) on R640 | Login required | Verified Ash with the dedicated grant opens the shared library in the web app and desktop | Neither card, no web app, API or desktop access | Exact `authentik Admins` group, including `akadmin` |
 | Media and Requests | Login required | `arbor-media` shows the four libraries and `arbor-media-requests` shows Seerr independently | No corresponding cards or gateways | Both pinned administrators receive both groups |
 | Media administration | Login required | `arbor-media-admins` shows ten tools | No cards or gateway access | Both pinned administrators receive this group |
 | Private media | Login required | `arbor-whisparr` alone shows Whisparr and its separate queue | Household and media admin groups grant no private access | Both pinned administrators receive this separate grant |

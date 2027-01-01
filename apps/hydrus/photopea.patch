@@ -1,0 +1,39 @@
+--- a/web/hydrui-client/src/components/widgets/PageView/PageView.tsx
++++ b/web/hydrui-client/src/components/widgets/PageView/PageView.tsx
+@@ -1,3 +1,4 @@
++import { openEditor } from "@/photopea";
+ import {
+   ArchiveBoxIcon,
+   ArchiveBoxXMarkIcon,
+@@ -1048,28 +1049,9 @@
+                 setShowTokenPassingModal(true);
+                 return;
+               }
+-              const filesToOpen = await Promise.all(
+-                selectedFileMetadata.map(async (meta) => {
+-                  const url = await client.getBridgeUrl(meta.file_id);
+-                  return {
+-                    url,
+-                    meta,
+-                  };
+-                }),
+-              );
+-              window.open(
+-                `https://www.photopea.com#${encodeURIComponent(
+-                  JSON.stringify({
+-                    files: filesToOpen.map((file) => file.url),
+-                    script: `${filesToOpen
+-                      .map(
+-                        (file, i) =>
+-                          `if(app.activeDocument==app.documents[${i}])app.activeDocument.name="file_${file.meta.file_id}"`,
+-                      )
+-                      .join(";")}`,
+-                  }),
+-                )}`,
+-              );
++              openEditor(selectedFileMetadata.map(meta => ({
++                id: meta.file_id, url: client.getFileUrl(meta.file_id),
++              })));
+             },
+           },
+           {

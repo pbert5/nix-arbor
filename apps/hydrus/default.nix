@@ -10,6 +10,7 @@ let
   library = config.arbor.apps.hydrus.library;
   database = if library == null then "/var/lib/arbor-hydrus/db" else library.directory;
   gateway = "/run/arbor-hydrus";
+  hydrui = pkgs.callPackage ./package.nix { };
   grants = pkgs.writeText "hydrus-grants.py" (
     builtins.readFile ../authentik/claims.py + "\n" + builtins.readFile ./grants.py
   );
@@ -50,6 +51,10 @@ in
       volumes = [
         "${./start.sh}:/start.sh:ro"
         "${gateway}:/gateway"
+        "${gateway}/web:/web"
+        "${lib.getExe hydrui}:/hydrui-server:ro"
+        "${./web.sh}:/web.sh:ro"
+        "${./provision.py}:/opt/hydrus/hydrus/client/ArborHydrui.py:ro"
       ];
       extraOptions = [
         "--mount=type=bind,source=${database},target=/opt/hydrus/db"
@@ -85,6 +90,7 @@ in
       preStart = lib.mkBefore ''
         set -eu
         install -d -m 2750 -o root -g ${config.services.nginx.group} ${gateway}
+        install -d -m 2750 -o 1000 -g ${config.services.nginx.group} ${gateway}/web
         ${
           if library == null then
             ''

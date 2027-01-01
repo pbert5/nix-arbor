@@ -15,9 +15,10 @@ async function test(browser) {
     { key: "MediaAdmin", title: "Media tools", names: ["Sonarr", "Radarr", "Lidarr",
       "Prowlarr", "Bazarr", "qBittorrent", "SABnzbd", "Tautulli", "Tdarr", "Recyclarr"] },
     { key: "PrivateMedia", title: "Private media", names: ["Whisparr", "Private queue"] },
-    { key: "Hydrus", title: "Image libraries", names: ["Hydrus Network"] },
+    { key: "Hydrus", title: "Image libraries", names: ["Hydrui", "Hydrus Network"] },
   ];
   const mediaHref = name => name === "Hydrus Network" ? "https://r640-0.arbor.home.arpa/hydrus/"
+    : name === "Hydrui" ? "https://r640-0.arbor.home.arpa/hydrui/"
     : "https://" + name.toLowerCase().replaceAll(" ", "") + ".arbor.home.arpa/";
   const mediaHeaders = Object.fromEntries(mediaGroups.map(({ key, names }) => [
     "X-Arbor-" + key, JSON.stringify(names.map(name => ({ name, href: mediaHref(name), description: "Open " + name }))),
@@ -99,7 +100,7 @@ async function test(browser) {
       assert.ok(purpose.length > 10 && !purpose.startsWith("Open "));
     }
   }
-  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 11], [".arbor-card-grid > *", 39]]) {
+  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 11], [".arbor-card-grid > *", 40]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),

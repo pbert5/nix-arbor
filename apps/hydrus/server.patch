@@ -1,0 +1,18 @@
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -17,0 +18 @@
++	"regexp"
+@@ -187,0 +189 @@
++	csp += "frame-src https://www.photopea.com;"
+@@ -202,0 +205 @@
++		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+@@ -295 +298,3 @@
+-			log.Printf("Proxy request: %s %s", proxyReq.Method, proxyReq.URL.String())
++			proxyReq.Header.Del("Cookie")
++			// A file opened as a document must not run script on the portal origin.
++			w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+@@ -398,0 +404,4 @@
++					return
++				}
++				if ok, _ := regexp.MatchString(`^/get_files/file\?file_id=[0-9]+$`, bridgeReq.Target); !ok {
++					http.Error(w, "Invalid file target", http.StatusBadRequest)

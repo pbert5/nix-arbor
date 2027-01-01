@@ -140,7 +140,7 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
                                           "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins|arbor-whisparr|arbor-hydrus", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, urlsplit(path).path, response.status)
-        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/", "/desktop/", "/hydrus/")):
+        if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/", "/desktop/", "/hydrus/", "/hydrui/")):
             assert response.headers.get_all("X-Arbor-User") == [hydrus_users.get(cookie, ("verified-user",))[0]]
             assert "no-store" in response.headers["Cache-Control"]
         else:
@@ -377,6 +377,7 @@ try:
             server = socketserver.UnixStreamServer(sock, Handler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             conf = conf.replace("/run/arbor-hydrus/desktop.sock", sock)
+            conf = conf.replace("/run/arbor-hydrus/web/hydrui.sock", sock)
         if i and web:
             sock = str(root / "issuer.sock")
             server = socketserver.UnixStreamServer(sock, Handler)
@@ -479,13 +480,23 @@ try:
                     if status == 200:
                         assert "Cookie" not in calls[-1] and "X-Authentik-Username" not in calls[-1]
                         assert ("Upgrade" in calls[-1]) == path.endswith("websockify")
+                for path in ("/hydrui/", "/hydrui/assets/index.js", "/hydrui/hydrus/get_services",
+                             "/hydrui/login", "/hydrui/hydrus/add_tags/add_tags"):
+                    before = len(calls)
+                    method = "POST" if path.endswith(("/login", "/add_tags")) else "GET"
+                    request(port, host, path, cookie, status, method=method, origin=origin)
+                    assert len(calls) == before + (status == 200)
+                    if status == 200:
+                        assert calls[-1]["Cookie"] == "hydrui-session="
+                        assert "X-Authentik-Username" not in calls[-1] and "X-Api-Key" not in calls[-1]
             for source in (None, "https://other.invalid"):
+                request(port, host, "/hydrui/hydrus/add_tags/add_tags", "owner", 403, "POST", origin=source)
                 request(port, host, "/hydrus/websockify", "owner", 403, origin=source)
             for name in ("", host):
                 for role in (*hydrus_users, "admin", "yes", "missing"):
                     headers = request(port, name, "/", role, 200, "HEAD")
                     cards = json.loads(headers.get("X-Arbor-Hydrus", "[]"))
-                    expected = [origin + "/hydrus/"] if role in ("owner", "builtin", "admin") else []
+                    expected = [origin + "/hydrui/", origin + "/hydrus/"] if role in ("owner", "builtin", "admin") else []
                     assert [card["href"] for card in cards] == expected
                 for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),
                                          ("annex", ["Annex"]), ("games", ["Games", "RomM"]), ("viewer", ["Grafana"])]:

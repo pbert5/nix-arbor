@@ -28,8 +28,8 @@ notes = {
     ),
     "arbor-homepage": "Opens Arbor Homepage and its R640 alias, including the isolated desktops.",
     "arbor-hydrus": (
-        "Lets the verified Ash account open the shared Hydrus image-library desktop on R640. "
-        "Members of authentik Admins can also open it through their admin group."
+        "Lets the verified Ash account use Hydrui and the Hydrus desktop on R640 with full access to the shared image library. "
+        "Members of authentik Admins can also open both through their admin group."
     ),
     "arbor-jenkins": (
         "Allows sign-in to Arbor's manual build service with a verified email address. "
@@ -53,7 +53,7 @@ notes = {
     ),
     "authentik Admins": (
         "Grants full Authentik administration. Arbor also uses this group for Homepage "
-        "administration links, administrator desktops, and the shared Hydrus desktop. "
+        "administration links, administrator desktops, and full access to the shared library in Hydrui and the Hydrus desktop. "
         "Individual applications can require additional checks."
     ),
 }

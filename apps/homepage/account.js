@@ -28,6 +28,7 @@
     ["Media tools", "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4"],
     ["Private media", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
     ["Image libraries", "M2 7h15v14H2z M6 3h15v14 M5 17l4-5 5 5 M12 10h1"],
+    ["Hydrui", "M3 4h18v16H3z M3 8h18 M9 8v12 M12 16l3-4 4 4 M6 6h.2"],
     ["Hydrus Network", "M3 5h11l7 7-9 9-9-9z M7 9a1 1 0 1 0 2 0 1 1 0 1 0-2 0 M12 12l4 4 M10 14l3 3"],
     ["Git-annex", "M6 8v8m0 0c0-6 12-2 12-8 M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0"],
     ["Monitoring", "M2 12h5l3-9 4 18 3-9h5"],
@@ -117,6 +118,8 @@
       "Manages adult videos in a separate library with its own access group. Check here for private titles and file locations. The household library stays separate."]],
     ["Private queue", ["Check private torrent transfers",
       "This second torrent client has its own download folder and access rules. Jobs here stay separate from the household queue. Transfers are disabled while isolated."]],
+    ["Hydrui", ["Manage images in your browser",
+      "Search, import and tag files in the same shared library as the Hydrus desktop. Use the desktop for client settings or to unlock a password-protected library."]],
     ["Hydrus Network", ["Tag and search images",
       "Find pictures by combining tags, organize collections and compare duplicates. This opens a shared desktop. Close the browser tab when you’re done so the app stays open for others."]],
   ]);

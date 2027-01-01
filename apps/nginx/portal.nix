@@ -80,6 +80,11 @@ let
     Hydrus = {
       cards = [
         {
+          name = "Hydrui";
+          description = "Browse and manage the shared image library";
+          href = "https://r640-0.${snapshot.zone}/hydrui/";
+        }
+        {
           name = "Hydrus Network";
           description = "Open the shared library desktop";
           href = "https://r640-0.${snapshot.zone}/hydrus/";
