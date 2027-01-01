@@ -1,6 +1,62 @@
 --- a/arbor_registry_runtime/delivery.py
 +++ b/arbor_registry_runtime/delivery.py
-@@ -419,7 +419,8 @@
+@@ -14,7 +14,7 @@
+ from .bao_local import require
+ from .delivery_broker import broker
+ from .pairing import Pairing
+-from .runtime import _digest, canonical_json, make_policy_record
++from .runtime import OrbitDBProvider, _digest, canonical_json, make_policy_record
+
+ PUBLIC = {"runtime/capabilities", "delivery/projection"}
+ ACTIONS = {"credentials/" + op for op in ("generate", "import", "rotate", "grant", "revoke", "retry")}
+@@ -183,11 +183,19 @@
+         pairs = list(
+             self.db.execute("SELECT parent_name,child_name FROM parent_pairs WHERE digest IS NOT NULL")
+         )
+-        require(len(pairs) <= 1)
++        # Pair certificates alone cannot authorize publication. Until exactly
++        # one route verifies, provision only the current local genesis key.
++        self.other = self.edge = None
+         endpoints = [self.local]
++        if len(pairs) == 1:
++            parent, child = pairs[0]
++            try:
++                route = self.pair.handle("route", dict(parent=parent, child=child))
++            except (ValueError, OSError, RuntimeError):
++                pairs = []
++        else:
++            pairs = []
+         if pairs:
+-            parent, child = pairs[0]
+-            route = self.pair.handle("route", dict(parent=parent, child=child))
+             self.other = route["peer"]["identity"]
+             endpoints.append(route["peer"])
+             self.edge = dict(
+@@ -239,6 +247,9 @@
+     def decision(self, record, digest=None):
+         fact, issuer = record["payload"], record["issuer"]
+         source = fact["sourceId"]
++        if not self.route:
++            return dict(allowed=False, reason="no-route", stage="unknown", releaseId=record["recordId"],
++                        rotationRequired=self.state["invalidated"].get(source, 0) < fact["sourceVersion"])
+         now, reliable = clock(self.cfg["clockWitness"])
+         owners = {s["id"]: self.me for s in self.sources.values()}
+         slots = self.cfg["slots"]
+@@ -309,6 +320,13 @@
+         self.emit(record)
+
+     def flush(self):
++        if not self.route:
++            # Drop any previously served artifacts, but retain the signed
++            # outbox, including withdrawals, until the route verifies again.
++            provider = self.rt.provider
++            if isinstance(provider, OrbitDBProvider) and provider._request({"operation": "status"}).get("pairedRoute") is True:
++                provider._request(dict(operation="artifact-set", items=[]))
++            return
+         items = []
+         for record in self.releases(self.me):
+             if not self.decision(record)["allowed"]:
+@@ -419,7 +437,8 @@
              self.save()
 
      def issue(self, source):
@@ -10,7 +66,7 @@
          if not result["observed"] and source["version"] > 1 and not result["confirmed"]:
              return
          through = self.state["invalidated"].get(source["id"], 0)
-@@ -448,6 +449,14 @@
+@@ -448,7 +467,16 @@
              raise
          self.sweep()
          self.recover_writes()
@@ -23,9 +79,11 @@
 +                    # Keep this source pending. Other issuers and withdrawal still run.
 +                    continue
          if not self.route:
++            self.flush()
              return
          age = broker("binding-key")[0]["recipient"]
-@@ -467,9 +476,6 @@
+         local = [r for r in self.facts(p.BIND) if r["issuer"] == self.me]
+@@ -467,9 +495,6 @@
                      ),
                  )
              )
@@ -35,6 +93,49 @@
          for grant in self.grants.values():
              self.emit(make_policy_record(self.key, p.GRANT, grant))
              try:
+@@ -519,7 +544,10 @@
+         # Stable tie-break is for display only. Conflicts remain denied by G.
+         for record in sorted(releases, key=lambda r: (r["payload"]["sequence"], r["recordId"])):
+             f, issuer = record["payload"], record["issuer"]
+-            if not self.route or (issuer, f["recipient"]) not in ((self.me, self.other), (self.other, self.me)):
++            if self.route:
++                if (issuer, f["recipient"]) not in ((self.me, self.other), (self.other, self.me)):
++                    continue
++            elif self.me not in (issuer, f["recipient"]):
+                 continue
+             key = (issuer, f["grantId"])
+             stages = {
+@@ -555,7 +583,7 @@
+                     rotationPending=self.pending(self.sources[alias])
+                     if alias
+                     else decision["rotationRequired"],
+-                    observation="observed" if self.route["connected"] and not unconfirmed else "stale",
++                    observation="observed" if self.route and self.route["connected"] and not unconfirmed else "stale",
+                 )
+             )
+         return dict(
+@@ -628,8 +656,20 @@
+                 recipientId=self.other, slot=data["slot"], scope="service-slot", expiry=data["expiry"]
+             )
+         if "recipientId" in result:
+-            result["recipientFingerprint"] = sha(self.ids[result["recipientId"]]["publicKey"].encode())
++            recipient = result["recipientId"]
++            if action == "credentials/grant":
++                public = self.ids[recipient]["publicKey"]
++            else:
++                # Read back the original authenticated grant generation, even
++                # offline. Never add historical pins to the active verifiers.
++                generation = grant["recipientGeneration"]
++                history = self.state["history"].get(recipient, [])
++                require(1 <= generation <= len(history))
++                public = history[generation - 1]
++                require(self.rt._has_delivery_pin(recipient, generation, public))
++            result["recipientFingerprint"] = sha(public.encode())
+         if action == "credentials/retry":
++            require(self.route and self.other == grant["recipient"])
+             require(grant["bindingId"] == self.binding(self.other)["recordId"])
+             require(
+                 any(
 --- a/arbor_registry_runtime/delivery_broker.py
 +++ b/arbor_registry_runtime/delivery_broker.py
 @@ -64,7 +64,7 @@

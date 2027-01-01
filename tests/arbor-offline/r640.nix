@@ -2,7 +2,7 @@
 pkgs.testers.runNixOSTest {
   name = "arbor-r640-bao";
   defaults = import ./offline.nix;
-  nodes.machine = { lib, ... }: {
+  nodes.machine = { config, lib, ... }: {
     imports = [
       (
         { config, ... }:
@@ -22,7 +22,14 @@ pkgs.testers.runNixOSTest {
       isNormalUser = true;
       extraGroups = [ "wheel" ];
     };
-    environment.systemPackages = [ pkgs.jq ];
+    cluster.registry.runtime.transportRealmId = "nix-arbor-live-v1";
+    environment.systemPackages = [
+      pkgs.jq
+      (pkgs.writeShellScriptBin "test-unrouted" ''
+        export PYTHONPATH=${config.cluster.registry.runtime.runtimePackage.src}
+        exec ${pkgs.python3.withPackages (p: [ p.pynacl ])}/bin/python3 -B ${./unrouted.py} "$@"
+      '')
+    ];
     systemd.timers.arbor-clock.wantedBy = lib.mkForce [ ];
   };
   testScript = ''
@@ -36,7 +43,8 @@ pkgs.testers.runNixOSTest {
     machine.fail("arbor-bao-init-custody $(head -1 /run/pub) $(head -3 /run/pub)")
     machine.succeed("arbor-bao-local health | grep absent")
     custody = "/run/arbor-bao-custody"
-    machine.fail(f"(for i in $(seq 500); do if test -e {custody}/pending; then mkdir {custody}/share-2.age; break; fi; sleep 0.01; done) & arbor-bao-init-custody $(cat /run/pub)")
+    # Interrupt the actual second rename without racing the encryption pass.
+    machine.fail('mv() { if [[ "$3" == share-2.age ]]; then mkdir share-2.age; fi; command mv "$@"; }; export -f mv; arbor-bao-init-custody $(cat /run/pub)')
     machine.succeed(f"test -s {custody}/pending && test -s {custody}/share-1.age && rmdir {custody}/share-2.age")
     machine.succeed("arbor-bao-init-custody --resume")
     machine.succeed(f"test ! -e {custody}/pending && test -s {custody}/bootstrap.age")
@@ -69,6 +77,8 @@ pkgs.testers.runNixOSTest {
     assert not apply("generate", "external")["rotationPending"]
     assert apply("rotate", "external")["rotationPending"]
     machine.fail(f"test -e {record}")
+    machine.succeed("test-unrouted && test-unrouted 2")
+    assert len(call("credentials/list")["credentials"]) == 1
     assert not apply("generate")["rotationPending"]
     source = machine.succeed(f"jq -er .source {record}").strip()
     def read(version: int) -> str:
@@ -79,6 +89,8 @@ pkgs.testers.runNixOSTest {
     machine.succeed("install -d -m 0755 /run/arbor-clock && touch /run/arbor-clock/trusted")
     machine.succeed(deliver(1))
     machine.succeed("systemctl is-active arbor-bao-proof")
+    machine.succeed("test-unrouted 3")
+    assert len(call("credentials/list")["credentials"]) == 2
     rotated = apply("rotate")
     assert rotated["sourceVersion"] == 2 and not rotated["rotationPending"]
     verifier = json.loads(machine.succeed("cat /etc/arbor-issuer-hooks.json"))["arbor-proof"]
