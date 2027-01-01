@@ -322,6 +322,21 @@ in
             "jq -e '.dashboard.panels[0].links == [{title: \"Fixture application\", url: \"http://app.arbor.test:8081/ready\"}]'"
         )
 
+    with subtest("Storage dashboard queries run against Node Exporter"):
+        storage = json.loads(central.succeed(f"{auth}/api/dashboards/uid/arbor-disks"))["dashboard"]
+        assert [v["name"] for v in storage["templating"]["list"]] == ["machine", "drive", "mount"]
+        assert {"table", "stat", "bargauge", "timeseries"} <= {p["type"] for p in storage["panels"]}
+        for panel in storage["panels"]:
+            for target in panel.get("targets", []):
+                query = target["expr"].replace("$machine", ".*").replace("$drive", ".*").replace("$mount", ".*")
+                result = json.loads(central.succeed(
+                    "curl -fsS -G http://127.0.0.1:9090/api/v1/query "
+                    f"--data-urlencode {quote('query=' + query)}"
+                ))["data"]["result"]
+                # The VM need not have ZFS or active disk operations.
+                if panel["type"] == "table" and target["refId"] == "A":
+                    assert {item["metric"]["instance"] for item in result} == {"central", "monitored"}, query
+
     with subtest("Grafana Viewer tokens can read Arbor counts without server admin access"):
         central.succeed(
             f"{auth}/api/serviceaccounts -H 'Content-Type: application/json' "

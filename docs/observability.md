@@ -51,6 +51,33 @@ the check returned a result. It does not measure the age of a scan or signature
 database. Tailscale also shows interface throughput. Lynis and Vulnix show
 historical counts while their reports are healthy.
 
+### Disks and storage
+
+Open [Disks & storage](https://grafana.arbor.home.arpa/d/arbor-disks) from
+**Host metrics** under **Arbor dashboards**. The tiles show the six fullest
+writable mounts per machine. Click a pool or drive on the physical map to
+filter the live I/O views. **Drive** and **Mount** are independent because
+several devices can back one filesystem and multiple datasets can share a pool.
+
+- **Full** includes reserved space. **Available** measures space left for
+  ordinary writes. Never add ZFS dataset sizes or available bytes together.
+  The table includes read-only datasets and omits the duplicate Nix store
+  mount, temporary filesystems and Docker's internal ZFS graph mounts.
+- **Missing** flags a device name seen within 24 hours that a reporting
+  host no longer lists. Check the exporter first. Linux can reuse names.
+  RAID controllers may expose only a logical volume. The dashboard cannot
+  establish individual drive health behind a controller.
+- Throughput, operations, latency, busy time and average queue depth use
+  five-minute windows. Idle drives have no average latency. Use a longer
+  dashboard time range to see growth or a change in drive count.
+
+Node Exporter supplies live inventory, activity, pool status and mount
+capacity. The nested diagram is a dated hardware survey. After storage
+changes, compare `lsblk -b -o NAME,TYPE,SIZE,MODEL,FSTYPE,MOUNTPOINT` and
+`zpool status -LP` on both hosts, update
+[the map](../config/services/grafana-storage-map.nix) and its date, then
+use the guarded Grafana release. Keep serial numbers and WWNs out of the map.
+
 ### Registry and coordination
 
 On the protected Homepage, open **Monitoring** and select **Registry** for identity

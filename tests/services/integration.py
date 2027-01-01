@@ -95,6 +95,13 @@ def check_dashboards():
                 for y in range(g["y"], g["y"] + g["h"]):
                     assert 0 <= x < 24 and (x, y) not in cells, path
                     cells.add((x, y))
+    storage = details["Disks & storage"]
+    assert storage["uid"] == "arbor-disks" and "arbor" in storage["tags"]
+    layout, = [panel for panel in storage["panels"] if panel["type"] == "text"]
+    assert layout["options"]["mode"] == "html"
+    for host in ("r640-0", "t320-0"):
+        assert f'/d/arbor-disks/disks-storage?var-machine={host}&amp;var-drive=' in layout["options"]["content"]
+    assert any(panel.get("repeat") == "machine" for panel in storage["panels"])
     controls = {"arbor-ingress-guard", "auditd", "clamav-staging-scan", "clamav-update",
                 "crowdsec", "fail2ban-sshd", "host-firewall", "lynis", "node-exporter-ingress-guard",
                 "ssh-key-only", "tailscale", "vulnix"}
