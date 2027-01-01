@@ -52,6 +52,9 @@ in
               private = domain == "private";
               public = domain == "public";
               ready = if roms then "romm-incoming.service" else "arbor-media-bootstrap.service";
+              # The private container UID has no host login. Drop credentials
+              # before Python starts, retaining only the read-lease capability.
+              receiver = lib.optionalString private "${pkgs.util-linux}/bin/setpriv --reuid=34761 --regid=34761 --clear-groups --bounding-set=-all,+lease --inh-caps=+lease --ambient-caps=+lease ";
               root = if roms then "/fast/GameLibrary" else settings.data;
             in
             {
@@ -67,19 +70,19 @@ in
               serviceConfig =
                 sandbox
                 // {
-                  ExecStart = "${pkgs.python3}/bin/python3 -B ${./bootstrap}/sort_inbox.py ${domain}";
-                  User = if private then "34761" else "ash";
-                  Group = if private then "34761" else "users";
+                  ExecStart = "${receiver}${pkgs.python3}/bin/python3 -B ${./bootstrap}/sort_inbox.py ${domain}";
+                  User = if private then "root" else "ash";
+                  Group = if private then "root" else "users";
                   # Keep both sides of renameat2 on one mount. No host or app sockets.
                   ReadWritePaths = [ (if public then "${root}/public" else root) ];
                   SystemCallFilter = [ "~@network-io" ];
+                  SystemCallErrorNumber = "EPERM";
                   InaccessiblePaths = [ "/run" ];
                 }
                 // lib.optionalAttrs private {
                   # Private SFTP uploads belong to ash. Check for writers as the
                   # isolated library UID without overriding file access permissions.
-                  CapabilityBoundingSet = "CAP_LEASE";
-                  AmbientCapabilities = "CAP_LEASE";
+                  CapabilityBoundingSet = "CAP_LEASE CAP_SETUID CAP_SETGID CAP_SETPCAP";
                 }
                 // lib.optionalAttrs public {
                   StateDirectory = "arbor-media-import-public";
@@ -98,6 +101,7 @@ in
                 ExecStart = "${pkgs.python3}/bin/python3 -B ${./bootstrap}/prepare_drop.py";
                 ReadWritePaths = [ "${settings.data}/drop/private" ];
                 SystemCallFilter = [ "~@network-io" ];
+                SystemCallErrorNumber = "EPERM";
                 InaccessiblePaths = [ "/run" ];
               };
             };
