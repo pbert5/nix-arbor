@@ -10,6 +10,22 @@ In VS Code, open that checkout and choose **Tasks: Run Task**. Look for
 Switches and deletions have their own tasks. VS Code needs the same tools on
 its `PATH` as the command-line entry points.
 
+## Download from cloud storage
+
+Run `rclone-tui` in a terminal, or `nix run .#rclone-tui` from the checkout.
+**Connect** opens rclone's configuration wizard or renews an existing login.
+On a headless server, answer **n** at the browser prompt and run the displayed
+authorization command on a computer with a browser. Paste the result directly
+into rclone's token prompt. The tool uses your normal rclone configuration.
+
+In **Browse & download**, type to filter, press Enter to open a folder or
+select a file, and Esc to go back. The first row selects the current folder's
+contents. Review the destination, preview changes, then choose **Download now**.
+The default skips existing files. **Update changed files** can replace local
+edits. **Verify local copy** checks source files against the destination and
+ignores extra local files. Press Ctrl-C during a copy to stop and run it again
+to pick up missing files.
+
 ## Portable guest connection
 
 [Arbor Connect](yggdrasil/README.md) sets up the two Yggdrasil identities and

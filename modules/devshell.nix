@@ -29,6 +29,7 @@
         in
         {
           inherit (inputs.codex-switch.packages.${system}) codex-switch;
+          rclone-tui = import ../tools/rclone-tui.nix { inherit pkgs; };
           depot-protection = depot.image;
           depot-protection-compose = depot.overlay;
         };
