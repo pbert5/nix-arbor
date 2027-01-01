@@ -14,7 +14,7 @@ async function exercise(browser) {
   let received;
   const started = new Promise(resolve => { received = resolve; });
   const token = "B".repeat(42) + "A";
-  const first = "C".repeat(42) + "A";
+  const challenges = ["C".repeat(42) + "A", "D".repeat(42) + "A", token];
   let entries = 0;
   await ctx.addInitScript(() => {
     if (location.hostname === "auth.arbor.home.arpa") {
@@ -38,14 +38,12 @@ async function exercise(browser) {
     assert.equal(request.headers()["x-arbor-request"],"1");
     const raw = request.headers()["x-arbor-approval"];
     const data = raw ? JSON.parse(Buffer.from(raw,"base64")) : request.postDataJSON();
-    if (file === "entry") return route.fulfill({json:{challenge:++entries === 1 ? first : token,preview:{operator:"ash"}}});
+    if (file === "entry") return route.fulfill({json:{challenge:challenges[entries++],preview:{operator:"ash"}}});
     if (file === "unlock") {
       assert.equal(data.assertion.response.userHandle, "1".repeat(64));
-      if (entries === 1) {
-        assert.equal(data.challenge, first);
-        return route.fulfill({status:403,json:{error:"Passkey or session rejected."}});
-      }
-      assert.equal(data.challenge,token);
+      assert.equal(data.challenge, challenges[entries-1]);
+      if (entries === 1) return route.fulfill({status:403,json:{error:"Passkey or session rejected."}});
+      if (entries === 2) return route.fulfill({status:409,json:{error:"Preview again."}});
       assert.equal(data.assertion.id,"AQID");
       return route.fulfill({json:{window:"window-fixture",seconds:600}});
     }
@@ -76,14 +74,16 @@ async function exercise(browser) {
   page.on("pageerror",err => errors.push(err.message));
   await page.goto(root);
   assert(await page.locator("#workspace").isHidden());
-  const denied = page.waitForEvent("popup");
-  await page.locator("#unlock").click();
-  await (await denied).getByText("Use passkey").click();
-  await page.locator("#message").filter({hasText:"Use the passkey for ash"}).waitFor();
-  assert.equal((await page.locator("#message").innerText()).match(/Refresh/g)?.length, 1);
-  assert(await page.locator("#workspace").isHidden());
-  assert(await page.locator("#unlock").isHidden());
-  await page.locator("#refresh").click();
+  for (const reason of ["Use the passkey for ash", "This challenge is no longer valid"]) {
+    const denied = page.waitForEvent("popup");
+    await page.locator("#unlock").click();
+    await (await denied).getByText("Use passkey").click();
+    await page.locator("#message").filter({hasText:reason}).waitFor();
+    assert.equal((await page.locator("#message").innerText()).match(/Refresh/g)?.length, 1);
+    assert(await page.locator("#workspace").isHidden());
+    assert(await page.locator("#unlock").isHidden());
+    await page.locator("#refresh").click();
+  }
   const unlock = page.waitForEvent("popup");
   await page.locator("#unlock").click();
   await (await unlock).getByText("Use passkey").click();

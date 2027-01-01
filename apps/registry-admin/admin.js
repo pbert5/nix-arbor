@@ -114,6 +114,10 @@ async function api(route, packet = {}, secret) {
     body = secret;
   }
   const response = await fetch(route, {method:"POST", body, headers, cache:"no-store", redirect:"error"});
+  if (route === "unlock" && response.status === 409) {
+    lock();
+    throw Error("This challenge is no longer valid. Refresh to verify again.");
+  }
   if ([401,403].includes(response.status)) {
     const actor = route === "unlock" ? entry?.preview.operator : overview?.operator;
     lock();
