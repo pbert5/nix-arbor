@@ -23,7 +23,6 @@ in
     }
   ];
 
-  users.users.ash.extraGroups = [ "arbor-operators" ];
   environment.systemPackages = [
     pkgs.age
     pkgs.apacheHttpd
@@ -81,78 +80,83 @@ in
 
   # The verifier is staged manually for a generated proof source only.
   # Never claim issuer verification for arbitrary Registry credentials.
-  users.groups.${slot} = { };
-  users.users.${slot} = {
-    isSystemUser = true;
-    group = slot;
-  };
-  systemd.tmpfiles.rules = [ "d /run/arbor-bao-proof 0750 root ${slot} -" ];
-  systemd.services.${slot} = {
-    unitConfig.ConditionFileNotEmpty = verifier;
-    serviceConfig = {
-      Type = "notify";
-      NotifyAccess = "all";
-      User = slot;
-      Group = slot;
-      TimeoutStartSec = "10s";
-      PrivateNetwork = true;
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-      LimitCORE = 0;
-      StandardOutput = "null";
-      StandardError = "null";
+  users = {
+    users.ash.extraGroups = [ "arbor-operators" ];
+    groups.${slot} = { };
+    users.${slot} = {
+      isSystemUser = true;
+      group = slot;
     };
-    script = ''
-      ${pkgs.apacheHttpd}/bin/htpasswd -vi ${verifier} proof < "$CREDENTIALS_DIRECTORY/arbor"
-      ${pkgs.systemd}/bin/systemd-notify --ready
-      exec ${pkgs.coreutils}/bin/sleep infinity
-    '';
   };
+  systemd = {
+    tmpfiles.rules = [ "d /run/arbor-bao-proof 0750 root ${slot} -" ];
+    services.${slot} = {
+      unitConfig.ConditionFileNotEmpty = verifier;
+      serviceConfig = {
+        Type = "notify";
+        NotifyAccess = "all";
+        User = slot;
+        Group = slot;
+        TimeoutStartSec = "10s";
+        PrivateNetwork = true;
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        LimitCORE = 0;
+        StandardOutput = "null";
+        StandardError = "null";
+      };
+      script = ''
+        ${pkgs.apacheHttpd}/bin/htpasswd -vi ${verifier} proof < "$CREDENTIALS_DIRECTORY/arbor"
+        ${pkgs.systemd}/bin/systemd-notify --ready
+        exec ${pkgs.coreutils}/bin/sleep infinity
+      '';
+    };
 
-  # Observe independent authenticated UTC samples. Keep the host's
-  # timesyncd configuration and never step its clock from this service.
-  systemd.services.arbor-clock = {
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RuntimeDirectory = "arbor-clock";
-      RuntimeDirectoryPreserve = true;
-      TimeoutStartSec = "40s";
-      CapabilityBoundingSet = "";
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      ProtectClock = true;
-      PrivateTmp = true;
+    # Observe independent authenticated UTC samples. Keep the host's
+    # timesyncd configuration and never step its clock from this service.
+    services.arbor-clock = {
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RuntimeDirectory = "arbor-clock";
+        RuntimeDirectoryPreserve = true;
+        TimeoutStartSec = "40s";
+        CapabilityBoundingSet = "";
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ProtectClock = true;
+        PrivateTmp = true;
+      };
+      script = ''
+        set -euo pipefail
+        check_source() {
+          ${pkgs.chrony}/bin/chronyd -Q -d -t 15 "server $1 nts iburst" "maxdistance 3" 2>&1 |
+            ${pkgs.gawk}/bin/awk '
+              $2 == "System" && $3 == "clock" && $4 == "wrong" && $5 == "by" &&
+              $6 ~ /^-?[0-9]+[.][0-9]+$/ && $6 > -5 && $6 < 5 && $7 == "seconds" { ok = 1 }
+              END { exit !ok }
+            '
+        }
+        if check_source time.cloudflare.com && check_source sth1.nts.netnod.se; then
+          ${pkgs.coreutils}/bin/touch ${witness}
+        else
+          ${pkgs.coreutils}/bin/rm -f ${witness}
+          echo "Arbor delivery suspended until both NTS sources verify UTC." >&2
+        fi
+      '';
     };
-    script = ''
-      set -euo pipefail
-      check_source() {
-        ${pkgs.chrony}/bin/chronyd -Q -d -t 15 "server $1 nts iburst" "maxdistance 3" 2>&1 |
-          ${pkgs.gawk}/bin/awk '
-            $2 == "System" && $3 == "clock" && $4 == "wrong" && $5 == "by" &&
-            $6 ~ /^-?[0-9]+[.][0-9]+$/ && $6 > -5 && $6 < 5 && $7 == "seconds" { ok = 1 }
-            END { exit !ok }
-          '
-      }
-      if check_source time.cloudflare.com && check_source sth1.nts.netnod.se; then
-        ${pkgs.coreutils}/bin/touch ${witness}
-      else
-        ${pkgs.coreutils}/bin/rm -f ${witness}
-        echo "Arbor delivery suspended until both NTS sources verify UTC." >&2
-      fi
-    '';
-  };
-  systemd.timers.arbor-clock = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnBootSec = "30s";
-      OnClockChange = true;
-      OnUnitInactiveSec = "5min";
-      AccuracySec = "1s";
+    timers.arbor-clock = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "30s";
+        OnClockChange = true;
+        OnUnitInactiveSec = "5min";
+        AccuracySec = "1s";
+      };
     };
   };
 }
