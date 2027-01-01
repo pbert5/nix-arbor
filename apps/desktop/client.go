@@ -15,12 +15,16 @@ import (
 var scripts = regexp.MustCompile(`(?is)<script\b[^>]*>(.*?)</script>`)
 var events = regexp.MustCompile(`(?i)\son[a-z]+="([^"]*)"`)
 
-func clientPolicy(w http.ResponseWriter, file io.ReadSeeker) error {
+func clientPolicy(w http.ResponseWriter, file io.ReadSeeker, app string) error {
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return err
 	}
 	sources := []string{"script-src 'self' 'wasm-unsafe-eval' 'unsafe-hashes'"}
+	// Selkies ships its playback and microphone AudioWorklets as data URLs.
+	if app == "selkies" {
+		sources = append(sources, "data:")
+	}
 	for _, pattern := range []*regexp.Regexp{scripts, events} {
 		for _, m := range pattern.FindAllSubmatch(data, -1) {
 			body := string(m[1])

@@ -207,7 +207,7 @@ func (s *session) proxy(w http.ResponseWriter, r *http.Request, path, clients st
 			http.NotFound(w, r)
 			return
 		}
-		if strings.HasSuffix(path, ".html") && clientPolicy(w, file) != nil {
+		if strings.HasSuffix(path, ".html") && clientPolicy(w, file, app) != nil {
 			deny(w)
 			return
 		}
