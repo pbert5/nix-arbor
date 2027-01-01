@@ -53,6 +53,9 @@ let
     lib.optional cfg.dns.enable infrastructure.dns
     ++ lib.optional ingress infrastructure.http
     ++ lib.optional secure infrastructure.https
+    ++ lib.mapAttrsToList (_: s: s.proxy.port) (
+      lib.filterAttrs (_: s: s.host == host && s.proxy.enable && s.proxy.port != null) services
+    )
     ++ lib.mapAttrsToList (_: s: s.port) direct;
   udp = lib.optional cfg.dns.enable infrastructure.dns;
   guard = pkgs.writeText "arbor-services.nft" (

@@ -31,7 +31,7 @@ async function test(browser) {
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
       name: "Git-annex · " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
     }))),
-    "X-Arbor-Homelable": JSON.stringify([{ name: "Homelable", href: "https://homelable.arbor.home.arpa" }]),
+    "X-Arbor-Homelable": JSON.stringify([{ name: "Homelable", href: "https://home.arbor.home.arpa:3443" }]),
     "X-Arbor-Grafana": cards("Disks & storage", "Sign-in and recovery", "Prometheus", "Alertmanager", "Blackbox exporter",
       "Grafana", "Registry", "Coordination", "Host metrics",
       "Service health", "Security controls", "Registry & coordination"),
@@ -86,7 +86,7 @@ async function test(browser) {
   await monitoring.click();
   await portal.getByRole("heading", { name: "Monitoring" }).waitFor();
   assert.equal(await portal.getByRole("link", { name: "Homelable" }).getAttribute("href"),
-    "https://homelable.arbor.home.arpa");
+    "https://home.arbor.home.arpa:3443");
   for (const width of [1350, 375]) {
     await page.setViewportSize({ width, height: 720 });
     assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth));

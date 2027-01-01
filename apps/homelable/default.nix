@@ -51,35 +51,6 @@ in
           "d ${state} 0700 root root -"
           "d ${state}/data 0700 65532 65532 -"
         ];
-        systemd.services.arbor-homelable-tls = {
-          description = "Enroll private HTTPS for Homelable";
-          after = [
-            "arbor-identity-bootstrap.service"
-            "nginx.service"
-          ];
-          unitConfig.ConditionPathExists = "/var/lib/arbor-identity/fullchain.pem";
-          path = with pkgs; [
-            coreutils
-            diffutils
-            gnused
-            openssl
-            systemd
-            util-linux
-          ];
-          serviceConfig = {
-            Type = "oneshot";
-            RuntimeDirectory = "arbor-homelable-tls";
-            RuntimeDirectoryPreserve = "yes";
-            TimeoutStartSec = "2min";
-            ExecStart = "${pkgs.bash}/bin/bash ${./enroll-tls} /var/lib/arbor-identity /run/arbor-homelable-tls ${../../config/services/identity-renew.sh}";
-          };
-        };
-        systemd.timers.arbor-homelable-tls = timer // {
-          timerConfig = {
-            OnActiveSec = "1min";
-            OnUnitInactiveSec = "5min";
-          };
-        };
         systemd.services.arbor-homelable-credentials = {
           requires = [ "arbor-authentik-homepage.service" ];
           after = [ "arbor-authentik-homepage.service" ];

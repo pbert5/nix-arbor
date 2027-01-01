@@ -69,7 +69,9 @@ def sample(result, previous, now):
 
 def service(entry):
     url = urlsplit(entry["host"])
-    if url.scheme != "https" or not (url.netloc == "arbor.home.arpa" or url.netloc.endswith(".arbor.home.arpa")):
+    host = url.hostname or ""
+    if (url.scheme != "https" or url.username is not None
+            or not (host == "arbor.home.arpa" or host.endswith(".arbor.home.arpa"))):
         raise ValueError("Expected an Arbor HTTPS ingress")
     return dict(service_name=entry["service_name"], protocol="tcp",
                 host="https://" + url.netloc, path=url.path or "/")

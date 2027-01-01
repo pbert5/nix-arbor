@@ -167,6 +167,12 @@ blocked, continue the independent deployments, fix recoverable failures and
 retry. Report the verified results and list each remaining target with the
 exact blocker and next action. Never silently leave a release pending.
 
+A normal Switch commissions application prerequisites from the selected
+revision and the host's existing managed identity. Generate missing runtime
+state and reconcile app settings during activation. Routine app releases use
+the existing ingress trust and require no operator-staged files. If an app
+cannot commission, report that app's blocker and continue independent work.
+
 Keep deployment scoped to the request. Git pushes, publishing releases,
 destructive migrations, credential or account changes and physical actuation
 still require separate authorization.

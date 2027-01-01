@@ -33,7 +33,6 @@ let
   };
   addr = hosts.${host};
   root = "/var/lib/arbor-identity";
-  homelableTLS = "/run/arbor-homelable-tls";
   tls = {
     extraConfig = "allow 100.64.0.0/10; deny all;";
     onlySSL = true;
@@ -47,28 +46,29 @@ let
     sslCertificate = "${root}/fullchain.pem";
     sslCertificateKey = "${root}/key.pem";
   };
-  headers = ''
-    proxy_set_header Host $host;
+  headersFor = authority: port: ''
+    proxy_set_header Host ${authority};
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Host ${authority};
     proxy_set_header X-Forwarded-Proto https;
-    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Forwarded-Port ${toString port};
     proxy_set_header Forwarded "";
     proxy_set_header X-Authentik-Username "";
     proxy_set_header X-Authentik-Groups "";
     proxy_set_header X-Arbor-User "";
     proxy_set_header X-MCP-Service-Key "";
   '';
+  headers = headersFor "$host" 443;
   # The T320 proxy reaches the embedded outpost through the
   # primary's HTTPS listener, using the original app hostname and SNI.
-  outpost = {
+  outpostFor = forwardHeaders: originalURL: {
     "/outpost.goauthentik.io/" = {
       proxyPass = if central then services.auth.upstreamUrl else "https://${hosts.${services.auth.host}}";
       recommendedProxySettings = false;
       extraConfig = ''
-        ${headers}
-        proxy_set_header X-Original-URL $arbor_original;
+        ${forwardHeaders}
+        proxy_set_header X-Original-URL ${originalURL};
         proxy_set_header X-Arbor-Approval "";
         proxy_set_header X-Arbor-Window "";
         proxy_pass_request_body off;
@@ -86,6 +86,7 @@ let
   };
   # Match both sides of slash redirects. The recovery UI passes flow_token
   # to the executor as an encoded query. Nginx errors include the request line.
+  outpost = outpostFor headers "$arbor_original";
   recovery = "~ ^/(recovery/use-token|if/flow/arbor-recovery|api/v3/flows/executor/arbor-recovery)(/|$)";
   privateRecovery = ''
     error_log /dev/null;
@@ -106,18 +107,26 @@ let
     '';
     "= /trust".return = "302 /trust/";
   };
-  protected = {
+  loginFor = origin: {
     "@arbor_login".extraConfig = ''
       internal;
       add_header Set-Cookie $arbor_cookie always;
       if ($request_uri ~ ^/api/) { return 401; }
-      return 302 https://$host/outpost.goauthentik.io/start?rd=https://$host/;
+      return 302 ${origin}/outpost.goauthentik.io/start?rd=${origin}/;
     '';
-  }
-  // outpost;
+  };
+  protected = loginFor "https://$host" // outpost;
   site =
     name: upstream: proxy:
     let
+      homelable = name == "homelable";
+      authority = "${services.homelable.proxyHost}:${toString proxy.port}";
+      appHeaders = if homelable then headersFor authority proxy.port else headers;
+      authLocations =
+        if homelable then
+          loginFor services.homelable.url // outpostFor appHeaders "${services.homelable.url}$request_uri"
+        else
+          protected;
       gated =
         name != "auth"
         && (
@@ -129,28 +138,28 @@ let
         );
     in
     tls
-    // lib.optionalAttrs (name == "homelable") {
-      # Resolve the certificate at handshake time so pending enrollment
-      # affects just this hostname, including when nginx starts from scratch.
-      sslCertificate = "${homelableTLS}/$arbor_homelable_certificate";
+    // lib.optionalAttrs homelable {
+      # The R640 gateway certificate already covers the selected hostname.
+      serverName = services.homelable.proxyHost;
+      listen = map (entry: entry // { inherit (proxy) port; }) tls.listen;
       extraConfig = tls.extraConfig + ''
-        if (!-f ${homelableTLS}/fullchain.pem) { return 503; }
+        if ($host != ${services.homelable.proxyHost}) { return 421; }
       '';
     }
     // {
       locations = {
         "/" = {
-          proxyPass = if name == "homelable" then "http://$homelable_target" else upstream;
+          proxyPass = if homelable then "http://$homelable_target" else upstream;
           proxyWebsockets = proxy.websockets or false;
           recommendedProxySettings = false;
           extraConfig = ''
-            ${headers}
+            ${appHeaders}
             client_max_body_size ${toString (proxy.uploadMiB or 1)}m;
             proxy_read_timeout ${toString (proxy.timeoutSeconds or 60)}s;
             proxy_send_timeout ${toString (proxy.timeoutSeconds or 60)}s;
             proxy_buffering off;
             proxy_request_buffering off;
-            ${lib.optionalString (name == "homelable") ''
+            ${lib.optionalString homelable ''
               # Homelable skips cookie CSRF validation on bearer requests.
               proxy_set_header Authorization "";
               error_log /dev/null;
@@ -187,7 +196,7 @@ let
         };
       }
       // lib.optionalAttrs (registryAdmin && name == "auth") registry.auth
-      // lib.optionalAttrs gated protected
+      // lib.optionalAttrs gated authLocations
       // lib.optionalAttrs (name == "home") portal.locations
       // lib.optionalAttrs (name == "auth") (
         guide
@@ -374,9 +383,6 @@ in
   enableReload = false;
   commonHttpConfig = ''
     ${lib.optionalString (central && services ? homelable) ''
-      map $ssl_server_name $arbor_homelable_certificate {
-        default fullchain.pem;
-      }
       map $uri $homelable_target {
         default 127.0.0.1:${toString services.homelable.port};
         ~^/(api/|docs|redoc|openapi[.]json$|ws/) 127.0.0.1:3084;
@@ -462,7 +468,25 @@ in
       ]
     )
     // lib.optionalAttrs (!central) (lib.mapAttrs' mediaSite media)
-    // lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) apps
+    // lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) (
+      removeAttrs apps [ "homelable" ]
+    )
+    // lib.optionalAttrs (apps ? homelable) {
+      homelable = site "homelable" apps.homelable.upstreamUrl apps.homelable.proxy;
+      "${apps.homelable.fqdn}" = tls // {
+        locations."/".return = "308 ${apps.homelable.url}$request_uri";
+      };
+      "homelable-http" = {
+        listen = [
+          {
+            inherit addr;
+            port = infrastructure.http;
+          }
+        ];
+        serverName = apps.homelable.fqdn;
+        locations."/".return = "308 ${apps.homelable.url}$request_uri";
+      };
+    }
     // {
       "_" = tls // {
         default = true;
@@ -518,7 +542,12 @@ in
         serverAliases = [
           "${host}.${zone}"
         ]
-        ++ lib.mapAttrsToList (_: s: s.proxyHost) (removeAttrs apps [ "auth" ])
+        ++ lib.mapAttrsToList (_: s: s.proxyHost) (
+          removeAttrs apps [
+            "auth"
+            "homelable"
+          ]
+        )
         ++ lib.optionals (!central) mediaNames;
         locations."/".return = redirect "$host";
       };

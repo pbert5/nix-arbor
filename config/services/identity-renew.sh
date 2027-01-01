@@ -8,9 +8,7 @@ renew=$state/renewal
 # Explicit offline application enrollment has a separate staging area. Scheduled
 # renewals keep requiring exactly the names on the installed certificate.
 if (( $# )); then
-  if [[ $host == r640-0 && $# == 1 && $1 == homelable ]]; then
-    renew=$state/homelable-enrollment
-  elif [[ $host == t320-0 ]]; then
+  if [[ $host == t320-0 ]]; then
     renew=$state/media-enrollment
   else
     exit 1

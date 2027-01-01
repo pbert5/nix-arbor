@@ -19,10 +19,9 @@ commands use the working tree and warn when it is dirty. An explicit
 ./tools/r640/switch
 ```
 
-When the selected revision publishes Homelable, the switch checks its TLS
-enrollment after activation and prepares an offline signing request if needed.
-While enrollment is pending, only Homelable HTTPS is unavailable. See
-[the enrollment procedure](../apps/homelable/README.md).
+When the selected revision publishes Homelable, the switch configures
+its tailnet listener and sign-in providers. The endpoint uses the existing
+R640 gateway certificate. [Homelable rollout](../apps/homelable/README.md#rollout)
 
 `--check` runs preflight only. `--dry-run` builds the exact system closure but
 does not prompt for sudo or activate it. After checking the local hostname
@@ -37,6 +36,11 @@ use the exact command printed by the script, normally:
 ```sh
 sudo nixos-rebuild switch --rollback --flake /home/ash/documents/nix-arbor#r640-0
 ```
+
+For a Homelable origin change, recover with a forward revision that restores
+the prior ingress and both Authentik callback settings together. The live
+Authentik database keeps the provider settings across generation switches.
+See the [web release recovery guide](../apps/README.md#web-services-on-r640-and-t320).
 
 The script also checks the `codex-switch` executable with its supported
 read-only `--help` command and verifies it resolves to the pinned NixOS package

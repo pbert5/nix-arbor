@@ -46,7 +46,8 @@ oauth.OAuth2Provider.objects.filter.return_value.exists.return_value = False
 mapping = oauth.ScopeMapping.objects
 mapping.filter.return_value.first.side_effect = [None, email, email, email]
 mapping.create.return_value = email
-provider = oauth.OAuth2Provider.objects.get.return_value
+clients = oauth.OAuth2Provider.objects.select_for_update.return_value
+provider = clients.get.return_value
 provider.property_mappings.values_list.return_value = [email.pk, mapping.get.return_value.pk]
 def client(**kwargs):
     slug = kwargs["client_id"].removeprefix("arbor-")
@@ -55,7 +56,7 @@ def client(**kwargs):
     provider._redirect_uris = [funcs["redirect"](slug, path)]
     return provider
 
-oauth.OAuth2Provider.objects.get.side_effect = client
+clients.get.side_effect = client
 bootstrap()
 bootstrap()
 namespace["seed"].assert_called_once_with({"ash": "Ash", "madeline": "Madeline"})

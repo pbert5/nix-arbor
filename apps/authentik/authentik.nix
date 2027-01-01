@@ -7,7 +7,7 @@
 let
   state = "/var/lib/arbor-identity/authentik";
   network = "arbor-authentik";
-  zone = config.arbor.services.snapshot.zone;
+  inherit (config.arbor.services.snapshot) zone services;
   homepageOnly = config.arbor.services.identity.homepageOnly or false;
   webSSO = !homepageOnly && config.arbor.services.identity.webSSO;
   media = lib.optionalAttrs (webSSO && config.arbor.services.identity.mediaAccess) (
@@ -75,6 +75,7 @@ let
     export ARBOR_WEB_APPS=${
       lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex // homelable)))
     }
+    ${lib.optionalString webSSO "export ARBOR_HOMELABLE_URL=${lib.escapeShellArg services.homelable.url}"}
     export ARBOR_MEDIA_APPS=${lib.escapeShellArg (builtins.toJSON media)}
     # The standalone bootstrap also works before a host upgrade mounts this blueprint.
     ${lib.optionalString (media != { }) "export ARBOR_MEDIA_BLUEPRINT=$(cat ${mediaBlueprint})"}
@@ -144,7 +145,12 @@ let
               authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
               invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
               mode: forward_single
-              external_host: https://${lib.optionalString (name != "home") "${name}."}${zone}
+              external_host: ${
+                if name == "homelable" then
+                  services.homelable.url
+                else
+                  "https://${lib.optionalString (name != "home") "${name}."}${zone}"
+              }
               intercept_header_auth: false
               skip_path_regex: ""
           - model: authentik_core.application

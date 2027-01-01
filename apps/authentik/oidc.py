@@ -3,6 +3,13 @@ from authentik.providers.oauth2.models import OAuth2Provider, ScopeMapping
 from authentik.crypto.models import CertificateKeyPair
 
 
+LEGACY_HOMELABLE_ORIGIN = "https://homelable.arbor.home.arpa"
+
+
+def homelable_origin():
+    return environ.get("ARBOR_HOMELABLE_URL") or LEGACY_HOMELABLE_ORIGIN
+
+
 def bootstrap_accounts(homelable=False):
     clients = {"romm": "/api/oauth/openid", "grafana": "/login/generic_oauth"}
     mapping_name = "Arbor verified household email"
@@ -32,7 +39,7 @@ def bootstrap_accounts(homelable=False):
         PolicyBinding.objects.get(target=app, group__name="arbor-" + slug, enabled=True,
                                   negate=False, dry_run=False, failure_result=False, expiring=False,
                                   group__is_superuser=False)
-        provider = OAuth2Provider.objects.get(
+        provider = OAuth2Provider.objects.select_for_update().get(
             pk=app.provider_id, name="Arbor OIDC " + slug, client_id="arbor-" + slug,
             client_type="confidential", grant_types=["authorization_code"],
             authorization_flow__slug="default-provider-authorization-implicit-consent",
@@ -42,17 +49,25 @@ def bootstrap_accounts(homelable=False):
             role = grafana_role()
             provider.property_mappings.add(role)
             expected.add(role.pk)
-        if (provider._redirect_uris != [redirect(slug, path)] or not provider.signing_key_id
-                or not provider.include_claims_in_id_token
+        if (not provider.signing_key_id or not provider.include_claims_in_id_token
                 or not provider.client_secret
                 or set(provider.property_mappings.values_list("pk", flat=True)) != expected):
-            raise RuntimeError("Review Arbor OIDC redirect, signing key and email scope")
+            raise RuntimeError("Review Arbor OIDC signing key and email scope")
+        expected_redirects = [redirect(slug, path)]
+        if (slug == "homelable" and provider._redirect_uris != expected_redirects
+                and provider._redirect_uris == [redirect(slug, path, LEGACY_HOMELABLE_ORIGIN)]):
+            provider._redirect_uris = expected_redirects
+            provider.save(update_fields=["_redirect_uris"])
+        if provider._redirect_uris != expected_redirects:
+            raise RuntimeError("Review Arbor OIDC redirect")
         require_verified_identity(app)
 
 
-def redirect(slug, path):
+def redirect(slug, path, origin=None):
+    if origin is None:
+        origin = homelable_origin() if slug == "homelable" else f"https://{slug}.arbor.home.arpa"
     return {"matching_mode": "strict", "redirect_uri_type": "authorization",
-            "url": f"https://{slug}.arbor.home.arpa{path}"}
+            "url": origin + path}
 
 
 def create_clients(clients, email):

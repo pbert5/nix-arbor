@@ -15,7 +15,8 @@ certificates and keys in the layout made by `scripts/arbor-identity-ca` at
 key, its certificate and the public CA in a root-only directory on T320 over
 verified SSH. It switches R640 first and reports whether the sign-in redirect is ready.
 Subsequent starts use the installed files under `/var/lib/arbor-identity`.
-No Nix expression reads private keys. Keep the CA signing key offline.
+Routine Homelable commissioning uses the existing certificate for
+`home.arbor.home.arpa` on tailnet port 3443. Keep the CA signing key offline.
 
 Only R640 runs Homepage. Both DNS servers return R640 for the apex and
 `home`. The old T320 dashboard URL redirects to the apex. T320 still serves

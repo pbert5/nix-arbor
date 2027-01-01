@@ -12,7 +12,7 @@ from authentik.core.models import Application, Group, User
 from authentik.outposts.apps import MANAGED_OUTPOST
 from authentik.outposts.models import Outpost
 from authentik.policies.models import PolicyBinding
-from authentik.providers.proxy.models import ProxyProvider
+from authentik.providers.proxy.models import ProxyProvider, _get_callback_url
 
 
 def bootstrap_web_admins(groups):
@@ -64,7 +64,9 @@ def bootstrap():
     groups = {slug: "arbor-homepage" for slug in names}
     for name, group in web.items():
         slug = f"arbor-{name}"
-        names[slug] = f"{name}.{zone}"
+        names[slug] = (
+            urlsplit(homelable_origin()).netloc if name == "homelable" else f"{name}.{zone}"
+        )
         groups[slug] = f"arbor-{group}"
 
     # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
@@ -91,10 +93,10 @@ def bootstrap():
             raise RuntimeError(f"{file} failed. Check default flows and run a dry run.")
     for slug, host in names.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
-        providers.append(ProxyProvider.objects.get(
-            pk=app.provider_id, name=slug, external_host=f"https://{host}",
-            mode="forward_single", skip_path_regex="", intercept_header_auth=False,
-        ))
+        provider = ProxyProvider.objects.select_for_update().get(
+            pk=app.provider_id, name=slug, mode="forward_single",
+            skip_path_regex="", intercept_header_auth=False,
+        )
         expected = groups[slug]
         constraints = dict(enabled=True, negate=False, dry_run=False, failure_result=False,
                            expiring=False, group__is_superuser=False)
@@ -110,6 +112,20 @@ def bootstrap():
             binding.group = Group.objects.create(name=expected)
             binding.save(update_fields=["group"])
         PolicyBinding.objects.get(target=app, group__name=expected, **constraints)
+        external_host = f"https://{host}"
+        if slug == "arbor-homelable":
+            callbacks = _get_callback_url(external_host)
+            if (provider.external_host == LEGACY_HOMELABLE_ORIGIN
+                    and provider.external_host != external_host
+                    and provider.redirect_uris == _get_callback_url(LEGACY_HOMELABLE_ORIGIN)):
+                provider.external_host = external_host
+                provider.redirect_uris = callbacks
+                provider.save(update_fields=["external_host", "_redirect_uris"])
+            if provider.redirect_uris != callbacks:
+                raise RuntimeError("Review the Homelable forward-auth callbacks")
+        if provider.external_host != external_host:
+            raise RuntimeError(f"Review the external origin for {slug}")
+        providers.append(provider)
     if web:
         if any(group.roles.exists() or group.parents.exists()
                for group in Group.objects.filter(name__in=set(groups.values()))):

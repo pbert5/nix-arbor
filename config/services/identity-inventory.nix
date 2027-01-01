@@ -39,6 +39,8 @@ lib.recursiveUpdate inventory (
         dns.enable = true;
         proxy.enable = true;
         proxy.websockets = true;
+        proxy.hostLabel = "home";
+        proxy.port = 3443;
         homepage = {
           enable = true;
           name = "Homelable";

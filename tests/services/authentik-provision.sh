@@ -14,7 +14,7 @@ case $1 in
       *) echo healthy ;;
     esac ;;
   exec)
-    [[ "$*" == *"-e ARBOR_WEB_APPS -e ARBOR_USERS"* ]]
+    [[ "$*" == *"-e ARBOR_WEB_APPS -e ARBOR_HOMELABLE_URL -e ARBOR_USERS"* ]]
     echo "$(cat step)" >> attempts
     grep -qx 'bootstrap' # input must be reopened on every retry
     [[ $(cat step) -ge 4 ]] ;; # healthy, flows still pending on first attempt

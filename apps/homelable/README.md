@@ -1,7 +1,7 @@
 # Homelable
 
 Open [Workspaces → Monitoring](https://arbor.home.arpa/#monitoring), then
-[Homelable](https://homelable.arbor.home.arpa/). The full editor runs on R640.
+[Homelable](https://home.arbor.home.arpa:3443/). The full editor runs on R640.
 The `arbor-homelable` grant is for trusted operators who can change shared
 inventory, see private service names and run scans from the host network.
 Sign-in uses the Arbor gateway and native OIDC with MFA and verified email.
@@ -46,17 +46,11 @@ The existing nginx, Homepage, Grafana and Authentik web bundles still use
 runs without capabilities as UID 65532 and uses the host network to reach
 the private issuer. No Docker socket is mounted.
 
-The R640 switch starts `arbor-homelable-tls.service`. If the installed
-Arbor certificate already covers `homelable.arbor.home.arpa`, the service
-enables Homelable HTTPS. Otherwise it prepares an offline signing request
-under `/var/lib/arbor-identity/homelable-enrollment`. The host switch and
-other HTTPS sites continue while Homelable waits for enrollment.
-
-Use the [offline signer](../../docs/identity-recovery.md#renew-leaf-certificates)
-with the generated files. Retain all installed names and add Homelable. Stage
-the signed leaf as root-owned `signed.pem`, mode 0600, in the enrollment
-directory. The timer checks for it every five minutes. Run
-`sudo systemctl start arbor-homelable-tls.service` to apply it immediately.
+The R640 switch commissions the Homelable endpoint and both sign-in providers
+automatically. Homelable uses the R640 gateway certificate for
+`home.arbor.home.arpa` on tailnet port 3443. The existing Homepage redirect on
+port 443 continues to work. Use the Monitoring link for the current Homelable
+URL.
 
 Run the normal guarded switches from the same clean commit on each host,
 `tools/r640/switch` and `tools/machines/t320-0/switch`. Verify

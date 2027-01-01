@@ -44,6 +44,8 @@ class Inventory(unittest.TestCase):
         self.assertEqual(len([edge for edge in self.graph["edges"] if edge["target"] == node["id"]]), 2)
         self.assertEqual(sync.service(dict(service_name="Desktop", host="https://arbor.home.arpa/desktop/"))["path"],
                          "/desktop/")
+        port_link = sync.service(dict(service_name="Homelable", host="https://home.arbor.home.arpa:3443/"))
+        self.assertEqual(port_link["host"], "https://home.arbor.home.arpa:3443")
         with self.assertRaises(ValueError):
             sync.service(dict(service_name="forged", host="https://untrusted.invalid"))
 

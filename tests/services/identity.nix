@@ -251,34 +251,6 @@ pkgs.runCommand "arbor-identity"
     bootstrap central r640-0
     bootstrap remote t320-0
     if bash ${../../config/services/identity-bootstrap.sh} "$PWD/remote" t320-0 "$PWD/pki" unused "$(id -un)" missing.arbor.home.arpa; then exit 1; fi
-    # Use the service PATH, which contains the renewal tools but no Bash.
-    stage_homelable() {
-      PATH=${
-        lib.makeBinPath (
-          with pkgs;
-          [
-            coreutils
-            diffutils
-            gnused
-            openssl
-            systemd
-            util-linux
-          ]
-        )
-      } \
-        ${pkgs.bash}/bin/bash ${../../apps/homelable/enroll-tls} "$PWD/$1" \
-        "$PWD/enrollment-publish" ${../../config/services/identity-renew.sh}
-    }
-    mkdir app-enrollment enrollment-publish
-    cp central/{ca.pem,key.pem} app-enrollment/
-    openssl x509 -req -in pki/r640-0/request.pem -CA pki/ca.pem -CAkey pki/signing-key.pem \
-      -passin file:pki/signing-password -days 180 -out app-enrollment/fullchain.pem \
-      -extfile <(echo 'subjectAltName=DNS:r640-0.arbor.home.arpa')
-    stage_homelable app-enrollment
-    test -s app-enrollment/homelable-enrollment/request.pem
-    test ! -e enrollment-publish/fullchain.pem
-    stage_homelable central
-    cmp central/fullchain.pem enrollment-publish/fullchain.pem
     test -s central/public/index.html
     test ! -e remote/authentik
     test "$(stat -c %a central/authentik/bootstrap.env)" = 600

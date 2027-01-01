@@ -147,12 +147,6 @@ fi
   unit=arbor-authentik-homepage.service
   before=$(systemctl show --value -p ExecMainStartTimestampMonotonic "$unit" 2>/dev/null || true)
   nixos-rebuild switch --flake "$3"
-  if [[ -f /run/current-system/etc/systemd/system/arbor-homelable-tls.service ]]; then
-    if ! systemctl start arbor-homelable-tls.service ||
-       [[ ! -s /run/arbor-homelable-tls/fullchain.pem ]]; then
-      echo "Homelable HTTPS pending. See journalctl -u arbor-homelable-tls.service." >&2
-    fi
-  fi
   if [[ -f /run/current-system/etc/systemd/system/arbor-bao-bootstrap.service ]]; then
     if systemctl is-active --quiet arbor-bao-bootstrap.service &&
        /run/current-system/sw/bin/arbor-bao-local health | jq -e ".state == \"ready\"" >/dev/null; then

@@ -43,6 +43,8 @@ let
       dns.label = option label name;
       proxy = {
         enable = lib.mkEnableOption "reverse proxy";
+        hostLabel = option (types.nullOr label) null;
+        port = option (types.nullOr port) null;
         websockets = lib.mkEnableOption "WebSockets";
         uploadMiB = option types.ints.positive 512;
         timeoutSeconds = option types.ints.positive 3600;
@@ -84,18 +86,24 @@ let
   names = builtins.attrNames;
   values = builtins.attrValues;
   labels = [ "home" ] ++ mediaNames ++ names hosts ++ mapAttrsToList (_: s: s.dns.label) services;
-  ports = infrastructure // mapAttrs (_: s: s.port) services;
+  dedicatedProxies = filterAttrs (_: s: s.proxy.enable && s.proxy.port != null) services;
+  ports =
+    infrastructure
+    // mapAttrs (_: s: s.port) services
+    // lib.mapAttrs' (name: s: lib.nameValuePair "${name}-ingress" s.proxy.port) dedicatedProxies;
   eligible = filterAttrs (_: s: s.enable && builtins.elem network s.networks) services;
   published = mapAttrs (
     name: s:
     let
       appScheme = if homepageOnly && name != "auth" then "http" else scheme;
       fqdn = "${s.dns.label}.${zone}";
+      proxyHost = "${if s.proxy.hostLabel == null then s.dns.label else s.proxy.hostLabel}.${zone}";
+      proxyPort = lib.optionalString (s.proxy.port != null) ":${toString s.proxy.port}";
       endpoint = address: "${s.protocol}://${address}:${toString s.port}";
       directUrl = endpoint hosts.${s.host};
       url =
         if s.dns.enable && s.proxy.enable then
-          "${appScheme}://${fqdn}"
+          "${appScheme}://${proxyHost}${proxyPort}"
         else if s.dns.enable then
           endpoint fqdn
         else
@@ -106,9 +114,18 @@ let
       inherit name url;
       appScheme = if homepageOnly && name != "auth" then "http" else scheme;
       fqdn = if s.dns.enable then fqdn else null;
-      proxyHost = if s.proxy.enable then fqdn else null;
+      proxyHost = if s.proxy.enable then proxyHost else null;
       directUrl = if s.direct then directUrl else null;
-      healthUrl = (if s.direct then directUrl else "${appScheme}://${fqdn}") + s.healthPath;
+      healthUrl =
+        (
+          if s.direct then
+            directUrl
+          else if s.proxy.enable then
+            url
+          else
+            "${appScheme}://${fqdn}"
+        )
+        + s.healthPath;
       upstreamUrl = endpoint s.upstream;
     }
   ) eligible;
@@ -135,6 +152,14 @@ assert valid (
   lib.allUnique (names infrastructure ++ names services) && lib.allUnique (values ports)
 ) "duplicate port reservation";
 assert valid (hosts ? ${cfg.homepageHost}) "unknown Homepage host";
+assert valid (lib.all
+  (
+    s:
+    s.proxy.hostLabel == null
+    || (s.proxy.port != null && (records.${s.proxyHost} or null) == [ hosts.${s.host} ])
+  )
+  (values published)
+) "alternate ingress hostname must resolve to the service host and have a dedicated port";
 assert valid (lib.allUnique (values hosts)) "duplicate host address";
 assert valid (
   network != "tailscale"

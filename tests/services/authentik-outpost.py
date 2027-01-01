@@ -15,11 +15,11 @@ from authentik.providers.oauth2.models import AuthorizationCode
 from authentik.providers.proxy.models import ProxyProvider
 
 
-def test_outpost():
-    host = "arbor.home.arpa"
+def test_outpost(host, provider_name):
     server = "http://" + environ["LAB"] + "-server:9000/outpost.goauthentik.io/"
+    origin = "https://" + host
     headers = {"Host": host, "X-Forwarded-Host": host, "X-Forwarded-Proto": "https",
-               "X-Original-URL": "https://" + host + "/"}
+               "X-Forwarded-Port": str(urlsplit(origin).port or 443), "X-Original-URL": origin + "/"}
 
     def visit(path, params=None):
         response = requests.get(server + path, params=params, headers=headers,
@@ -28,14 +28,15 @@ def test_outpost():
         headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in response.cookies.items())
         return response
 
-    start = visit("start")
+    start = visit("start", {"rd": origin + "/"})
     assert start.status_code == 302
     params = parse_qs(urlsplit(start.headers["Location"]).query)
     user = User.objects.get(username="akadmin")
     browser = Client()
     browser.force_login(user)
     login, _ = AuthenticatedSession.objects.get_or_create(user=user, session_id=browser.session.session_key)
-    provider = ProxyProvider.objects.get(name="arbor-home", client_id=params["client_id"][0])
+    provider = ProxyProvider.objects.get(name=provider_name, client_id=params["client_id"][0])
+    assert params["redirect_uri"] == [origin + "/outpost.goauthentik.io/callback?X-authentik-auth-callback=true"]
     code = AuthorizationCode.objects.create(
         user=user, provider=provider, auth_time=now(), code=uuid4().hex,
         expires=now() + timedelta(minutes=1), scope=params["scope"][0].split(),
@@ -48,8 +49,9 @@ def test_outpost():
     assert auth.headers["X-Authentik-Uid"] == data["sub"] == user.uid
     assert data["sid"] == hash_session_key(login.session_id)
     assert "authentik Admins" in auth.headers["X-Authentik-Groups"].split("|")
-    print("OUTPOST=" + json.dumps(dict(
-        username=auth.headers["X-Authentik-Username"], uid=data["sub"], sid=data["sid"])))
+    return dict(username=auth.headers["X-Authentik-Username"], uid=data["sub"], sid=data["sid"])
 
 
-test_outpost()
+home = test_outpost("arbor.home.arpa", "arbor-home")
+test_outpost(urlsplit(environ["ARBOR_HOMELABLE_URL"]).netloc, "arbor-homelable")
+print("OUTPOST=" + json.dumps(home))

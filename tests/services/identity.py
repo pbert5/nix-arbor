@@ -127,12 +127,14 @@ context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None, accept="*/*"):
+def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None, accept="*/*",
+            authority=None):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
+    authority = authority or host
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
-        conn.request(method, path, headers={"Accept": accept, "Cookie": cookie,
+        conn.request(method, path, headers={"Host": authority, "Accept": accept, "Cookie": cookie,
                                           "X-MCP-Service-Key": "forged", "X-Api-Key": "fixture", "X-Api-User": "3",
                                           "X-Arbor-Session": "1", "X-Arbor-Uid": "forged",
                                           "X-Arbor-Username": "forged", "X-Arbor-Groups": "forged", "X-Arbor-Subject": "forged",
@@ -163,7 +165,7 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
         elif expected == 302 and name == "plex" and cookie == "media":
             assert response.headers["Location"] == "https://plex.arbor.home.arpa/web/index.html"
         elif expected == 302:
-            assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
+            assert response.headers["Location"].startswith(f"https://{authority}/outpost.goauthentik.io/start?")
         conn.close()
         return response.headers
 
@@ -400,7 +402,10 @@ try:
             assert "proxy_cookie_flags ~ secure;" in conf
         assert all(line.strip().startswith("listen " + cfg["ip"] + ":")
                    for line in conf.splitlines() if line.strip().startswith("listen "))
+        homelable_port = 23446
+        homelable_authority = "home.arbor.home.arpa:3443"
         conf = (conf.replace(cfg["ip"] + ":443", f"127.0.0.1:{port}")
+                .replace(cfg["ip"] + ":3443", f"127.0.0.1:{homelable_port}")
                 .replace(cfg["ip"] + ":80", f"127.0.0.1:{23080+i}")
                 .replace("https://100.110.27.100", "https://127.0.0.1:23443")
                 .replace("100.97.17.20", "127.0.0.1")
@@ -413,8 +418,6 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
-        homelable_tls = root / "homelable-tls"
-        conf = conf.replace("/run/arbor-homelable-tls", str(homelable_tls))
         conf = conf.replace("127.0.0.1:19099", f"127.0.0.1:{depot_https.server_port}")
         for upstream in (3080, 3081, 3082, 3083, 3084, 3200, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
@@ -445,14 +448,15 @@ try:
         request(port, "home", "/?a=1", "", 308)
         if not i:
             if web:
-                try:
-                    request(port, "homelable", "/", "", 302)
-                except ssl.SSLError:
-                    pass
-                else:
-                    raise AssertionError("Homelable accepted TLS before enrollment")
-                homelable_tls.mkdir()
-                (homelable_tls / "fullchain.pem").symlink_to(root / "pki/r640-0/fullchain.pem")
+                headers = request(homelable_port, "home", "/", "", 302, authority=homelable_authority)
+                assert headers["Location"].endswith("?rd=https://" + homelable_authority + "/")
+                request(homelable_port, "r640-0", "/", "", 421)
+                connection = http.client.HTTPConnection("127.0.0.1", 23080, timeout=4)
+                connection.request("GET", "/?a=1", headers={"Host": "homelable.arbor.home.arpa"})
+                response = connection.getresponse()
+                assert response.status == 308
+                assert response.headers["Location"] == "https://" + homelable_authority + "/?a=1"
+                connection.close()
             request(port, "auth", "/trust/", "", 200)
             test_recovery(port)
             request(port, "", "/", "yes", 200, method="HEAD")
@@ -532,10 +536,12 @@ try:
                     assert "X-Arbor-Homelable" not in headers
                 if web:
                     headers = request(port, name, "/", "all-apps", 200, "HEAD")
-                    assert json.loads(headers["X-Arbor-Homelable"])[0]["href"] == "https://homelable.arbor.home.arpa"
+                    assert json.loads(headers["X-Arbor-Homelable"])[0]["href"] == "https://" + homelable_authority
                     for path in ("/", "/api/v1/designs"):
-                        request(port, "homelable", path, "no", 403)
-                        request(port, "homelable", path, "all-apps", 200)
+                        request(homelable_port, "home", path, "no", 403, authority=homelable_authority)
+                        request(homelable_port, "home", path, "all-apps", 200, authority=homelable_authority)
+                        assert calls[-1]["X-Forwarded-Host"] == homelable_authority
+                        assert calls[-1]["X-Forwarded-Port"] == "3443"
                         assert "X-MCP-Service-Key" not in calls[-1]
                 sections = {"Media": "media", "Requests": "media-requests",
                             "MediaAdmin": "media-admins", "PrivateMedia": "whisparr"}
