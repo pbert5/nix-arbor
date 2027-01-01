@@ -190,100 +190,102 @@ in
     fi
   '';
   systemd = {
-    services.arbor-bao-bootstrap = {
-      description = "Commission or reopen the R640 OpenBao vault";
-      wantedBy = [
-        "multi-user.target"
-        "arbor-bao.service"
-      ];
-      requires = [ "arbor-bao.service" ];
-      after = [ "arbor-bao.service" ];
-      partOf = [ "arbor-bao.service" ];
-      path = [
-        runtime
-        pkgs.systemd
-        pkgs.util-linux
-        pkgs.bash
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        StateDirectory = "arbor-bao-custody";
-        StateDirectoryMode = "0700";
-        UMask = "0077";
-        LimitCORE = 0;
-        ProtectHome = true;
-        ProtectSystem = "strict";
-        ReadWritePaths = [
-          "/var/lib/arbor-bao-local"
-          "/var/lib/systemd"
-          "/run"
-        ];
-        PrivateTmp = true;
-        NoNewPrivileges = true;
-        TimeoutStartSec = "240s";
-        ExecStart = "${pkgs.python3}/bin/python3 -I ${./bao-bootstrap.py}";
-      };
-    };
     tmpfiles.rules = [ "d /var/lib/arbor-bao-proof 0750 root ${slot} -" ];
-    services.${slot} = {
-      unitConfig.ConditionFileNotEmpty = verifier;
-      serviceConfig = {
-        Type = "notify";
-        NotifyAccess = "all";
-        User = slot;
-        Group = slot;
-        TimeoutStartSec = "10s";
-        PrivateNetwork = true;
-        NoNewPrivileges = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateTmp = true;
-        LimitCORE = 0;
-        StandardOutput = "null";
-        StandardError = "null";
+    services = {
+      arbor-bao-bootstrap = {
+        description = "Commission or reopen the R640 OpenBao vault";
+        wantedBy = [
+          "multi-user.target"
+          "arbor-bao.service"
+        ];
+        requires = [ "arbor-bao.service" ];
+        after = [ "arbor-bao.service" ];
+        partOf = [ "arbor-bao.service" ];
+        path = [
+          runtime
+          pkgs.systemd
+          pkgs.util-linux
+          pkgs.bash
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          StateDirectory = "arbor-bao-custody";
+          StateDirectoryMode = "0700";
+          UMask = "0077";
+          LimitCORE = 0;
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [
+            "/var/lib/arbor-bao-local"
+            "/var/lib/systemd"
+            "/run"
+          ];
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+          TimeoutStartSec = "240s";
+          ExecStart = "${pkgs.python3}/bin/python3 -I ${./bao-bootstrap.py}";
+        };
       };
-      script = ''
-        ${proof} check < "$CREDENTIALS_DIRECTORY/arbor"
-        ${pkgs.systemd}/bin/systemd-notify --ready
-        exec ${pkgs.coreutils}/bin/sleep infinity
-      '';
-    };
+      ${slot} = {
+        unitConfig.ConditionFileNotEmpty = verifier;
+        serviceConfig = {
+          Type = "notify";
+          NotifyAccess = "all";
+          User = slot;
+          Group = slot;
+          TimeoutStartSec = "10s";
+          PrivateNetwork = true;
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          LimitCORE = 0;
+          StandardOutput = "null";
+          StandardError = "null";
+        };
+        script = ''
+          ${proof} check < "$CREDENTIALS_DIRECTORY/arbor"
+          ${pkgs.systemd}/bin/systemd-notify --ready
+          exec ${pkgs.coreutils}/bin/sleep infinity
+        '';
+      };
 
-    # Observe independent authenticated UTC samples. Keep the host's
-    # timesyncd configuration and never step its clock from this service.
-    services.arbor-clock = {
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RuntimeDirectory = "arbor-clock";
-        RuntimeDirectoryPreserve = true;
-        TimeoutStartSec = "40s";
-        CapabilityBoundingSet = "";
-        NoNewPrivileges = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        ProtectClock = true;
-        PrivateTmp = true;
+      # Observe independent authenticated UTC samples. Keep the host's
+      # timesyncd configuration and never step its clock from this service.
+      arbor-clock = {
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RuntimeDirectory = "arbor-clock";
+          RuntimeDirectoryPreserve = true;
+          TimeoutStartSec = "40s";
+          CapabilityBoundingSet = "";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectClock = true;
+          PrivateTmp = true;
+        };
+        script = ''
+          set -euo pipefail
+          check_source() {
+            ${pkgs.chrony}/bin/chronyd -Q -d -t 15 "server $1 nts iburst" "maxdistance 3" 2>&1 |
+              ${pkgs.gawk}/bin/awk '
+                $2 == "System" && $3 == "clock" && $4 == "wrong" && $5 == "by" &&
+                $6 ~ /^-?[0-9]+[.][0-9]+$/ && $6 > -5 && $6 < 5 && $7 == "seconds" { ok = 1 }
+                END { exit !ok }
+              '
+          }
+          if check_source time.cloudflare.com && check_source sth1.nts.netnod.se; then
+            ${pkgs.coreutils}/bin/touch ${witness}
+          else
+            ${pkgs.coreutils}/bin/rm -f ${witness}
+            echo "Arbor delivery suspended until both NTS sources verify UTC." >&2
+          fi
+        '';
       };
-      script = ''
-        set -euo pipefail
-        check_source() {
-          ${pkgs.chrony}/bin/chronyd -Q -d -t 15 "server $1 nts iburst" "maxdistance 3" 2>&1 |
-            ${pkgs.gawk}/bin/awk '
-              $2 == "System" && $3 == "clock" && $4 == "wrong" && $5 == "by" &&
-              $6 ~ /^-?[0-9]+[.][0-9]+$/ && $6 > -5 && $6 < 5 && $7 == "seconds" { ok = 1 }
-              END { exit !ok }
-            '
-        }
-        if check_source time.cloudflare.com && check_source sth1.nts.netnod.se; then
-          ${pkgs.coreutils}/bin/touch ${witness}
-        else
-          ${pkgs.coreutils}/bin/rm -f ${witness}
-          echo "Arbor delivery suspended until both NTS sources verify UTC." >&2
-        fi
-      '';
     };
     timers.arbor-clock = {
       wantedBy = [ "timers.target" ];
