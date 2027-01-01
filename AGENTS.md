@@ -122,10 +122,20 @@ An explicit user instruction such as “land in main” or “merge into main”
 authorizes the local merge into `main` for that task. Once required checks
 and reviews pass, merge and verify without asking again. The same applies
 to any other named local target. An issue contract can also grant merge
-authority. A local merge instruction does not authorize a push, release,
-deployment, destructive migration, credential/account change, or physical
-actuation. Each requires separate authorization. An open PR or pending
-human review is not itself a failure.
+authority. An open PR or pending human review is not itself a failure.
+
+## Deploy requested changes by default
+
+When the operator requests a deployable change, that request authorizes
+deployment unless the operator opts out or asks to wait. Deploy the requested
+change as soon as required checks and review pass, without asking again.
+Use the guarded workflow for the affected app or host, then verify the live
+version, health and affected route or behavior. Report what went live and
+any verification limits. If blocked, give the exact blocker and next action.
+
+Keep deployment scoped to the request. Git pushes, publishing releases,
+destructive migrations, credential or account changes and physical actuation
+still require separate authorization.
 
 ## Change and handoff expectations
 
@@ -143,8 +153,8 @@ human review is not itself a failure.
   branch, verifies the merged base, then removes its clean worktree and stale
   merged local agent branch. Stop at a committed handoff instead when
   validation fails, work is incomplete, conflicts remain, coordination or
-  review is required, deployment approval is needed, the base is unclear, or
-  the merge could overwrite newer work.
+  review is required, the base is unclear, or the merge could overwrite
+  newer work.
 - After merging, inspect `git status` and a recent `git log --graph`, then rerun
   the relevant validation against the merged base. Never treat a successful
   merge exit code as sufficient.

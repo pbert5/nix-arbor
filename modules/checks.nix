@@ -94,6 +94,10 @@ in
         '';
       }
       // lib.optionalAttrs (system == "x86_64-linux") {
+        arbor-developer-apps = import ../tests/services/developer-apps.nix {
+          inherit lib pkgs;
+          host = config.flake.nixosConfigurations.r640-0;
+        };
         arbor-annex-vm = import ../tests/services/annex-vm.nix { inherit pkgs; };
         arbor-observability-vm = inputs.arbor-observability.checks.${system}.vm;
         arbor-crowdsec-vm = import ../tests/observability/crowdsec.nix { inherit pkgs; };
