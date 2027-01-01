@@ -56,8 +56,8 @@ Switch R640 first to provision the T320 Authentik provider, then T320.
 On hosts that previously served Homepage from T320, the bootstrap moves
 the original T320 proxy binding to a new `arbor-annex` group. It preserves
 Homepage membership and stops on conflicting group or policy state.
-Give only trusted operators `arbor-annex`. The built-in `akadmin` receives
-this group and all other gateway groups during provisioning. No other
+Give only trusted operators `arbor-annex`. The pinned administrators `ash` and
+`akadmin` receive all gateway groups during provisioning. No other
 administrators receive automatic membership. Members also need
 `arbor-homepage` to use Homepage and its R640 host alias. The cards open
 [R640](https://r640-0.arbor.home.arpa/annex/) and

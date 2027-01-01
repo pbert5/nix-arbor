@@ -6,6 +6,8 @@ profile. **Security settings** opens credentials, where you can register
 another factor and create recovery codes. **Active sessions** lets you
 review signed-in devices.
 
+For [Registry administration](registry-admin.md), choose **Manage Registry**.
+
 ## Give a person access
 
 1. Find the existing person in Authentik under **Directory → Users**, or
@@ -57,10 +59,11 @@ superusers may bypass provider policies and cannot serve as denial fixtures.
 | Homepage and R640 alias | Login redirect, API 401 | `arbor-homepage` opens account and certificate links | Without Homepage access both hosts deny entry | Check verified name on both hosts |
 | Depot, launcher and Munda | Login required | `arbor-warhammer` shows all three, local rules still apply | No cards, all three gateways deny data | Cards require the same group, verify app-local permissions |
 | Grafana, Registry and Coordination | Login required | `arbor-grafana` shows dashboards and aggregate counts, verify native Viewer login | No links, stats 403, direct gateway denied | Same card grant, check actual Grafana role |
+| Manage Registry | Login required | No access | Direct requests denied | Pinned `ash` and `akadmin` verify a passkey at entry and for each write |
 | Git-annex on R640 and T320 | Login required | `arbor-annex` shows both full webapps | No cards or webapp access | Same explicit group required |
-| Media and Requests | Login required | `arbor-media` shows the four libraries and `arbor-media-requests` shows Seerr independently | No corresponding cards or gateways | `akadmin` receives both groups |
-| Media administration | Login required | `arbor-media-admins` shows ten tools | No cards or gateway access | `akadmin` receives this group |
-| Private media | Login required | `arbor-whisparr` alone shows Whisparr and its separate queue | Household and media admin groups grant no private access | `akadmin` receives this separate grant |
+| Media and Requests | Login required | `arbor-media` shows the four libraries and `arbor-media-requests` shows Seerr independently | No corresponding cards or gateways | Both pinned administrators receive both groups |
+| Media administration | Login required | `arbor-media-admins` shows ten tools | No cards or gateway access | Both pinned administrators receive this group |
+| Private media | Login required | `arbor-whisparr` alone shows Whisparr and its separate queue | Household and media admin groups grant no private access | Both pinned administrators receive this separate grant |
 | RomM on T320 | Login required | `arbor-romm` shows library link, verify correct user, saves and role after login | No card, gateway denied | Same card grant, check native role separately |
 | Authentik administration, Hosts and CrowdSec | No cards, widget API 401 | Ordinary users have no admin tools | No links, alerts and bans 403 even for `arbor-administrators` alone | Exact `authentik Admins` membership shows tools and aggregate counts |
 

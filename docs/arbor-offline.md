@@ -4,37 +4,23 @@ This opt-in profile installs the Registry runtime and transport, local Bao, the 
 
 ## Build and reproduce
 
-Use clean standalone Registry and Manager integration trees. Set `G` and `T` to their absolute paths or use the defaults below. Run from this root candidate in Bash, with KVM, enough disk space for both host closures and three guests, and no concurrent VM suite. Capture the root SHA and component tuple before running.
+Run from the clean root checkout with KVM and enough space for both
+host closures and four guests. Use the published revisions pinned in
+`flake.lock`. No local component overrides are required.
 
 ```bash
 set -euo pipefail
-workspace=$(dirname "$(git worktree list --porcelain | sed -n '1s/^worktree //p')")
-G=${G:-$workspace/arbor-registry/.worktrees/bao-integrate}
-T=${T:-$workspace/arbor-manager/.worktrees/bao-tuis-withdrawal}
-test "$(git -C "$G" rev-parse HEAD)" = 4729ef26f99c826e8c915217c9d2ae3ff279e72b
-test "$(git -C "$T" rev-parse HEAD)" = 5f7e3d87ae2d169fa04ed33bc555d97beb58dfb1
-for tree in . "$G" "$T"; do
-  test -z "$(git -C "$tree" status --porcelain)"
-  git -C "$tree" rev-parse HEAD
-done
-opts=(--no-write-lock-file
-  --override-input arbor-registry "git+file://$G?rev=$(git -C "$G" rev-parse HEAD)"
-  --override-input arbor-manager "git+file://$T?rev=$(git -C "$T" rev-parse HEAD)")
-nix flake metadata --json "${opts[@]}" | jq '.locks.nodes | .["arbor-registry"].locked, .["arbor-manager"].locked'
-nix eval "${opts[@]}" --json .#nixosConfigurations.r640-0.config.cluster.baoDelivery.enable | jq -e '. == true'
-nix develop "${opts[@]}" -c bash tests/arbor-registry/lifecycle.sh
-nix build "${opts[@]}" --no-link .#checks.x86_64-linux.arbor-offline.driver
-nix build "${opts[@]}" --offline --no-link -L .#checks.x86_64-linux.arbor-offline
-nix build "${opts[@]}" --no-link -L .#checks.x86_64-linux.arbor-r640-bao
-nix build "${opts[@]}" --no-link -L .#checks.x86_64-linux.arbor-installed-tuis
-nix flake check "${opts[@]}" --max-jobs 1
-nix build "${opts[@]}" --no-link --print-out-paths .#nixosConfigurations.{r640-0,eVolver}.config.system.build.toplevel
+test -z "$(git status --porcelain)"
+git rev-parse HEAD
+jq -e '.nodes["arbor-registry"].locked.rev == "4729ef26f99c826e8c915217c9d2ae3ff279e72b" and
+       .nodes["arbor-manager"].locked.rev == "5f7e3d87ae2d169fa04ed33bc555d97beb58dfb1"' flake.lock
+nix eval --json .#nixosConfigurations.r640-0.config.cluster.baoDelivery.enable | jq -e '. == true'
+nix build --no-link -L .#checks.x86_64-linux.{arbor-registry-admin,arbor-registry-web,arbor-r640-bao,arbor-installed-tuis,arbor-offline}
+nix flake check --keep-going
+nix build --no-link --print-out-paths .#nixosConfigurations.{r640-0,eVolver}.config.system.build.toplevel
 ```
 
-The Registry pairing work at `8fabfd7` overlaps this candidate. The integrated
-version adds route, approval and transport handling on the same paths.
-The pgAdmin work at `3ab0258` supplies no required signing operation.
-Neither separate head is merged here.
+See [Registry administration](registry-admin.md) for activation and acceptance checks.
 
 Use `--rebuild` for fresh execution when the VM result is already cached. Run Registry's runtime, existing-root-pair and registry-runtime-vm checks separately for fresh enrollment, authenticated probe traffic, and account migration and reversal. Run both component flake checks. Record cache reuse, test failures and incompatible systems separately. The test VLAN has no uplink. Gamma is an unauthorized delivery peer and hosts the temporary mailbox. Stop it before recovery. An additional networkless guest, Omega, holds the recovery keys and independent watermark. Only public recipients and encrypted bundles traverse the trusted test exchange. The operator-code relay models a private channel between cooperating test operators. Never use this relay, the test clock witness or the test recovery exchange on live machines.
 

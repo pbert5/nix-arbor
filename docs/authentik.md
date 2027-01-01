@@ -106,7 +106,8 @@ Existing usernames, including disabled accounts, are skipped. Linux passwords,
 SSH keys and system privileges stay local. The existing verified email scope
 marks an initialized installation, including the earlier manual rollout.
 Subsequent runs validate the clients without reseeding deleted or renamed
-users, restoring revoked grants or replacing verified email claims. Restore
+users or replacing verified email claims. Provisioning restores gateway grants
+for the two pinned web administrators. Other revoked grants stay revoked. Restore
 incomplete identity state from backup before retrying a failed check.
 
 Manage accounts and additional group grants in **Directory → Users**.
