@@ -111,13 +111,18 @@ def take(identity, token):
     return entry[2:]
 
 
-def revoke(window):
+def revoke(window, identity=None):
+    # A live denial applies across tabs for this outpost session.
     with LOCK:
-        entry = WINDOWS.pop(window, None)
-        if entry:
-            for challenge, pending in list(PENDING.items()):
-                if pending[-1] == window or (pending[2] == "entry" and pending[1] == entry[1]):
-                    del PENDING[challenge]
+        owner = WINDOWS.get(window, (None, identity))[1]
+        if owner is None:
+            return
+        for key, (_, user) in list(WINDOWS.items()):
+            if user == owner:
+                del WINDOWS[key]
+        for challenge, pending in list(PENDING.items()):
+            if pending[1] == owner:
+                del PENDING[challenge]
 
 
 def dispatch(identity, route, packet, body=b"", window=""):
@@ -125,7 +130,7 @@ def dispatch(identity, route, packet, body=b"", window=""):
         return authorized(identity, route, packet, body, window)
     except Refusal as exc:
         if exc.status == 403:
-            revoke(window)
+            revoke(window, identity if route in ("entry", "unlock") else None)
         raise
 
 

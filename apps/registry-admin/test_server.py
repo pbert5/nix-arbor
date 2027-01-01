@@ -51,6 +51,22 @@ class WindowTests(unittest.TestCase):
                 self.send("activity")
             self.window = self.unlock()
 
+    def test_denial_ends_other_tabs_and_challenges(self):
+        original = self.window
+        self.window = self.unlock()
+        pending = self.preview()
+        entry = self.send("entry")["challenge"]
+        self.verify.return_value = False
+        self.window, other = original, self.window
+        with self.assertRaises(server.Refusal):
+            self.send("activity")
+        self.verify.return_value = True
+        self.window = other
+        with self.assertRaises(server.Refusal):
+            self.send("activity")
+        self.assertNotIn(pending, server.PENDING)
+        self.assertNotIn(entry, server.PENDING)
+
     def test_preview_bound_to_window_and_purpose(self):
         challenge = self.preview()
         self.window = self.unlock()
