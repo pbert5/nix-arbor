@@ -3,12 +3,11 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import textwrap
-
+from pathlib import Path
 
 POOLS = (Path("/mypool"), Path("/big"), Path("/fast"))
 
@@ -46,6 +45,7 @@ def choose(title, rows, context=""):
     ]
     result = subprocess.run(
         args,
+        check=False,
         input="".join(lines),
         text=True,
         stdout=subprocess.PIPE,
@@ -64,7 +64,7 @@ def query(*args):
 
 
 def run(*args):
-    result = subprocess.run(["rclone", *args])
+    result = subprocess.run(["rclone", *args], check=False)
     if result.returncode:
         print(f"rclone stopped with exit code {result.returncode}. See the message above.")
         return False
