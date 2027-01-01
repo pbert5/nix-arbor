@@ -145,4 +145,8 @@ func TestBuiltDesktopsPersistentHome(t *testing.T) {
 	check("first", "xpra", `test ! -e "$HOME/temporary"`)
 	action("first", "start/xpra-admin")
 	check("first", "xpra-admin", saved)
+	action("first", "start/selkies-admin")
+	check("first", "selkies-admin", saved)
+	check("first", "selkies-admin", `touch "$HOME/concurrent"`)
+	check("first", "xpra-admin", `test -f "$HOME/concurrent"`)
 }

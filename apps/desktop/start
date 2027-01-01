@@ -3,21 +3,26 @@ set -eu
 mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 cd "$HOME"
 export DISPLAY=:20
-# Debian's minimal install has no desktop-base wallpaper.
-output=screen
-if [ "$1" = guacamole ]; then output=VNC-0; fi
+# Seed both displays once, even when two clients start together.
 xfconf="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$xfconf"
-if [ ! -e "$xfconf/xfce4-desktop.xml" ]; then
-    cat >"$xfconf/xfce4-desktop.xml" <<XML
+config="$xfconf/xfce4-desktop.xml"
+if [ ! -e "$config" ]; then
+    seed=$(mktemp "$xfconf/.wallpaper.XXXXXXXX")
+    cat >"$seed" <<'XML'
 <channel name="xfce4-desktop" version="1.0">
   <property name="backdrop" type="empty"><property name="screen0" type="empty">
-    <property name="monitor$output" type="empty"><property name="workspace0" type="empty">
+    <property name="monitorscreen" type="empty"><property name="workspace0" type="empty">
+      <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+    </property></property>
+    <property name="monitorVNC-0" type="empty"><property name="workspace0" type="empty">
       <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
     </property></property>
   </property></property>
 </channel>
 XML
+    ln -T "$seed" "$config" || test -e "$config"
+    rm "$seed"
 fi
 if [ "$1" = guacamole ]; then
     Xtigervnc "$DISPLAY" -geometry 1440x900 -depth 24 -rfbport 5900 -localhost yes -SecurityTypes None -nolisten tcp &
