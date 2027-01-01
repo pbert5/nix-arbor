@@ -142,7 +142,49 @@ in
       group = slot;
     };
   };
+  # Authorize first initialization only during a real switch. Also run on
+  # unchanged generations, where NixOS normally skips unchanged oneshots.
+  system.activationScripts.arbor-bao-bootstrap.text = ''
+    if [ "''${NIXOS_ACTION:-}" = switch ]; then
+      touch /run/arbor-bao-switch
+      echo arbor-bao-bootstrap.service >> /run/nixos/activation-restart-list
+    fi
+  '';
   systemd = {
+    services.arbor-bao-bootstrap = {
+      description = "Commission or reopen the R640 OpenBao vault";
+      wantedBy = [
+        "multi-user.target"
+        "arbor-bao.service"
+      ];
+      requires = [ "arbor-bao.service" ];
+      after = [ "arbor-bao.service" ];
+      partOf = [ "arbor-bao.service" ];
+      path = [
+        runtime
+        pkgs.systemd
+        pkgs.bash
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        StateDirectory = "arbor-bao-custody";
+        StateDirectoryMode = "0700";
+        UMask = "0077";
+        LimitCORE = 0;
+        ProtectHome = true;
+        ProtectSystem = "strict";
+        ReadWritePaths = [
+          "/var/lib/arbor-bao-local"
+          "/var/lib/systemd"
+          "/run"
+        ];
+        PrivateTmp = true;
+        NoNewPrivileges = true;
+        TimeoutStartSec = "240s";
+        ExecStart = "${pkgs.python3}/bin/python3 -I ${./bao-bootstrap.py}";
+      };
+    };
     tmpfiles.rules = [ "d /var/lib/arbor-bao-proof 0750 root ${slot} -" ];
     services.${slot} = {
       unitConfig.ConditionFileNotEmpty = verifier;
