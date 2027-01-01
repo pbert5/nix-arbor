@@ -45,7 +45,7 @@ def unlock(actor):
 
 
 for route in ("overview", "read", "activity", "preview", "apply"):
-    request(route, {}, expected=403)
+    request(route, dict(challenge="fixture", assertion={}), expected=403)
 unlock("ash")
 access["akadmin"] = access["ash"]
 request("overview", {}, actor="akadmin", expected=403)
