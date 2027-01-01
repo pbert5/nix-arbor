@@ -30,7 +30,10 @@ case "$1:$3" in
   show:--property=ActiveState)
     if [[ -e $fixture/restarted && ${failed_after:-} == "$2" ]]; then echo failed; else echo "${active:-active}"; fi ;;
   show:--property=UnitFileState) echo enabled ;;
-  show:--property=User) echo arbor-registry ;;
+  show:--property=MainPID) if [[ $2 == arbor-registry.service ]]; then echo 11; else echo 12; fi ;;
+  show:--property=Group) echo arbor-registry ;;
+  show:--property=User)
+    if [[ $2 == arbor-registry.service ]]; then echo arbor-registry; else echo "${transport_user:-arbor-registry}"; fi ;;
   show:--property=StateDirectory) echo "${state_dir:-${2%.service}-canary-v1}" ;;
   show:--property=LoadState) echo masked ;;
   show:--property=ExecStart)
@@ -38,7 +41,7 @@ case "$1:$3" in
     echo "{ path=$bin/arbor-registryd ; argv[]=$bin/arbor-registryd --config=/etc/arbor-registry/config.json ; }" ;;
   show:--property=EnvironmentFiles) echo "${environment_file:-}" ;;
   show:--property=UnsetEnvironment) echo ;;
-  show:--property=Environment) echo 'ARBOR_REGISTRY_STATE_DIR=/var/lib/arbor-registry-transport-canary-v1 ARBOR_REGISTRY_LISTEN= ARBOR_REGISTRY_BOOTSTRAP_PEERS= ARBOR_REGISTRY_DATABASE_ADDRESSES={} ARBOR_REGISTRY_REALM_ID=nix-arbor-live-v1 ARBOR_REGISTRY_PROTOCOL_EPOCH=1 ARBOR_REGISTRY_SOCKET=/run/arbor-registry-transport/transport.sock ARBOR_REGISTRY_SOCKET_TOKEN_FILE=/run/arbor-registry/socket-token' ;;
+  show:--property=Environment) echo 'ARBOR_REGISTRY_STATE_DIR=/var/lib/arbor-registry-transport-canary-v1 '"${profile_env:-}"' ARBOR_REGISTRY_LISTEN='"${test_listen:-}"' ARBOR_REGISTRY_BOOTSTRAP_PEERS='"${test_peer:-}"'  ARBOR_REGISTRY_DATABASE_ADDRESSES={} ARBOR_REGISTRY_REALM_ID=nix-arbor-live-v1 ARBOR_REGISTRY_PROTOCOL_EPOCH=1 ARBOR_REGISTRY_SOCKET=/run/arbor-registry-transport/transport.sock ARBOR_REGISTRY_SOCKET_TOKEN_FILE=/run/arbor-registry/socket-token' ;;
   *) exit 88 ;;
 esac
 MOCK
@@ -72,6 +75,21 @@ cat > bin/sudo <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 if [[ ${simulated_remote:-} == 1 ]]; then [[ $1 == -n ]]; shift; fi
+if [[ "$1 $2" == "-- stat" ]]; then
+  owner=arbor-registry
+  [[ ${!#} != *arbor-registry-transport* ]] || owner=${transport_user:-arbor-registry}
+  case ${!#} in
+    /proc/11) echo arbor-registry ;;
+    /proc/12) echo "${pid_owner:-${transport_user:-arbor-registry}}" ;;
+    /var/lib/*) echo "$owner:arbor-registry:700:directory" ;;
+    */socket-token) echo "$owner:arbor-registry:${fixture_token_mode:-600}:regular file" ;;
+    *.sock) echo "$owner:arbor-registry:${socket_mode:-660}:socket" ;;
+    /run/*) echo "$owner:arbor-registry:${fixture_runtime_mode:-755}:directory" ;;
+    *) exit 88 ;;
+  esac
+  exit 0
+fi
+[[ "$*" != '-- test -s /run/arbor-registry/socket-token' ]] || exit 0
 if [[ "$*" == '-- systemctl restart arbor-registry-transport.service arbor-registry.service' ]]; then
   echo restart >> "$fixture/log"
   touch "$fixture/restarted"
@@ -100,6 +118,9 @@ elif [[ $op == identity/inspect ]]; then
 else
   data=$(jq -nc --arg node "$node" --argjson records "${records:-0}" '{nodeId:$node,initialized:false,generation:null,
     publicFingerprint:null,localGenesis:false,selfRooted:false,parents:0,peers:0,records:{accepted:$records,total:$records,quarantined:0},projection:{total:0}}')
+fi
+if [[ -n ${quarantined:-} ]]; then
+  data=$(jq --argjson q "$quarantined" '.records.quarantined=$q | .records.total=($q+1) | .parents=1' <<<"$data")
 fi
 if [[ ${extra_op:-} == "$op" ]]; then data=$(jq '.extra="do-not-emit"' <<<"$data"); fi
 jq -nc --arg op "$op" --argjson data "$data" '{format:"arbor-manager/runtime-response",version:1,status:"accepted",operation:$op}+$data'
@@ -132,7 +153,35 @@ jq '.keyDir="/var/lib/arbor-registry/keys"' config.clean >config.json
 expect_failure "$cli/init-self" r640-0
 jq '.stream="fixture"' config.clean >config.json
 expect_failure "$cli/init-self" r640-0
+jq '.serviceProfile="isolated-v1" | .pairedRoute=false | .transportListen=[] | .transportBootstrapPeers=[]' config.clean >config.json
+expect_failure "$cli/status"
+(
+  export profile_env=ARBOR_REGISTRY_PAIRED_ROUTE=0 fixture_runtime_mode=750 transport_user=arbor-registry-transport fixture_token_mode=640
+  "$cli/status" >/dev/null
+  fixture_token_mode=600 expect_failure "$cli/status"
+  socket_mode=666 expect_failure "$cli/status"
+  pid_owner=arbor-registry expect_failure "$cli/status"
+  export test_listen=/ip4/10.10.0.2/tcp/4001 test_peer=/ip4/10.10.0.1/tcp/4001/p2p/12D3KooW$(printf '%044d' 0 | tr 0 A)
+  export profile_env=ARBOR_REGISTRY_PAIRED_ROUTE=1 actual_host=eVolver quarantined=2
+  jq --arg l "$test_listen" --arg p "$test_peer" '.pairedRoute=true | .transportListen=[$l] | .transportBootstrapPeers=[$p]' config.json >config.route
+  mv config.route config.json
+  touch initialized
+  for action in inspect summary restart-check; do
+    "$cli/$action" eVolver | jq -e '.records.quarantined==2 and .parents==1' >/dev/null
+  done
+  quarantined=10001 expect_failure "$cli/inspect"
+  rm initialized restarted
+  : > log
+  jq '.transportBootstrapPeers=["wrong"]' config.json >config.bad
+  mv config.bad config.json
+  expect_failure "$cli/status"
+)
 mv config.clean config.json
+touch initialized
+actual_host=eVolver quarantined=1 expect_failure "$cli/inspect"
+rm initialized
+: > log
+transport_user=arbor-registry-transport expect_failure "$cli/status"
 "$cli/status" >/dev/null
 : > routes
 actual_host=eVolver "$cli/inspect" | jq -e '.initialized == false' >/dev/null
