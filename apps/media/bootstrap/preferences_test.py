@@ -8,6 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import admin
 import file_settings
 import preferences as prefs
 
@@ -79,6 +80,26 @@ class Preferences(unittest.TestCase):
             with self.assertRaises(prefs.Invalid):
                 prefs.reconcile(self.settings)
 
+    def test_intermediate_symlink_rejected(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(admin, "STATE", root))
+        (root / "plex").mkdir()
+        (root / "other/config").mkdir(parents=True)
+        (root / "plex/Library").symlink_to(root / "other")
+        with self.assertRaises(OSError):
+            admin._edit("plex", "Library/config/settings.xml", lambda data: data)
+
+    def test_kometa_inline_and_missing_order(self):
+        order = {"run_order": "metadata,operations,collections,overlays"}
+        for settings in ("settings: {}", "settings:\n  cache: true",
+                         "settings: {run_order: [operations, metadata, collections, overlays]}",
+                         "libraries: {}"):
+            text = settings + "\nplex:\n  token: keep\n"
+            self.assertEqual(file_settings.kometa(text, None)["run_order"], ",".join(file_settings.STEPS))
+            result = file_settings.kometa(text, order)
+            self.assertIn("token: keep", result)
+            self.assertEqual(file_settings.kometa(result, None), order)
+
     def test_file_roundtrip_preserves_unmanaged_values(self):
         ini = "[General]\n" + "".join(
             f"{k} = {int(v) if isinstance(v, bool) else v}\n"
@@ -89,6 +110,8 @@ class Preferences(unittest.TestCase):
              "".join("    - " + step + "\n" for step in file_settings.STEPS) +
              "plex:\n  token: keep\n", "run_order", "metadata,operations,collections,overlays"),
             ("tdarr", '{"logLevel":"INFO","maxLogSizeMB":10,"authSecretKey":"keep"}', "maxLogSizeMB", 20),
+            ("sabnzbd", "[misc]\nweb_color = Auto\nqueue_limit = 20\nhistory_limit = 10\napi_key = keep\n",
+             "queue_limit", 30),
             ("tautulli", ini + "[Advanced]\napi_key = keep\n", "home_refresh_interval", 17),
         ):
             original = file_settings.transform(app, text)

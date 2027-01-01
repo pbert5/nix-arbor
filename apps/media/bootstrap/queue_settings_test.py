@@ -18,9 +18,6 @@ class QueueSettingsTest(unittest.TestCase):
         self.baz = state / "bazarr/config/config.yaml"
         self.baz.parent.mkdir(parents=True)
         self.baz.write_text(f"other:\n  apikey: {'c'*32}\nauth:\n  apikey: {'a'*32}\n")
-        sab = state / "sabnzbd/sabnzbd.ini"
-        sab.parent.mkdir()
-        sab.write_text(f"[misc]\napi_key = {'b'*32}\n[other]\napi_key = {'d'*32}\n")
         self.writes = []
         self.enterContext(patch.object(common, "request", self.request))
 
@@ -28,8 +25,7 @@ class QueueSettingsTest(unittest.TestCase):
         fields = dict(parse_qsl(data)) if data else {}
         if method == "POST":
             self.assertEqual(headers["Content-Type"], "application/x-www-form-urlencoded")
-            if fields.get("mode") != "get_config":
-                self.writes.append((app, path, fields.copy()))
+            self.writes.append((app, path, fields.copy()))
         if app in admin.QUEUES:
             if method == "GET":
                 self.assertEqual(path, "/api/v2/app/preferences")
@@ -42,14 +38,11 @@ class QueueSettingsTest(unittest.TestCase):
             if method == "GET":
                 return 200, {"general": {"theme": "auto", "page_size": 25, "debug": False}}, {}
             return 204, "", {}
-        self.assertEqual((app, method, path), ("sabnzbd", "POST", "/api"))
-        self.assertEqual(fields["apikey"], "b"*32)
-        return 200, {"config": {"misc": {"web_color": "Auto", "history_limit": 10,
-                                         "queue_limit": 20, "api_key": "secret"}}}, {}
+        self.fail("unexpected service")
 
     def test_capture_and_noop(self):
         desired = queues.capture()
-        self.assertEqual(set(desired), {"qbittorrent", "privatequeue", "sabnzbd", "bazarr"})
+        self.assertEqual(set(desired), {"qbittorrent", "privatequeue", "bazarr"})
         self.assertNotIn("secret", json.dumps(desired))
         self.assertNotIn("debug", desired["bazarr"])
         queues.apply(desired)
@@ -58,13 +51,10 @@ class QueueSettingsTest(unittest.TestCase):
     def test_write_only_changed_fields(self):
         desired = queues.capture()
         desired["privatequeue"]["refresh_interval"] = 2500
-        desired["sabnzbd"]["web_color"] = "Night"
         desired["bazarr"]["page_size"] = 100
         queues.apply(desired)
         self.assertCountEqual(self.writes, [
             ("privatequeue", "/api/v2/app/setPreferences", {"json": json.dumps({"refresh_interval": 2500})}),
-            ("sabnzbd", "/api", {"mode": "set_config", "section": "misc", "apikey": "b"*32,
-                                 "keyword": "web_color", "value": "Night", "output": "json"}),
             ("bazarr", "/api/system/settings", {"settings-general-page_size": "100"}),
         ])
 

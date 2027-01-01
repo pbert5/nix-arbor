@@ -1,5 +1,6 @@
 { lib, pkgs }:
 let
+  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
   render = import ../../apps/media/compose.nix;
   settings = import ../../apps/media/settings.nix;
   ports = import ../../apps/media/ports.nix;
@@ -104,7 +105,7 @@ pkgs.runCommand "arbor-media" { } ''
     ${pkgs.bash}/bin/bash -n "$script"
   done
   for test in ${../../apps/media/bootstrap}/*_test.py; do
-    ${pkgs.python3}/bin/python3 -B "$test"
+    ${python}/bin/python3 -B "$test"
   done
   # Replay first start and upgrade using only disposable app directories.
   sed -e "s|/config/|$PWD/config/|g; s|/defaults/|$PWD/defaults/|g; /^exec \/init/d" ${../../apps/media/queue-init.sh} > queue

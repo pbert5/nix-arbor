@@ -143,15 +143,34 @@ def _read(directory, name):
         return f.read()
 
 
+def _directory(app, relative="."):
+    # Walk beneath the trusted state root, never following an app-writable
+    # symlink even when an intermediate directory is replaced concurrently.
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(STATE, flags)
+    try:
+        for part in (app, *Path(relative).parts):
+            if part in ("", "..") or "/" in part:
+                raise ValueError("invalid configuration path")
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        return directory
+    except BaseException:
+        os.close(directory)
+        raise
+
+
 def _edit(app, relative, transform):
     # Do not follow app-writable symlinks or truncate linked files as root.
     path = STATE / app / relative
     uid = 34761 if app in ("whisparr", "privatequeue") else 34760
-    if not path.parent.exists() and app in QUEUES:
-        return
-    if path.parent.resolve() != path.parent:
-        raise RuntimeError(f"{app}: unexpected configuration path")
-    directory = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        directory = _directory(app, Path(relative).parent)
+    except FileNotFoundError:
+        if app in QUEUES:
+            return
+        raise
     try:
         old = _read(directory, path.name)
         if transform(old) == old:

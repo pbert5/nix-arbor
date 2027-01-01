@@ -7,6 +7,7 @@
 }:
 let
   identity = config.arbor.services.identity;
+  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
   settings = import ./settings.nix;
   revision = inputs.self.rev or "dirty";
   grants = pkgs.writeText "arbor-media-grants.json" (builtins.toJSON (import ./grants.nix));
@@ -50,7 +51,7 @@ in
           isSystemUser = true;
           group = account;
         };
-        environment.systemPackages = [ pkgs.python3 ];
+        environment.systemPackages = [ python ];
         systemd.sockets =
           lib.genAttrs (map (name: "arbor-media-${name}") apps) (_: {
             socketConfig.SocketUser = account;
@@ -104,7 +105,7 @@ in
             gnused
             iproute2
             curl
-            python3
+            python
             systemd
             config.virtualisation.docker.package
           ];
