@@ -189,6 +189,10 @@ def test_access():
         "grafana": {"arbor-grafana", "grafana"},
         "romm": {"arbor-romm", "romm"},
     }
+    for name, group in json.loads(environ["ARBOR_MEDIA_APPS"]).items():
+        grants.setdefault(group, set()).add("arbor-" + name)
+    admin = User.objects.get(username="akadmin")
+    assert {"arbor-" + name for name in grants} <= set(admin.groups.values_list("name", flat=True))
     applications = [Application.objects.get(slug=slug)
                     for slug in sorted(set.union(*grants.values()))]
 
@@ -229,7 +233,7 @@ def test_access():
     check(user, grants["romm"])
     cohort.parents.remove(group)
     check(user, set())
-    print("PASS all eight gateways and two OIDC clients, direct and inherited grants and removal")
+    print("PASS akadmin grants, all Arbor gateways and two OIDC clients, direct and inherited grants and removal")
 
 
 def test_passkey():

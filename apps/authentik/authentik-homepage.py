@@ -8,7 +8,7 @@ from django.db import transaction
 
 from authentik.admin.models import SystemSettings
 from authentik.blueprints.v1.importer import Importer
-from authentik.core.models import Application, Group
+from authentik.core.models import Application, Group, User
 from authentik.outposts.apps import MANAGED_OUTPOST
 from authentik.outposts.models import Outpost
 from authentik.policies.models import PolicyBinding
@@ -51,7 +51,8 @@ def bootstrap():
             name__in=batch
         ).exists():
             raise RuntimeError("Existing Arbor objects require operator review")
-        importer = Importer.from_string((Path("/blueprints") / file).read_text())
+        inline = environ.get("ARBOR_MEDIA_BLUEPRINT") if file == "arbor-media.yaml" else None
+        importer = Importer.from_string(inline or (Path("/blueprints") / file).read_text())
         if not importer.validate()[0] or not importer.apply():
             raise RuntimeError(f"{file} failed. Check default flows and run a dry run.")
     for slug, host in names.items():
@@ -75,6 +76,12 @@ def bootstrap():
             if (cohort.is_superuser or cohort.roles.exists()
                     or cohort.parents.exclude(name__in=set(groups.values())).exists()):
                 raise RuntimeError("Review elevated Arbor access groups")
+        # Only the existing built-in internal administrator receives every
+        # application group. Never infer privileges from arbitrary usernames.
+        admin = User.objects.select_for_update().get(username="akadmin", type="internal", is_active=True)
+        if not admin.groups.filter(name="authentik Admins", is_superuser=True).exists():
+            raise RuntimeError("Review built-in administrator identity")
+        admin.groups.add(*Group.objects.filter(name__in=set(groups.values()), is_superuser=False))
         bootstrap_accounts()
         read_claims()
     outpost.providers.add(*providers)

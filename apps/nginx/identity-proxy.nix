@@ -21,6 +21,7 @@ let
       lib
       snapshot
       dashboards
+      media
       webSSO
       central
       pkgs

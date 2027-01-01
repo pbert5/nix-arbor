@@ -76,6 +76,8 @@ let
       lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex)))
     }
     export ARBOR_MEDIA_APPS=${lib.escapeShellArg (builtins.toJSON media)}
+    # The standalone bootstrap also works before a host upgrade mounts this blueprint.
+    ${lib.optionalString (media != { }) "export ARBOR_MEDIA_BLUEPRINT=$(cat ${mediaBlueprint})"}
     export ARBOR_USERS=${
       lib.escapeShellArg (
         builtins.toJSON (lib.mapAttrs' (_: user: lib.nameValuePair user.name user.description) users)

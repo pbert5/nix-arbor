@@ -6,6 +6,13 @@ belong in independent flakes and repositories.
 
 ## Workspace rules
 
+- Give the built-in Authentik administrator `akadmin` access to every Arbor
+  application and Homepage destination by default. Provision the verified
+  account through application groups and test it after each rollout. Preserve
+  group checks for everyone else, MFA, app-native credentials and the separate
+  controls for downloads and other automation. Never trust a username header
+  supplied by a client.
+
 - Preserve the full functionality of the requested tool. Never replace it
   with a read-only viewer, remove features or restrict what authorized users
   can do unless the operator explicitly requests that change. Enforce access

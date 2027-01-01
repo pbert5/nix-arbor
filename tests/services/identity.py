@@ -45,12 +45,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert "auth=" not in self.headers["X-Original-URL"]
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({**dict.fromkeys(media_groups, 200), "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({**dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
             if self.headers["Cookie"] != "missing":
                 self.send_header("X-Authentik-Username", "verified-user")
             self.send_header("X-Authentik-Groups", {
                 **media_groups,
+                "all-apps": "|".join(["arbor-homepage", "authentik Admins", "arbor-grafana", "arbor-annex",
+                                      "arbor-romm", "arbor-warhammer", *media_groups.values()]),
                 "annex": "arbor-homepage|arbor-annex",
                 "admin": "arbor-homepage|authentik Admins",
                 "games": "arbor-warhammer|arbor-homepage|arbor-romm",
@@ -368,6 +370,15 @@ try:
                         cards = json.loads(headers["X-Arbor-Grafana"])
                         for page in ("registry", "coordination"):
                             assert any(c["href"] == "https://grafana.arbor.home.arpa/arbor/" + page for c in cards)
+                sections = {"Media": "media", "Requests": "media-requests",
+                            "MediaAdmin": "media-admins", "PrivateMedia": "whisparr"}
+                for role in ("all-apps", "yes", "admin", *media_groups):
+                    headers = request(port, name, "/", role, 200, "HEAD")
+                    for key, group in sections.items():
+                        cards = json.loads(headers.get("X-Arbor-" + key, "[]"))
+                        expected = {f"https://{k}.arbor.home.arpa/" for k, g in media.items()
+                                    if g == group and role in ("all-apps", group)}
+                        assert {card["href"] for card in cards} == expected, (key, role, cards)
                 for widget, role in [("stats", "viewer"), ("alerts", "admin"), ("bans", "admin")]:
                     url = "/api/arbor/" + widget
                     before = len(calls)
