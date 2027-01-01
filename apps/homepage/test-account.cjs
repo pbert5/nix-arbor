@@ -12,11 +12,13 @@ async function test(browser) {
   const mediaGroups = [
     { key: "Media", title: "Media", names: ["Plex", "Jellyfin", "Audiobookshelf", "Kavita"] },
     { key: "Requests", title: "Requests", names: ["Seerr"] },
-    { key: "MediaAdmin", title: "Media management", names: ["Sonarr", "Radarr", "Lidarr",
+    { key: "MediaAdmin", title: "Media tools", names: ["Sonarr", "Radarr", "Lidarr",
       "Prowlarr", "Bazarr", "qBittorrent", "SABnzbd", "Tautulli", "Tdarr", "Recyclarr"] },
     { key: "PrivateMedia", title: "Private media", names: ["Whisparr", "Private queue"] },
+    { key: "Hydrus", title: "Image libraries", names: ["Hydrus Network"] },
   ];
-  const mediaHref = name => "https://" + name.toLowerCase().replaceAll(" ", "") + ".arbor.home.arpa/";
+  const mediaHref = name => name === "Hydrus Network" ? "https://r640-0.arbor.home.arpa/hydrus/"
+    : "https://" + name.toLowerCase().replaceAll(" ", "") + ".arbor.home.arpa/";
   const mediaHeaders = Object.fromEntries(mediaGroups.map(({ key, names }) => [
     "X-Arbor-" + key, JSON.stringify(names.map(name => ({ name, href: mediaHref(name), description: "Open " + name }))),
   ]));
@@ -25,9 +27,6 @@ async function test(browser) {
     "X-Arbor-Desktop": JSON.stringify([{ name: "Desktop", href: "https://arbor.home.arpa/desktop/" }]),
     "X-Arbor-Games": cards("Warhammer launcher", "Warhammer Depot", "Munda Manager"),
     "X-Arbor-RomM": cards("RomM"),
-    "X-Arbor-Hydrus": JSON.stringify([{
-      name: "Hydrus Network", href: "https://r640-0.arbor.home.arpa/hydrus/",
-    }]),
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
       name: "Git-annex · " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
     }))),
@@ -61,13 +60,17 @@ async function test(browser) {
   const menu = page.locator("#arbor-account");
   const summary = menu.locator("summary");
   const portal = page.locator("#arbor-apps");
+  const workspaces = portal.locator('h2[data-name="Workspaces"] + div');
+  const mediaLink = workspaces.getByRole("link", { name: "Media Management" });
+  const mediaHeading = portal.getByRole("heading", { name: "Media Management", exact: true });
+  const back = portal.getByRole("link", { name: "Back to Homepage" });
   await summary.click();
-  assert.equal(await portal.getByText("Desktop", { exact: true }).getAttribute("href"), "https://arbor.home.arpa/desktop/");
+  assert.equal(await workspaces.getByRole("link", { name: "Desktop" }).getAttribute("href"),
+    "https://arbor.home.arpa/desktop/");
+  assert.equal(await workspaces.getByRole("link").count(), 2);
   assert.equal(await summary.textContent(), "Signed in as akadmin");
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
-  assert.equal(await portal.getByText("Hydrus Network").getAttribute("href"),
-    "https://r640-0.arbor.home.arpa/hydrus/");
   for (const host of ["r640-0", "t320-0"]) {
     assert.equal(await portal.getByText("Git-annex · " + host).getAttribute("href"),
       "https://" + host + ".arbor.home.arpa/annex/");
@@ -76,6 +79,16 @@ async function test(browser) {
   assert.ok((await menu.locator("div").boundingBox()).x >= 0);
   await page.keyboard.press("Escape");
   assert.equal(await menu.evaluate(el => el.open), false);
+  await portal.getByText("12 dashboards · 3 data sources").waitFor();
+  for (const { names } of mediaGroups) {
+    for (const name of names) assert.equal(await portal.getByRole("link", { name, exact: false }).count(), 0);
+  }
+  await mediaLink.focus();
+  await page.keyboard.press("Enter");
+  await mediaHeading.waitFor();
+  assert.equal(new URL(page.url()).hash, "#media-management");
+  assert.equal(await mediaHeading.evaluate(el => el === document.activeElement), true);
+  assert.equal(await workspaces.isVisible(), false);
 
   for (const { title, names } of mediaGroups) {
     const grid = portal.locator(`h2[data-name="${title}"] + div`);
@@ -83,8 +96,7 @@ async function test(browser) {
       name: link.dataset.name, href: link.href, description: link.querySelector("small").textContent,
     }))), names.map(name => ({ name, href: mediaHref(name), description: "Open " + name })));
   }
-  await portal.getByText("12 dashboards · 3 data sources").waitFor();
-  for (const [selector, expected] of [["h2", 11], [":scope > div > *", 38]]) {
+  for (const [selector, expected] of [["h2", 11], [".arbor-card-grid > *", 39]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
@@ -109,12 +121,34 @@ async function test(browser) {
   await plex.focus();
   assert.notEqual(await plex.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
-  // A partial grant exposes only its section, even for the platform administrator.
-  headers = { "X-Arbor-User": "akadmin", "X-Arbor-Requests": mediaHeaders["X-Arbor-Requests"] };
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await portal.locator('[data-name="Seerr"]').waitFor();
-  assert.deepEqual(await portal.locator("h2").allTextContents(), ["Requests"]);
-  assert.equal(await portal.locator("a").count(), 1);
+  await page.goBack();
+  await mediaLink.waitFor();
+  assert.equal(await mediaLink.evaluate(el => el === document.activeElement), true);
+  await page.goForward();
+  await mediaHeading.waitFor();
+  await page.reload();
+  await mediaHeading.waitFor();
+  await back.click();
+  await mediaLink.waitFor();
+
+  // Every grant can open the subpage by itself, even without a Desktop card.
+  for (const { key, title, names } of mediaGroups) {
+    headers = { "X-Arbor-User": "akadmin", ["X-Arbor-" + key]: mediaHeaders["X-Arbor-" + key] };
+    await page.goto(origin + "/?grant=" + key + "#media-management");
+    await mediaHeading.waitFor();
+    assert.deepEqual(await portal.getByRole("heading", { level: 2 }).allTextContents(), [title]);
+    assert.deepEqual(await portal.locator(".arbor-card-grid a").evaluateAll(links =>
+      links.map(link => link.dataset.name)), ["Media Management", ...names]);
+    await back.click();
+    await mediaLink.waitFor();
+    assert.equal(await workspaces.getByRole("link").count(), 1);
+  }
+
+  headers = { "X-Arbor-User": "akadmin", "X-Arbor-Desktop": adminHeaders["X-Arbor-Desktop"] };
+  await page.goto(origin + "/?grant=Desktop#media-management");
+  await workspaces.getByRole("link", { name: "Desktop" }).waitFor();
+  assert.equal(await portal.getByRole("heading", { level: 1 }).count(), 0);
+  assert.equal(await mediaLink.count(), 0);
 
   headers = { "X-Arbor-User": "<em>Alice</em>" };
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
@@ -132,7 +166,9 @@ async function test(browser) {
   assert.equal(await menu.isVisible(), false);
 
   headers = adminHeaders;
-  await page.reload();
+  await page.goto(origin);
+  await mediaLink.waitFor();
+  await mediaLink.click();
   await plex.waitFor();
   await summary.click();
   await menu.getByText("Sign out", { exact: true }).click();

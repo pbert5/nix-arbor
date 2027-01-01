@@ -21,7 +21,8 @@
     ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
     ["Media", "M3 4h18v13H3z M8 21h8 M10 8l5 3-5 3z"],
     ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
-    ["Media management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
+    ["Media Management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
+    ["Media tools", "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4"],
     ["Private media", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
     ["Image libraries", "M2 7h15v14H2z M6 3h15v14 M5 17l4-5 5 5 M12 10h1"],
     ["Hydrus Network", "M3 5h11l7 7-9 9-9-9z M7 9a1 1 0 1 0 2 0 1 1 0 1 0-2 0 M12 12l4 4 M10 14l3 3"],
@@ -83,6 +84,9 @@
   const actions = element("div");
   const portal = element("div");
   portal.id = "arbor-apps";
+  const home = element("div");
+  const media = element("div");
+  const mediaHash = "#media-management";
   account.append(summary, actions);
   header.append(account);
   document.getElementById("information-widgets").after(portal);
@@ -106,6 +110,8 @@
     summary.textContent = "";
     actions.replaceChildren();
     portal.replaceChildren();
+    home.replaceChildren();
+    media.replaceChildren();
   }
 
   async function signOut(switchUser) {
@@ -149,6 +155,18 @@
     }
   }
 
+  function showView(moveFocus = false) {
+    if (!home.isConnected) return;
+    const showMedia = media.isConnected && location.hash === mediaHash;
+    home.hidden = showMedia;
+    media.hidden = !showMedia;
+    if (moveFocus) {
+      const target = showMedia ? media.querySelector("h1") : home.querySelector(`[href="${mediaHash}"]`);
+      target?.focus();
+    }
+  }
+  window.addEventListener("hashchange", () => showView(true));
+
   function render(headers, signal) {
     // Fetch exposes raw UTF-8 header bytes as byte strings.
     function read(name) {
@@ -161,17 +179,28 @@
     actions.append(link("My Account", "@authUrl@/if/user/settings"),
       link("Security settings", "@authUrl@/if/user/settings/credentials"),
       link("Active sessions", "@authUrl@/if/user/settings/sessions"));
+    const mediaGroups = [["Media", "Media"], ["Requests", "Requests"], ["MediaAdmin", "Media tools"],
+      ["PrivateMedia", "Private media"], ["Hydrus", "Image libraries"]]
+      .map(([key, title]) => [key, title, JSON.parse(read(key) || "[]")])
+      .filter(([, , entries]) => entries.length);
+    const workspaces = JSON.parse(read("Desktop") || "[]");
+    if (mediaGroups.length) {
+      workspaces.push({ name: "Media Management", href: mediaHash, description: "Libraries, requests and media tools" });
+      const back = link("Back to Homepage", "#");
+      back.className = "arbor-back";
+      const heading = element("h1", "Media Management");
+      heading.tabIndex = -1;
+      decorate(heading, "Media Management");
+      media.append(back, heading);
+    }
     let apps = 0;
-    for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"], ["Desktop", "Workspaces"],
-      ["Media", "Media"], ["Requests", "Requests"], ["MediaAdmin", "Media management"],
-      ["PrivateMedia", "Private media"], ["Hydrus", "Image libraries"], ["Annex", "Git-annex"], ["Grafana", "Monitoring"],
-      ["Admin", "Administration"]]) {
-      const entries = JSON.parse(read(key) || "[]");
-      if (!entries.length) continue;
+    function addGroup(view, key, title, entries) {
+      if (!entries.length) return;
       const grid = element("div");
+      grid.className = "arbor-card-grid";
       const heading = element("h2", title);
       decorate(heading, title);
-      portal.append(heading, grid);
+      view.append(heading, grid);
       for (const { name, description, href } of entries) {
         const card = link(name, href);
         decorate(card, name);
@@ -193,8 +222,16 @@
         grid.append(counts);
       }
     }
-    if (!apps) portal.append(element("p",
+    for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"], ["Desktop", "Workspaces"],
+      ["Annex", "Git-annex"], ["Grafana", "Monitoring"], ["Admin", "Administration"]]) {
+      addGroup(home, key, title, key === "Desktop" ? workspaces : JSON.parse(read(key) || "[]"));
+    }
+    for (const [key, title, entries] of mediaGroups) addGroup(media, key, title, entries);
+    if (!apps) home.append(element("p",
       "Welcome to Arbor. Review your security settings and save recovery codes. Ask your administrator for app access, then sign in again."));
+    portal.append(home);
+    if (mediaGroups.length) portal.append(media);
+    showView();
     actions.append(element("p", "Sign out of individual apps first. Their sessions may stay open. On shared devices, use a fresh private window or browser profile for the next user."));
     for (const label of ["Switch account", "Sign out"]) {
       const button = element("button", label);

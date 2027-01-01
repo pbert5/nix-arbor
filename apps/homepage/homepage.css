@@ -9,6 +9,7 @@
 [data-name="Warhammer launcher"] { --accent: #ffb35c; }
 [data-name="Munda Manager"] { --accent: #c49aff; }
 [data-name="Desktop"] { --accent: #5cd9ff; }
+[data-name="Media Management"] { --accent: #efb7ff; }
 [data-name="RomM"] { --accent: #4ee6ce; }
 
 [data-name="Plex"] { --accent: #ffc466; }
@@ -51,13 +52,13 @@
 [data-name="Manage Registry"] { --accent: #76eadc; }
 [data-name="Manage users"] { --accent: #c6a4ff; }
 
-.service .service-card, #arbor-apps > div > * {
+.service .service-card, #arbor-apps .arbor-card-grid > * {
   border-inline-start: 4px solid var(--accent);
   background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 22%, #101827),
                                       color-mix(in srgb, var(--accent) 8%, #101827));
 }
 .service .service-card:is(:hover, :focus-within),
-#arbor-apps > div > a:is(:hover, :focus-visible) {
+#arbor-apps .arbor-card-grid > a:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--accent) 24%, #101827);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -146,7 +147,7 @@
 }
 #arbor-account button:is(:hover, :focus-visible) { background: #38536c; }
 #arbor-apps { margin: 1.25rem clamp(1.25rem, 5vw, 2.25rem); color: #c4edff; }
-#arbor-apps h2 {
+#arbor-apps :is(h1, h2) {
   display: flex;
   align-items: center;
   gap: .55rem;
@@ -155,12 +156,13 @@
   font-weight: 600;
   color: var(--accent);
 }
+#arbor-apps h1 { font-size: 1.5rem; }
 #arbor-apps h2[data-name="Warhammer"] { --accent: #ffb798; }
 #arbor-apps h2[data-name="Workspaces"] { --accent: #85cfff; }
 #arbor-apps h2[data-name="Games"] { --accent: #70efda; }
 #arbor-apps h2[data-name="Media"] { --accent: #88e9dd; }
 #arbor-apps h2[data-name="Requests"] { --accent: #b6b2ff; }
-#arbor-apps h2[data-name="Media management"] { --accent: #f7cc95; }
+#arbor-apps h2[data-name="Media tools"] { --accent: #f7cc95; }
 #arbor-apps h2[data-name="Private media"] { --accent: #ffa9d9; }
 #arbor-apps h2[data-name="Image libraries"] { --accent: #8de9b8; }
 #arbor-apps h2[data-name="Git-annex"] { --accent: #98caff; }
@@ -175,12 +177,12 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#arbor-apps > div {
+#arbor-apps .arbor-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: .75rem;
 }
-#arbor-apps > div > * {
+#arbor-apps .arbor-card-grid > * {
   display: grid;
   grid-template-columns: auto 1fr;
   align-content: center;
@@ -191,7 +193,7 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-#arbor-apps > div svg {
+#arbor-apps .arbor-card-grid svg {
   grid-row: 1 / span 3;
   align-self: center;
   width: 2rem;
@@ -202,4 +204,4 @@
   color: #e2e8f0;
   font-weight: 400;
 }
-#arbor-apps > a { text-decoration: underline; }
+#arbor-apps > a, #arbor-apps .arbor-back { text-decoration: underline; }
