@@ -54,13 +54,25 @@ def bootstrap():
             raise RuntimeError(f"{file} failed. Check default flows and run a dry run.")
     for slug, host in names.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
-        PolicyBinding.objects.get(target=app, group__name=groups[slug], enabled=True,
-                                  negate=False, dry_run=False, failure_result=False, expiring=False,
-                                  group__is_superuser=False)
         providers.append(ProxyProvider.objects.get(
             pk=app.provider_id, name=slug, external_host=f"https://{host}",
             mode="forward_single", skip_path_regex="", intercept_header_auth=False,
         ))
+        expected = groups[slug]
+        constraints = dict(enabled=True, negate=False, dry_run=False, failure_result=False,
+                           expiring=False, group__is_superuser=False)
+        if (slug == "arbor-t320-0" and expected == "arbor-annex"
+                and not Group.objects.filter(name=expected).exists()):
+            # Before Homepage moved to R640, this exact proxy belonged to
+            # Homepage. Never carry its membership over to the annex webapp.
+            binding = PolicyBinding.objects.select_for_update().get(target=app)
+            if (app.name != "Arbor t320-0" or not PolicyBinding.objects.filter(
+                    pk=binding.pk, group__name="arbor-homepage", order=0,
+                    user__isnull=True, policy__isnull=True, **constraints).exists()):
+                raise RuntimeError("Review unexpected legacy T320 access policy")
+            binding.group = Group.objects.create(name=expected)
+            binding.save(update_fields=["group"])
+        PolicyBinding.objects.get(target=app, group__name=expected, **constraints)
     if web:
         if any(group.roles.exists() or group.parents.exists()
                for group in Group.objects.filter(name__in=set(groups.values()))):

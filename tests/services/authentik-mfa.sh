@@ -53,6 +53,7 @@ done
   echo 'environ["ARBOR_WEB_APPS"] = json.dumps({**json.loads(environ["ARBOR_WEB_APPS"]), "t320-0": "annex"})'
   echo 'bootstrap()'
   echo 'bootstrap()'
+  cat tests/services/authentik-annex.py
   cat tests/services/authentik-{claims,mfa}.py
 } | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \
   -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
