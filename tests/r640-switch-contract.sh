@@ -7,7 +7,15 @@ checkout_status=$(git -C "$root" status --porcelain)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin"
+mkdir -p "$tmp/bin" "$tmp/identity"
+export MOCK_OPENSSL
+MOCK_OPENSSL=$(nix eval --offline --raw "$root#nixosConfigurations.r640-0.pkgs.openssl.bin.outPath")
+# Redirect only the test copy to this worktree and disposable public certificates.
+cp "$root/tools/r640/"{check,dry-run} "$tmp/bin/"
+sed -e "s|^expected_root=.*|expected_root=$root|" \
+    -e "s|^script_dir=.*|script_dir=$root/tools/r640|" \
+    -e "s|^identity_dir=.*|identity_dir=$tmp/identity|" "$switch" > "$tmp/bin/switch"
+switch="$tmp/bin/switch"
 cat > "$tmp/bin/hostname" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "${MOCK_HOST:-r640-0}"
@@ -18,6 +26,12 @@ case "$1" in
   eval)
     if [[ "$*" == *systemPackages* ]]; then
       printf '[{"name":"codex-0.162.1","version":"0.162.1","path":"/nix/store/codex-0.162.1"},{"name":"codex-switch-0.1.0","version":"0.1.0","path":"/nix/store/codex-switch-0.1.0"}]\n'
+    elif [[ "$*" == *services.homelable* ]]; then
+      if [[ -n ${MOCK_FQDN:-} ]]; then
+        printf '{"fqdn":"%s","openssl":"%s"}\n' "$MOCK_FQDN" "$MOCK_OPENSSL"
+      else
+        printf 'null\n'
+      fi
     else
       printf 'r640-0\n'
     fi
@@ -59,7 +73,7 @@ if ! grep -q 'host must be r640-0' "$tmp/wrong.out"; then
   exit 1
 fi
 
-if ! "$root/tools/r640/check" 2>"$tmp/check.err"; then
+if ! "$tmp/bin/check" 2>"$tmp/check.err"; then
   cat "$tmp/check.err" >&2
   exit 1
 fi
@@ -74,10 +88,41 @@ fi
   echo '--check invoked sudo or activation' >&2
   exit 1
 }
-"$root/tools/r640/dry-run"
+"$tmp/bin/dry-run"
 [[ -e "$tmp/marker/build" ]] || { echo '--dry-run did not build the closure' >&2; exit 1; }
 [[ ! -e "$tmp/marker/sudo" && ! -e "$tmp/marker/activation" ]] || {
   echo '--dry-run invoked sudo or activation' >&2
   exit 1
 }
+[[ $EUID != 0 ]] || { echo 'run these checks as an ordinary user' >&2; exit 1; }
+export MOCK_FQDN=homelable.test
+expect_blocked() {
+  if "$switch" >"$tmp/block.out" 2>&1; then
+    echo 'unexpected activation success' >&2
+    exit 1
+  fi
+  grep -Fq "activation blocked: TLS enrollment missing or invalid for $MOCK_FQDN" "$tmp/block.out"
+  [[ ! -e "$tmp/marker/sudo" && ! -e "$tmp/marker/activation" ]]
+}
+expect_blocked
+rm "$tmp/marker/build"
+"$switch" --dry-run >"$tmp/dry.out" 2>&1
+grep -Fq "WARNING: activation blocked: TLS enrollment missing or invalid for $MOCK_FQDN" "$tmp/dry.out"
+[[ -e "$tmp/marker/build" ]]
+openssl="$MOCK_OPENSSL/bin/openssl"
+"$openssl" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+  -subj /CN=TestCA -days 1 -keyout "$tmp/ca.key" -out "$tmp/identity/ca.pem"
+"$openssl" req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+  -subj "/CN=$MOCK_FQDN" -addext "subjectAltName=DNS:$MOCK_FQDN" \
+  -keyout "$tmp/leaf.key" -out "$tmp/leaf.csr"
+"$openssl" x509 -req -in "$tmp/leaf.csr" -copy_extensions copy -days 1 \
+  -CA "$tmp/identity/ca.pem" -CAkey "$tmp/ca.key" -out "$tmp/identity/fullchain.pem"
+MOCK_FQDN=wrong.test expect_blocked
+"$switch" --check >"$tmp/valid.out"
+grep -Fq "$tmp/identity/fullchain.pem: OK" "$tmp/valid.out"
+"$openssl" req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+  -subj /CN=WrongCA -days 1 -keyout "$tmp/wrong.key" -out "$tmp/identity/ca.pem"
+expect_blocked
+rm "$tmp/identity/ca.pem"
+expect_blocked
 printf 'R640 switch contract checks passed.\n'

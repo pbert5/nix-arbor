@@ -7,7 +7,7 @@ Usage: ./tools/r640/switch [--expected-head COMMIT] [--check | --dry-run]
 
   --expected-head COMMIT
               Require this full Git HEAD and use it as the flake revision.
-  --check     Validate checkout, host, flake output, and mounted storage only.
+  --check     Validate checkout, host, flake output, mounted storage, and required TLS enrollment.
   --dry-run   Run the same checks and build the exact r640-0 system closure.
   no option   Save rollback details and activate r640-0 with one sudo call if needed.
 
@@ -78,8 +78,36 @@ command -v zpool >/dev/null || fail 'zpool is unavailable'
 zpool list -H mypool >/dev/null 2>&1 || fail 'ZFS pool mypool is unavailable; refusing a host switch'
 [[ -d /mypool/docker_data && -d /mypool/nix-build ]] || fail 'expected /mypool/docker_data and /mypool/nix-build are not present'
 
-printf 'Preflight PASS: host=%s branch=%s head=%s\n' \
-  "$host" "$branch" "${head:0:7}"
+preflight=PASS
+identity_dir=/var/lib/arbor-identity
+enrollment=$(nix eval --json "$flake_source#nixosConfigurations.r640-0" --apply '
+  system:
+  let services = system.config.arbor.services.snapshot.services or {};
+  in if services ? homelable then {
+    inherit (services.homelable) fqdn;
+    openssl = system.pkgs.openssl.bin.outPath;
+  } else null')
+if [[ $enrollment != null ]]; then
+  fqdn=$(jq -er '.fqdn | strings | select(length > 0)' <<<"$enrollment")
+  openssl=$(jq -er '.openssl | strings | select(length > 0)' <<<"$enrollment")/bin/openssl
+  if [[ ! -x $openssl ]]; then
+    problem="pinned OpenSSL unavailable for $fqdn. Run --dry-run to build it"
+  elif [[ ! -r $identity_dir/fullchain.pem || ! -r $identity_dir/ca.pem ]] ||
+       ! "$openssl" verify -CAfile "$identity_dir/ca.pem" -no-CApath -no-CAstore \
+         -purpose sslserver -verify_hostname "$fqdn" "$identity_dir/fullchain.pem"; then
+    problem="TLS enrollment missing or invalid for $fqdn under $identity_dir. Follow apps/homelable/README.md"
+  else
+    problem=
+  fi
+  if [[ -n $problem ]]; then
+    [[ $mode == dry-run ]] || fail "activation blocked: $problem"
+    preflight='BLOCKED (build only)'
+    printf 'r640 switch: WARNING: activation blocked: %s\n' "$problem" >&2
+  fi
+fi
+
+printf 'Preflight %s: host=%s branch=%s head=%s\n' \
+  "$preflight" "$host" "$branch" "${head:0:7}"
 printf 'Flake target: %s\n' "$flake_ref"
 printf 'NixOS Codex package: %s\n' "$expected_codex_version"
 printf 'NixOS codex-switch package: %s\n' "$expected_codex_switch_version"

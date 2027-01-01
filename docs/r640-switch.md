@@ -19,6 +19,13 @@ commands use the working tree and warn when it is dirty. An explicit
 ./tools/r640/switch
 ```
 
+When the selected revision publishes Homelable, preflight verifies the installed
+`/var/lib/arbor-identity/fullchain.pem` against the local `ca.pem` and the
+configured Homelable hostname using that revision’s OpenSSL. A missing or
+invalid certificate blocks both `--check` and activation before sudo. Follow
+[the enrollment procedure](../apps/homelable/README.md) and rerun `--check`.
+A dry run warns and still builds the system, including OpenSSL.
+
 `--check` runs preflight only. `--dry-run` builds the exact system closure but
 does not prompt for sudo or activate it. After checking the local hostname
 and storage, activation uses a single sudo call if needed. The privileged
