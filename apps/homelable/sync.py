@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid5, UUID
@@ -246,7 +247,13 @@ def main():
     def api(path, body=None, method=None, version=None):
         return request("http://127.0.0.1:3084/api/v1" + path, key, body, method, version)
 
-    designs = api("/designs")
+    try:
+        designs = api("/designs")
+    except URLError as error:
+        if not isinstance(error.reason, (ConnectionError, TimeoutError)):
+            raise
+        print("Homelable backend is starting or unavailable. The timer will retry.", file=sys.stderr)
+        return
     if file.exists():
         state = json.loads(file.read_text())
         if not any(d["id"] == state["design"] and d["design_type"] == "network" for d in designs):

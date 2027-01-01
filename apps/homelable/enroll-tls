@@ -26,7 +26,9 @@ if publish && [[ ! -e $state/homelable-enrollment/signed.pem ]]; then
   exit 0
 fi
 
-bash "$renew" "$state" r640-0 homelable
+if ! "$BASH" "$renew" "$state" r640-0 homelable; then
+  printf 'Homelable enrollment retry scheduled. Check the renewal error above.\n' >&2
+fi
 if ! publish; then
   printf 'Homelable HTTPS pending offline signing. See %s/homelable-enrollment/request.pem.\n' "$state" >&2
 fi

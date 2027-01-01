@@ -76,7 +76,7 @@ in
         };
         systemd.timers.arbor-homelable-tls = timer // {
           timerConfig = {
-            OnActiveSec = "1s";
+            OnActiveSec = "1min";
             OnUnitInactiveSec = "5min";
           };
         };
@@ -154,6 +154,7 @@ in
         systemd.timers.arbor-homelable-map = timer;
         systemd.services.arbor-homelable-map = {
           description = "Reconcile Homelable with Arbor container metrics";
+          unitConfig.ConditionPathExists = "${state}/writer";
           after = [
             "prometheus.service"
             "docker-arbor-homelable-backend.service"
