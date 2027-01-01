@@ -13,7 +13,7 @@ switch needs the existing private CA's public certificate and the two host
 certificates and keys in the layout made by `scripts/arbor-identity-ca` at
 `/home/ash/.arbor-identity`. The deployment tool stages only the T320 leaf
 key, its certificate and the public CA in a root-only directory on T320 over
-verified SSH. It switches R640 first and waits for the sign-in redirect.
+verified SSH. It switches R640 first and reports whether the sign-in redirect is ready.
 Subsequent starts use the installed files under `/var/lib/arbor-identity`.
 No Nix expression reads private keys. Keep the CA signing key offline.
 
