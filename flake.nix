@@ -50,6 +50,7 @@
       imports = [
         ./modules/devshell.nix
         ./modules/checks.nix
+        ./modules/bao-integration.nix
         ./modules/apps.nix
         ./modules/deploy.nix
         ./modules/components.nix
