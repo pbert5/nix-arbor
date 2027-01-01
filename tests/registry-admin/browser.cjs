@@ -10,6 +10,9 @@ async function exercise(browser) {
   const ctx = await browser.newContext();
   const errors = [];
   const writes = [];
+  let delayOverview;
+  let received;
+  const started = new Promise(resolve => { received = resolve; });
   const token = "B".repeat(42) + "A";
   await ctx.addInitScript(() => {
     if (location.hostname === "auth.arbor.home.arpa") {
@@ -31,6 +34,17 @@ async function exercise(browser) {
     assert.equal(request.headers()["x-arbor-request"],"1");
     const raw = request.headers()["x-arbor-approval"];
     const data = raw ? JSON.parse(Buffer.from(raw,"base64")) : request.postDataJSON();
+    if (file === "entry") return route.fulfill({json:{challenge:token,preview:{operator:"ash"}}});
+    if (file === "unlock") {
+      assert.equal(data.challenge,token);
+      assert.equal(data.assertion.id,"AQID");
+      return route.fulfill({json:{window:"window-fixture",seconds:600}});
+    }
+    assert.equal(request.headers()["x-arbor-window"],"window-fixture");
+    if (file === "overview" && delayOverview) {
+      received();
+      await delayOverview;
+    }
     if (file === "overview") return route.fulfill({json:{
       operator:"ash", host:"r640-0", identity:{nodeId:"r640-0"}, registry:{accepted:4,quarantined:0}, bao:{state:"ready"},
     }});
@@ -52,6 +66,10 @@ async function exercise(browser) {
   page.setDefaultTimeout(7000);
   page.on("pageerror",err => errors.push(err.message));
   await page.goto(root);
+  assert(await page.locator("#workspace").isHidden());
+  const unlock = page.waitForEvent("popup");
+  await page.locator("#unlock").click();
+  await (await unlock).getByText("Use passkey").click();
   await page.locator("#workspace").waitFor();
   assert.equal(await page.locator("#operator").innerText(),"ash");
   await page.locator("#submit").click();
@@ -87,6 +105,15 @@ async function exercise(browser) {
     assert(!await page.locator("#secret").inputValue());
     assert(!await page.locator("body").innerText().then(t=>t.includes("synthetic-input")));
   }
+  let finish;
+  delayOverview = new Promise(resolve => { finish = resolve; });
+  await page.locator("#refresh").click();
+  await started;
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  finish();
+  await page.getByText("Verification expired. Refresh to continue.").waitFor();
+  assert(await page.locator("#workspace").isHidden());
+  assert.equal(await page.locator("#summary").innerText(), "");
   assert.deepEqual(errors,[]);
   assert.deepEqual(writes,["regular","synthetic-input"]);
   console.log("PASS responsive Registry, approval popup, cancel, signed request and protected import");

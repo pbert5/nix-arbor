@@ -44,6 +44,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public")
         elif self.server is auth:
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
+            assert not self.headers.get("X-Arbor-Window")
             assert "auth=" not in self.headers["X-Original-URL"]
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
             self.send_response({**dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
@@ -244,6 +245,9 @@ def start_registry():
     import server as registry
     def local(service, packet, body=b""):
         assert service == "verify"
+        if "challenge" in packet:
+            assert len(packet.pop("challenge")) == 43
+            assert packet.pop("assertion") == {"fixture": True}
         assert packet == {"username":"ash", "uid":"1"*64, "sid":"2"*64}
         return True
     registry.call = local
@@ -255,13 +259,14 @@ def start_registry():
 
 
 def test_registry(port):
+    window = ""
     def send(host, path, cookie, status, body=None):
         conn = http.client.HTTPSConnection(host, context=context)
         with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
             conn.sock = context.wrap_socket(raw, server_hostname=host)
             conn.request("POST" if body else "GET", path, body=body,
                          headers={"Cookie":cookie, "Origin":"https://arbor.home.arpa",
-                                  "X-Arbor-Token":"forged", "X-Arbor-User":"akadmin",
+                                  "X-Arbor-Window":window, "X-Arbor-Token":"forged", "X-Arbor-User":"akadmin",
                                   "X-Arbor-Groups":"authentik Admins", "X-Arbor-Request":"1",
                                   "Content-Type":"application/json"})
             res = conn.getresponse()
@@ -275,6 +280,10 @@ def test_registry(port):
     send(host, "/registry-admin/", "viewer", 403)
     send(host, "/registry-admin/", "missing", 403)
     assert b"Approve with passkey" in send(host, "/registry-admin/", "admin", 200)
+    send(host, "/registry-admin/activity", "admin", 403, b"{}")
+    challenge = json.loads(send(host, "/registry-admin/entry", "admin", 200, b"{}"))["challenge"]
+    assertion = json.dumps(dict(challenge=challenge, assertion={"fixture": True})).encode()
+    window = json.loads(send(host, "/registry-admin/unlock", "admin", 200, assertion))["window"]
     assert send(host, "/registry-admin/activity", "admin", 200, b"{}") == b"[]"
     for file in ("verify.html", "verify.js", "style.css"):
         assert send("auth." + host, "/registry-verify/" + file, "", 200)

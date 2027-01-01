@@ -10,7 +10,7 @@ function receive(event) {
   const {challenge, action, actor, target} = event.data || {};
   if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) return;
   window.removeEventListener("message", receive);
-  message.textContent = actor + " · " + target + " · " + action + ". Approve only if you reviewed this change.";
+  message.textContent = actor + " · " + target + " · " + action + ". Continue only if you requested this action.";
   button.disabled = false;
   button.onclick = async () => {
     button.disabled = true;

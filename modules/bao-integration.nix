@@ -40,6 +40,18 @@ in
   flake.nixosModules = lib.optionalAttrs ready { arborBaoDelivery = profile; };
   perSystem = { pkgs, system, ... }: {
     checks = lib.optionalAttrs (ready && system == "x86_64-linux") {
+      arbor-registry-admin =
+        pkgs.runCommand "arbor-registry-admin"
+          {
+            nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.pynacl ])) ];
+            PYTHONPATH =
+              inputs.self.nixosConfigurations.r640-0.config.systemd.services.arbor-registry.environment.PYTHONPATH;
+          }
+          ''
+            cd ${../apps/registry-admin}
+            python3 -B -m unittest -v test_broker test_server
+            touch "$out"
+          '';
       arbor-registry-web = import ../tests/registry-admin { inherit pkgs inputs; };
       arbor-r640-bao = import ../tests/arbor-offline/r640.nix { inherit pkgs inputs; };
       arbor-installed-tuis = import ../tests/arbor-tuis { inherit pkgs manager; };

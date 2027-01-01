@@ -7,10 +7,13 @@ import sys
 import time
 
 
+access = {}
+
 def request(route, data, actor="ash", expected=200, groups="authentik Admins", origin="https://arbor.home.arpa", body=None):
     token = base64.urlsafe_b64encode(json.dumps(dict(sub="1" * 64, sid="2" * 64)).encode()).decode()
     headers = {"Content-Type": "application/json", "Origin": origin, "X-Arbor-Request": "1",
                "X-Arbor-User": actor, "X-Arbor-Groups": groups, "X-Arbor-Token": "fixture." + token + ".fixture"}
+    headers["X-Arbor-Window"] = access.get(actor, "")
     client = http.client.HTTPConnection("localhost")
     client.sock = socket.socket(socket.AF_UNIX)
     client.sock.settimeout(25)
@@ -33,6 +36,20 @@ def change(operation, **data):
     request("apply", packet, expected=409)
     return result
 
+
+def unlock(actor):
+    entry = request("entry", {}, actor=actor)
+    packet = dict(challenge=entry["challenge"], assertion={"fixture": True})
+    access[actor] = request("unlock", packet, actor=actor)["window"]
+    request("unlock", packet, actor=actor, expected=409)
+
+
+for route in ("overview", "read", "activity", "preview", "apply"):
+    request(route, {}, expected=403)
+unlock("ash")
+access["akadmin"] = access["ash"]
+request("overview", {}, actor="akadmin", expected=403)
+unlock("akadmin")
 
 if len(sys.argv) > 1:
     alias = {"credentialId": "arbor-proof"}

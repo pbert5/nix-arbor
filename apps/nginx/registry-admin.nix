@@ -39,6 +39,7 @@ in
         proxy_set_header Host $host;
         proxy_set_header Origin $http_origin;
         proxy_set_header Content-Type $http_content_type;
+        proxy_set_header X-Arbor-Window $http_x_arbor_window;
         proxy_set_header X-Arbor-Request $http_x_arbor_request;
         proxy_set_header X-Arbor-Approval $http_x_arbor_approval;
         proxy_set_header X-Arbor-User $registry_user;

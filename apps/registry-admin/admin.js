@@ -80,6 +80,7 @@ const notes = {
 const choices = {kind:["parent","peer","recovery"], protocol:["https","http","tcp","udp"], role:["operator","parent","peer"]};
 const objects = ["offer","request","approval","certificate","approvals"];
 const dialog = document.querySelector("dialog");
+let access, expiry, entry, generation = 0;
 let overview, selected, current, pending, lastResult, working = false;
 
 function el(tag, text) {
@@ -103,7 +104,9 @@ function detail(value) {
   return list;
 }
 async function api(route, packet = {}, secret) {
+  const started = generation;
   const headers = {"X-Arbor-Request":"1", "Content-Type":"application/json"};
+  if (access) headers["X-Arbor-Window"] = access;
   let body = JSON.stringify(packet);
   if (secret !== undefined) {
     headers["Content-Type"] = "application/octet-stream";
@@ -112,16 +115,24 @@ async function api(route, packet = {}, secret) {
   }
   const response = await fetch(route, {method:"POST", body, headers, cache:"no-store", redirect:"error"});
   if ([401,403].includes(response.status)) {
-    clear();
-    throw Error("Access or passkey verification failed. Sign in again, then refresh.");
+    lock();
+    throw Error("Verification expired or access denied. Refresh to verify again.");
   }
   if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Registry gateway unavailable.");
   const data = await response.json();
+  if (generation !== started) throw Error("Verification expired. Refresh to continue.");
   if (!response.ok) throw Error(({
     rejected:"The Registry declined the operation. Check the fields, authority and node state.",
     "stale-preview":"State changed. Review a new preview.", unavailable:"Registry unavailable. Verify service health.",
   })[data.error] || data.error || "Request failed.");
   return data;
+}
+function lock() {
+  generation++;
+  clearTimeout(expiry);
+  access = entry = null;
+  $("unlock").hidden = true;
+  clear();
 }
 function clear() {
   dialog.close();
@@ -133,7 +144,7 @@ function clear() {
 }
 function busy(state) {
   working = state;
-  for (const id of ["choice","submit","refresh","apply","cancel"]) $(id).disabled = state;
+  for (const id of ["choice","submit","refresh","apply","cancel","unlock"]) $(id).disabled = state;
 }
 function showResult(label, result) {
   lastResult = result;
@@ -233,6 +244,13 @@ async function refresh() {
   clear();
   $("message").textContent = "Checking administrator access and node health…";
   try {
+    if (!access) {
+      $("unlock").hidden = true;
+      entry = await api("entry");
+      $("message").textContent = "Verify as " + entry.preview.operator + " for ten minutes of access. Each change requires separate approval.";
+      $("unlock").hidden = false;
+      return;
+    }
     overview = await api("overview");
     $("operator").textContent = overview.operator;
     const {identity,registry,bao} = overview;
@@ -280,7 +298,7 @@ $("operation").onsubmit = async event => {
   } catch (e) { $("message").textContent = e instanceof SyntaxError ? "Check the signed JSON." : e.message; }
   finally { busy(false); }
 };
-function verify(challenge, label, target) {
+function verify(challenge, label, target, actor = overview.operator) {
   const popup = window.open(auth + "/registry-verify/verify.html", "_blank", "popup,width=480,height=440");
   if (!popup) throw Error("Allow the Authentik verification window and try again.");
   return new Promise((resolve,reject) => {
@@ -292,7 +310,7 @@ function verify(challenge, label, target) {
     const deadline = Date.now() + 110000;
     function receive(e) {
       if (e.origin !== auth || e.source !== popup) return;
-      if (e.data === "arbor-ready") popup.postMessage({challenge,action:label,actor:overview.operator,target}, auth);
+      if (e.data === "arbor-ready") popup.postMessage({challenge,action:label,actor,target}, auth);
       else if (e.data?.challenge === challenge && e.data.assertion) {
         stop();
         resolve(e.data.assertion);
@@ -336,9 +354,29 @@ for (const title of Object.keys(workspaces)) {
   link.href = "#" + encodeURIComponent(title);
   document.querySelector("nav").append(link);
 }
+$("unlock").onclick = async () => {
+  if (working || !entry) return;
+  busy(true);
+  try {
+    const {challenge,preview} = entry;
+    const assertion = await verify(challenge,"Open Registry administration","Arbor",preview.operator);
+    const result = await api("unlock",{challenge,assertion});
+    access = result.window;
+    entry = null;
+    $("unlock").hidden = true;
+    expiry = setTimeout(() => {
+      lock();
+      $("message").textContent = "Administrator session expired. Refresh to verify again.";
+    }, result.seconds * 1000);
+  } catch (e) {
+    $("message").textContent = e.message + " Refresh for a new challenge.";
+    return;
+  } finally { busy(false); }
+  await refresh();
+};
 $("refresh").onclick = refresh;
 $("choice").onchange = renderAction;
 window.addEventListener("hashchange",render);
-window.addEventListener("pagehide",clear);
+window.addEventListener("pagehide",lock);
 window.addEventListener("pageshow",e => { if (e.persisted) refresh(); });
 refresh();
