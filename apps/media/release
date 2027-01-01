@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Received from the exact Git tree by arbor-app, under the host release lock.
 set -euo pipefail
+# Catch missing host tools before stopping any running process.
+for tool in bash docker jq ip curl nsenter python3 systemctl findmnt mountpoint; do
+  command -v "$tool" >/dev/null || { echo "Missing media runtime tool: $tool" >&2; exit 1; }
+done
 [[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
 current=absent
 previous=../current
@@ -77,9 +81,12 @@ if [[ ! -e $state/kometa/config.yml && ! -L $state/kometa/config.yml ]]; then
   install -m 0600 -o 34760 -g 34760 kometa.yml "$state/kometa/config.yml"
 fi
 # Tear down old shared namespaces before a mode change. Never remove volumes.
-if [[ $current != absent ]] && ! cmp -s <(jq -c '[.downloads,.privateDownloads]' settings.json) \
-    <(jq -c '[.downloads,.privateDownloads]' "$previous/settings.json"); then
-  docker compose --env-file /dev/null -p arbor-media -f "$previous/compose.json" down
+if [[ $current != absent ]]; then
+  modes=$(jq -ec '[.downloads,.privateDownloads]' settings.json)
+  previous_modes=$(jq -ec '[.downloads,.privateDownloads]' "$previous/settings.json")
+  if [[ $modes != "$previous_modes" ]]; then
+    docker compose --env-file /dev/null -p arbor-media -f "$previous/compose.json" down
+  fi
 fi
 ln -s "${PWD##*/}" ../next.$$
 mv -Tf ../next.$$ ../pending

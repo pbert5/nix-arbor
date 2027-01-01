@@ -18,7 +18,7 @@ check() {
   ns=(nsenter -t "$pid" -n --)
   if [[ $mode == none ]]; then
     [[ $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$cid") == none ]] || return 1
-    [[ $("${ns[@]}" ip -o link show | awk '{print $2}') == lo: ]] || return 1
+    "${ns[@]}" ip -j link show | jq -e 'map(.ifname) == ["lo"]' >/dev/null || return 1
     [[ -z $("${ns[@]}" ip route show) && -z $("${ns[@]}" ip -6 route show default) ]] || return 1
   elif [[ $mode == service:* ]]; then
     local gateway

@@ -83,6 +83,12 @@ in
           ++ sockets;
           requires = [ "docker.service" ] ++ sockets;
           wants = [ "network-online.target" ];
+          # systemd retains live socket inodes on a SocketUser-only upgrade.
+          preStart = ''
+            ${lib.concatMapStringsSep "\n" (
+              name: "chown --no-dereference ${account} /run/arbor-media/${name}.sock"
+            ) apps}
+          '';
           unitConfig.RequiresMountsFor = [
             settings.data
             settings.state
