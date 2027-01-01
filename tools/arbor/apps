@@ -32,14 +32,45 @@ case $target in
       [[ -d /var/lib/arbor-web ]] || fail 'activate the host web release configuration first'
       exec 8</var/lib/arbor-web
       flock -n 8 || fail 'another web release is in progress'
+    fi
+    # Explicit group releases preflight together. During a switch each app
+    # runs its own guards and can resume its own interrupted transaction.
+    if [[ $action == deploy ]]; then
       for service in "${services[@]}"; do
         ARBOR_WEB_CHECK=1 "$root/apps/$service/arbor-app" "$action"
       done
     fi
+    incomplete=()
     for service in "${services[@]}"; do
-      "$root/apps/$service/arbor-app" "$action"
+      if ! "$root/apps/$service/arbor-app" "$action"; then
+        [[ $action == reconcile || $action == status ]] || exit 1
+        incomplete+=("$service")
+      fi
     done
-    exit ;;
+    # The host commissions Homelable. Check its selected origin after the
+    # web releases have settled, independently of the shared nginx probe.
+    if [[ $action == reconcile || $action == status ]]; then
+      inventory=/etc/arbor/services/inventory.json
+      host=$(hostname -s)
+      if ! address=$(jq -er --arg host "$host" '.hosts[$host] | select(type == "string" and length > 0)' "$inventory"); then
+        echo "Cannot determine the local gateway address from $inventory" >&2
+        incomplete+=(inventory)
+      elif jq -e --arg host "$host" '.services.homelable.host == $host' "$inventory" >/dev/null; then
+        origin=$(jq -er '.services.homelable.url' "$inventory") || fail "missing Homelable URL in $inventory"
+        if response=$(curl --noproxy '*' --max-time 5 -sS --cacert /var/lib/arbor-identity/ca.pem \
+             --connect-to "::$address:" -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/") &&
+           [[ $response == "302 $origin/outpost.goauthentik.io/start?"* ]]; then
+          echo "Homelable sign-in ready at $origin/"
+        else
+          echo "Homelable sign-in unavailable at $origin/" >&2
+          incomplete+=(homelable)
+        fi
+      fi
+    fi
+    if (( ${#incomplete[@]} )); then
+      fail "web $action incomplete for ${incomplete[*]}"
+    fi
+    exit 0 ;;
   warhammer|depot|munda|launcher) ;;
   *) usage >&2; exit 2 ;;
 esac

@@ -83,6 +83,9 @@ cat > "$tmp/bin/curl" <<'STUB'
 #!/bin/sh
 case "$*" in
   *api/health*) echo '{"database":"ok"}' ;;
+  *https://home.arbor.home.arpa:3443/*)
+    test "${gateway_ready:-yes}" = yes || exit 7
+    echo '302 https://home.arbor.home.arpa:3443/outpost.goauthentik.io/start?rd=test' ;;
   *https:*) echo '302 https://arbor.home.arpa/outpost.goauthentik.io/start?rd=test' ;;
 esac
 STUB
@@ -104,8 +107,37 @@ if machine=t320-0 tools/arbor/apps deploy nginx; then exit 1; fi
 machine=t320-0 tools/arbor/apps deploy web
 printf '%s\n' grafana authentik nginx > "$tmp/etc/arbor/web-apps"
 [[ $(cat "$tmp/actions") == $'grafana\nauthentik-123\nnginx\nromm-123' ]]
+previous=$(git rev-parse HEAD)
 git switch -q --detach "$first"
 if tools/arbor/apps deploy web; then exit 1; fi
 tools/arbor/apps reconcile web
 [[ $(wc -l < "$tmp/actions") == 4 ]]
+# Switch must repair a confirmed, interrupted release and advance nginx even
+# when another app is unhealthy. Leave that app's selected revision alone.
+git switch -q --detach "$previous"
+git commit -qm switch --allow-empty
+candidate=$(git rev-parse HEAD)
+printf 'releases/%s releases/%s\n' "$first" "$previous" > "$tmp/var/lib/arbor-authentik-123/pending"
+echo unavailable > "$tmp/run/grafana/arbor-active"
+if tools/arbor/apps reconcile web > "$tmp/report" 2>&1; then exit 1; fi
+grep -Fq 'web reconcile incomplete for grafana' "$tmp/report"
+test ! -e "$tmp/var/lib/arbor-authentik-123/pending"
+test "$(readlink "$tmp/var/lib/arbor-grafana/current")" = "releases/$previous"
+for app in authentik-123 nginx; do
+  test "$(readlink "$tmp/var/lib/arbor-$app/current")" = "releases/$candidate"
+done
+echo "$tmp/two/grafana" > "$tmp/run/grafana/arbor-active"
+tools/arbor/apps reconcile web
+test "$(readlink "$tmp/var/lib/arbor-grafana/current")" = "releases/$candidate"
+[[ $(wc -l < "$tmp/actions") == 4 ]]
+cat > "$tmp/etc/arbor/services/inventory.json" <<'JSON'
+{"hosts":{"r640-0":"127.0.0.1"},"services":{"homelable":{"host":"r640-0","url":"https://home.arbor.home.arpa:3443"}}}
+JSON
+if gateway_ready=no tools/arbor/apps reconcile web > "$tmp/report" 2>&1; then exit 1; fi
+grep -Fq 'web reconcile incomplete for homelable' "$tmp/report"
+tools/arbor/apps status web > "$tmp/report"
+grep -Fq 'Homelable sign-in ready at https://home.arbor.home.arpa:3443/' "$tmp/report"
+rm "$tmp/etc/arbor/services/inventory.json"
+if tools/arbor/apps status web > "$tmp/report" 2>&1; then exit 1; fi
+grep -Fq 'Cannot determine the local gateway address' "$tmp/report"
 echo 'Web release preflight, activation, idempotence and downgrade checks passed'

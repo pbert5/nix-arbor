@@ -94,9 +94,11 @@ tools/arbor/apps deploy nginx
 tools/arbor/apps reconcile web
 ```
 
-The group checks history, health and bundles under one lock before changing
-selections. Activation follows /etc/arbor/web-apps in order. An activation
-failure can leave earlier apps updated. nginx tests the config in its service
+An explicit group deploy checks all apps under one lock before changing
+selections. During a switch, reconciliation holds the same lock and checks
+each app independently in /etc/arbor/web-apps order. It recovers interrupted
+releases, continues after an app fails and reports incomplete apps at the end.
+nginx tests the config in its service
 sandbox before reloading and checks for new workers and the HTTPS login
 redirect. Grafana checks dashboard JSON and database health. Verify affected
 routes and rendered dashboards separately. On interruption, run
