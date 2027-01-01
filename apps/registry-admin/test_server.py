@@ -32,15 +32,24 @@ class WindowTests(unittest.TestCase):
         with patch.dict(self.user, sid="3" * 64):
             with self.assertRaises(server.Refusal):
                 self.send("activity")
+        with self.assertRaises(server.Refusal):
+            self.send("activity")
+        self.window = self.unlock()
         self.clock.return_value += server.WINDOW_SECONDS
         with self.assertRaises(server.Refusal):
             self.send("activity")
 
     def test_revocation(self):
-        self.verify.return_value = False
         for route in ("entry", "read", "activity", "preview", "overview"):
+            challenge = self.preview()
+            self.verify.return_value = False
             with self.assertRaisesRegex(server.Refusal, "expired"):
                 self.send(route)
+            self.verify.return_value = True
+            self.assertNotIn(challenge, server.PENDING)
+            with self.assertRaises(server.Refusal):
+                self.send("activity")
+            self.window = self.unlock()
 
     def test_preview_bound_to_window_and_purpose(self):
         challenge = self.preview()

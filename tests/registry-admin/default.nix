@@ -37,7 +37,18 @@ pkgs.testers.runNixOSTest {
         group = "nginx";
       };
       users.groups.nginx = { };
-      cluster.registry.runtime.transportRealmId = "arbor-test";
+      environment.systemPackages = [ pkgs.jq ];
+      cluster.registry.runtime = {
+        stateDirectory = "arbor-registry-canary-v1";
+        transportStateDirectory = "arbor-registry-transport-canary-v1";
+        bootstrapAuthoritiesFile = "/var/lib/arbor-registry-canary-v1/bootstrap-authorities.json";
+        transportRealmId = "nix-arbor-live-v1";
+        transportProtocolEpoch = 1;
+        transportListen = [ ];
+        transportBootstrapPeers = [ ];
+      };
+      systemd.services.arbor-runtime-status.enable = false;
+      systemd.timers.arbor-runtime-status.enable = false;
       systemd.timers.arbor-clock.wantedBy = lib.mkForce [ ];
       # Real outpost and passkey verification are covered by authentik-mfa.sh.
       systemd.services."arbor-registry-verify@".serviceConfig.ExecStart = lib.mkForce (
@@ -59,6 +70,8 @@ pkgs.testers.runNixOSTest {
     machine.fail("runuser -u arbor-registry-web -- test -r /run/arbor-registry/socket-token")
     web = "runuser -u nginx -- ${pkgs.python3}/bin/python3 ${./guest.py}"
     machine.succeed(web)
+    for action in ("status", "inspect", "summary"):
+        machine.succeed(f"bash ${../../tools/arbor/registry/_host.sh} {action} r640-0 local")
     machine.succeed("umask 077; for i in 1 2 3 4; do age-keygen -o /run/key$i 2>/dev/null; age-keygen -y /run/key$i >> /run/pub; done")
     machine.succeed("arbor-bao-init-custody $(cat /run/pub)")
     for i in (1, 2):

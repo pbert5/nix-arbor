@@ -18,6 +18,17 @@ let
     ];
   };
   app = ./.;
+  # The lifecycle tools locate the running daemon's matching Manager
+  # adapter next to its ExecStart executable.
+  launcher = pkgs.writeShellScript "arbor-registryd" ''
+    export PYTHONPATH=${runtime}
+    exec ${python}/bin/python3 -B ${app}/admin_daemon.py "$@"
+  '';
+  daemon = pkgs.runCommand "arbor-registry-admin-runtime" { } ''
+    mkdir -p "$out/bin"
+    ln -s ${launcher} "$out/bin/arbor-registryd"
+    ln -s ${registry.runtimePackage}/bin/arbor-registry-manager-adapter "$out/bin/arbor-registry-manager-adapter"
+  '';
   base = {
     NoNewPrivileges = true;
     ProtectSystem = "strict";
@@ -62,7 +73,7 @@ in
       ];
       systemd.services.arbor-registry = {
         environment.PYTHONPATH = "${runtime}";
-        serviceConfig.ExecStart = lib.mkForce "${python}/bin/python3 -B ${app}/admin_daemon.py --config=/etc/arbor-registry/config.json";
+        serviceConfig.ExecStart = lib.mkForce "${daemon}/bin/arbor-registryd --config=/etc/arbor-registry/config.json";
       };
     })
     (lib.mkIf

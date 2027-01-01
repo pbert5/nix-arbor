@@ -111,7 +111,25 @@ def take(identity, token):
     return entry[2:]
 
 
+def revoke(window):
+    with LOCK:
+        entry = WINDOWS.pop(window, None)
+        if entry:
+            for challenge, pending in list(PENDING.items()):
+                if pending[-1] == window or (pending[2] == "entry" and pending[1] == entry[1]):
+                    del PENDING[challenge]
+
+
 def dispatch(identity, route, packet, body=b"", window=""):
+    try:
+        return authorized(identity, route, packet, body, window)
+    except Refusal as exc:
+        if exc.status == 403:
+            revoke(window)
+        raise
+
+
+def authorized(identity, route, packet, body, window):
     actor = identity["username"]
     if route == "entry":
         require(call("verify", identity) is True, 403, "Administrator access expired.")
@@ -143,7 +161,7 @@ def dispatch(identity, route, packet, body=b"", window=""):
             key, digest = binding
             require(hmac.compare_digest(digest, hmac.digest(key, body, "sha256")), 409, "Import changed. Preview again.")
         require(call("verify", dict(identity, **packet)) is True, 403, "Passkey or session rejected.")
-        require(expires > time.monotonic(), 403)
+        require(window in WINDOWS and expires > time.monotonic(), 403)
         audit(actor, op, request, "requested")
         try:
             result = broker(actor, op, dict(data, expectedRevision=revision, requestId=request), body)
@@ -159,7 +177,7 @@ def dispatch(identity, route, packet, body=b"", window=""):
         audit(actor, op, request, "unconfirmed")
         raise Refusal(502, f"Outcome unconfirmed. Check request {request} in Activity before retrying.")
     require(call("verify", identity) is True, 403, "Session or administrator access expired.")
-    require(expires > time.monotonic(), 403)
+    require(window in WINDOWS and expires > time.monotonic(), 403)
     if route == "overview":
         result = {"operator": actor, "host": socket.gethostname()}
         for key, op in [("identity", "identity/inspect"), ("registry", "registry/status"),
@@ -207,7 +225,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self):
         require(self.path.startswith(PREFIX), 404)
-        identity = principal(self.headers)
+        window = self.headers.get("X-Arbor-Window", "")
+        try:
+            identity = principal(self.headers)
+        except Refusal:
+            revoke(window)
+            raise
         route = self.path[len(PREFIX):]
         if self.command == "GET":
             require(route in ASSETS, 404)
@@ -228,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
         require(isinstance(packet, dict))
         if route in ("apply", "unlock"):
             require(packet.keys() == {"challenge", "assertion"})
-        result = dispatch(identity, route, packet, body, self.headers.get("X-Arbor-Window", ""))
+        result = dispatch(identity, route, packet, body, window)
         self.reply(200, result)
 
     def do_GET(self):

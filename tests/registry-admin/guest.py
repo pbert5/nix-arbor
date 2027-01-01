@@ -49,6 +49,8 @@ for route in ("overview", "read", "activity", "preview", "apply"):
 unlock("ash")
 access["akadmin"] = access["ash"]
 request("overview", {}, actor="akadmin", expected=403)
+request("overview", {}, expected=403)
+unlock("ash")
 unlock("akadmin")
 
 if len(sys.argv) > 1:
@@ -70,6 +72,8 @@ if len(sys.argv) > 1:
 
 request("overview", {}, actor="other", expected=403)
 request("overview", {}, groups="other authentik Admins", expected=403)
+request("overview", {}, expected=403)
+unlock("ash")
 request("overview", {}, origin="https://outside.example", expected=403)
 request("overview", {}, actor="akadmin")
 request("read", dict(operation="registry/sync", data={}), expected=400)
@@ -80,7 +84,7 @@ for _ in range(10):
     time.sleep(1)
 else:
     raise AssertionError(first)
-change("identity/init-self", nodeId="r640-0", domain="arbor-test")
+change("identity/init-self", nodeId="r640-0", domain="nix-arbor-live-v1")
 change("endpoints/set", issuer="r640-0", name="local", host="host.test", port=443,
        protocol="https", status="active")
 change("services/set", issuer="r640-0", name="proof", endpoint="local", status="active")
