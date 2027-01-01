@@ -21,7 +21,7 @@ class DeveloperAppProvisionError(RuntimeError):
 
 
 def legacy_developer_policy(owner_uid, group_name, owner_only):
-    # Only Gitea needs a first-login gate: its first user is automatically an admin.
+    # Exact historical form before the developer roles mapping was installed.
     owner_check = f" and request.user.uid == {owner_uid!r}" if owner_only else ""
     return f"""# Bootstrap owner: {owner_uid}
 from authentik.providers.oauth2.models import ScopeMapping
@@ -94,8 +94,6 @@ def provision_developer_apps():
         client_id = f"arbor-{slug}"
         app = Application.objects.filter(slug=slug).first()
         group_name = f"arbor-{slug}"
-        owner_only = slug == "gitea"
-        initial_policy = developer_app_policy(owner.uid, admin.uid, group_name, owner_only)
         verified_policy = developer_app_policy(owner.uid, admin.uid, group_name, False)
         role = developer_roles(group_name)
         mappings = [*scopes, email]
@@ -107,8 +105,7 @@ def provision_developer_apps():
                     or OAuth2Provider.objects.filter(client_id=client_id).exists()):
                 raise DeveloperAppProvisionError(f"Unexpected existing Authentik objects for {slug}")
             group = Group.objects.create(name=group_name)
-            owner.groups.add(group)
-            policy = ExpressionPolicy.objects.create(name=name, expression=initial_policy)
+            policy = ExpressionPolicy.objects.create(name=name, expression=verified_policy)
             provider = OAuth2Provider.objects.create(
                 name=name, client_id=client_id, client_type="confidential",
                 client_secret=token_urlsafe(48), grant_types=["authorization_code"],
@@ -126,18 +123,19 @@ def provision_developer_apps():
 
         group = Group.objects.get(name=group_name, is_superuser=False)
         policy = ExpressionPolicy.objects.get(name=name)
-        # Keep the first-ash-only gate on upgrade until the original owner
-        # has been confirmed in Gitea. Never relax a custom policy.
-        legacy = {
-            legacy_developer_policy(owner.uid, group_name, owner_only): initial_policy,
-            legacy_developer_policy(owner.uid, group_name, False): verified_policy,
+        # Only Gitea can verify that the original owner actually signed in.
+        # Its local RequiredClaimValue enforces the gate until that happens.
+        # Migrate only the exact previous policies, preserving custom rules.
+        upgrade = policy.expression in {
+            legacy_developer_policy(owner.uid, group_name, slug == "gitea"),
+            legacy_developer_policy(owner.uid, group_name, False),
         }
-        upgrade = policy.expression in legacy
-        if upgrade:
-            policy.expression = legacy[policy.expression]
+        if upgrade or (slug == "gitea" and policy.expression == developer_app_policy(
+                owner.uid, admin.uid, group_name, True)):
+            policy.expression = verified_policy
             policy.save(update_fields=["expression"])
-        if (group.roles.exists() or group.parents.exists() or group.children.exists() or policy.expression not in
-                {initial_policy, verified_policy} or app.policy_engine_mode != "all"):
+        if (group.roles.exists() or group.parents.exists() or group.children.exists()
+                or policy.expression != verified_policy or app.policy_engine_mode != "all"):
             raise DeveloperAppProvisionError(f"Review the {slug} application grant")
         bindings = PolicyBinding.objects.filter(target=app)
         if (bindings.count() != 2
@@ -162,6 +160,7 @@ def provision_developer_apps():
             raise DeveloperAppProvisionError(f"Review the {slug} provider")
         if upgrade:
             provider.property_mappings.add(role)
+        owner.groups.add(group)
         admin.groups.add(group)
         credentials[slug] = {"secret": provider.client_secret, "owner": owner.uid}
     return credentials

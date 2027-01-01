@@ -40,6 +40,15 @@ with db:
     db.execute("INSERT INTO user VALUES(6, 1, ?, 1, 1, 0)", (owner,))
 opened = provision()
 assert "RequiredClaimName" not in opened and opened["AdminGroup"] == initial["AdminGroup"]
+for column, invalid, restored in (
+        ("is_admin", 0, 1), ("is_active", 0, 1), ("prohibit_login", 1, 0),
+        ("login_source", 2, 1), ("login_type", 1, 6)):
+    with db:
+        db.execute(f"UPDATE user SET {column} = ? WHERE login_name = ?", (invalid, owner))
+    assert provision() == initial
+    with db:
+        db.execute(f"UPDATE user SET {column} = ? WHERE login_name = ?", (restored, owner))
+    assert provision() == opened
 replace({k: v for k, v in legacy.items() if not k.startswith("RequiredClaim")})
 assert provision() == provision() == opened
 replace({**opened, "AdminGroup": "other"})

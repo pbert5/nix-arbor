@@ -46,20 +46,29 @@ def test_developer_apps():
         assert admin.groups.filter(name="arbor-" + slug).exists()
         check(slug, ash, True, True)
         check(slug, admin, False)
+    verify(admin)
+    for slug in ("gitea", "jenkins"):
+        check(slug, admin, True, True)
         # Recreate the deployed policies to check both migration paths.
         policy = ExpressionPolicy.objects.get(name="Arbor developer OIDC " + slug)
         policy.expression = legacy_developer_policy(ash.uid, "arbor-" + slug, slug == "gitea")
         policy.save(update_fields=["expression"])
         provider = OAuth2Provider.objects.get(client_id="arbor-" + slug)
         provider.property_mappings.remove(developer_roles("arbor-" + slug))
+        group = Group.objects.get(name="arbor-" + slug)
+        ash.groups.remove(group)
+        admin.groups.remove(group)
     assert provision_developer_apps() == credentials
-    verify(admin)
-    check("jenkins", admin, True, True)
-    check("gitea", admin, False)
+    for slug in ("gitea", "jenkins"):
+        check(slug, ash, True, True)
+        check(slug, admin, True, True)
+    # Also upgrade the intermediate version with roles already installed.
     policy = ExpressionPolicy.objects.get(name="Arbor developer OIDC gitea")
-    policy.expression = developer_app_policy(ash.uid, admin.uid, "arbor-gitea", False)
+    policy.expression = developer_app_policy(ash.uid, admin.uid, "arbor-gitea", True)
     policy.save(update_fields=["expression"])
+    check("gitea", admin, False)
     assert provision_developer_apps() == credentials
+    check("gitea", admin, True, True)
     verify(others)
     others.groups.add(Group.objects.create(name="arbor-developer-admin"))
     for slug in ("gitea", "jenkins"):
@@ -78,7 +87,7 @@ def test_developer_apps():
     edit_claim(admin, False)
     check("jenkins", admin, False)
     check("gitea", admin, False)
-    print("PASS developer owner gate, admin pins, signed roles, ordinary access and revocation")
+    print("PASS developer grants restored for both pinned admins, policy upgrades, roles and revocation")
 
 
 with transaction.atomic():
