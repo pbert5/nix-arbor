@@ -24,6 +24,9 @@ async function test(browser) {
     "X-Arbor-User": "akadmin",
     "X-Arbor-Games": cards("Warhammer launcher", "Warhammer Depot", "Munda Manager"),
     "X-Arbor-RomM": cards("RomM"),
+    "X-Arbor-Hydrus": JSON.stringify([{
+      name: "Hydrus Network", href: "https://r640-0.arbor.home.arpa/hydrus/",
+    }]),
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
       name: "Git-annex · " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
     }))),
@@ -61,6 +64,8 @@ async function test(browser) {
   assert.equal(await summary.textContent(), "Signed in as akadmin");
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
+  assert.equal(await portal.getByText("Hydrus Network").getAttribute("href"),
+    "https://r640-0.arbor.home.arpa/hydrus/");
   for (const host of ["r640-0", "t320-0"]) {
     assert.equal(await portal.getByText("Git-annex · " + host).getAttribute("href"),
       "https://" + host + ".arbor.home.arpa/annex/");
@@ -77,7 +82,7 @@ async function test(browser) {
     }))), names.map(name => ({ name, href: mediaHref(name), description: "Open " + name })));
   }
   await portal.getByText("12 dashboards · 3 data sources").waitFor();
-  for (const [selector, expected] of [["h2", 9], [":scope > div > *", 36]]) {
+  for (const [selector, expected] of [["h2", 10], [":scope > div > *", 37]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),

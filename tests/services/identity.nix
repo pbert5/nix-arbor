@@ -39,6 +39,7 @@ let
       modules = [ { arbor.services.identity.${option} = true; } ];
     }).config;
   dashboard = config.flake.nixosConfigurations.r640-0.config;
+  hydrus = dashboard.virtualisation.oci-containers.containers.arbor-hydrus;
   oauth = dashboard.services.grafana.settings."auth.generic_oauth";
   game = stagedLogin "t320-0" "rommOIDC";
   container = game.virtualisation.oci-containers.containers;
@@ -187,6 +188,12 @@ let
 in
 assert dashboard.arbor.services.identity.webSSO && game.arbor.services.identity.webSSO;
 assert !(dashboard.systemd.services ? arbor-depot-key);
+assert hydrus.ports == [ ] && !(container ? arbor-hydrus);
+assert builtins.elem "arbor-hydrus-grants.service"
+  dashboard.systemd.services.docker-arbor-hydrus.requires;
+assert !((secure "r640-0").virtualisation.oci-containers.containers ? arbor-hydrus);
+assert builtins.elem "--mount=type=bind,source=/var/lib/arbor-hydrus/db,target=/opt/hydrus/db"
+  hydrus.extraOptions;
 assert dashboard.systemd.services.grafana.environment.SSL_CERT_DIR == "/run/arbor-grafana-ca";
 assert dashboard.arbor.services.identity.grafanaOIDC;
 assert dashboard.systemd.services.arbor-authentik-homepage.serviceConfig.RemainAfterExit;
@@ -254,6 +261,22 @@ pkgs.runCommand "arbor-identity"
     if bootstrap central r640-0; then exit 1; fi
     mv saved central/authentik/postgres.env
     sha256sum --check before
+    # Use a synthetic mount point for non-root library validation.
+    check_library() {
+      bash ${../../apps/hydrus/check-library.sh} "$PWD" "$PWD/library"
+    }
+    mkdir -p library/client_files
+    for db in client{,.master,.mappings,.caches}.db; do echo fixture > "library/$db"; done
+    mountpoint() { return 1; }
+    export -f mountpoint
+    if check_library; then exit 1; fi
+    mountpoint() { return 0; }
+    check_library
+    mv library/client.master.db saved.db
+    if check_library; then exit 1; fi
+    ln -s ../saved.db library/client.master.db
+    if check_library; then exit 1; fi
+    unset -f mountpoint
     bash ${./authentik-provision.sh} ${../../apps/authentik/authentik-provision.sh}
     bash ${./authentik-enroll.sh} ${../../apps/authentik/enroll}
     ${

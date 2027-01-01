@@ -21,6 +21,8 @@
     ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
     ["Media management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
     ["Private media", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
+    ["Image libraries", "M2 7h15v14H2z M6 3h15v14 M5 17l4-5 5 5 M12 10h1"],
+    ["Hydrus Network", "M3 5h11l7 7-9 9-9-9z M7 9a1 1 0 1 0 2 0 1 1 0 1 0-2 0 M12 12l4 4 M10 14l3 3"],
     ["Git-annex", "M6 8v8m0 0c0-6 12-2 12-8 M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0"],
     ["Monitoring", "M2 12h5l3-9 4 18 3-9h5"],
     ["Administration", "M3 7h4m5 0h9M3 17h9m5 0h4 M7 4h5v6H7z M12 14h5v6h-5z"],
@@ -160,7 +162,7 @@
     let apps = 0;
     for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"],
       ["Media", "Media"], ["Requests", "Requests"], ["MediaAdmin", "Media management"],
-      ["PrivateMedia", "Private media"], ["Annex", "Git-annex"], ["Grafana", "Monitoring"],
+      ["PrivateMedia", "Private media"], ["Hydrus", "Image libraries"], ["Annex", "Git-annex"], ["Grafana", "Monitoring"],
       ["Admin", "Administration"]]) {
       const entries = JSON.parse(read(key) || "[]");
       if (!entries.length) continue;
