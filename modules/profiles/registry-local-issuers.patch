@@ -1,0 +1,60 @@
+--- a/arbor_registry_runtime/delivery.py
++++ b/arbor_registry_runtime/delivery.py
+@@ -419,7 +419,8 @@
+             self.save()
+
+     def issue(self, source):
+-        result, _ = broker("issue", name=source["id"], version=source["version"])
++        alias, = [key for key, item in self.sources.items() if item is source]
++        result, _ = broker("issue", name=source["id"], version=source["version"], alias=alias)
+         if not result["observed"] and source["version"] > 1 and not result["confirmed"]:
+             return
+         through = self.state["invalidated"].get(source["id"], 0)
+@@ -448,6 +449,14 @@
+             raise
+         self.sweep()
+         self.recover_writes()
++        # Issuance belongs to the local source. Pairing gates publication only.
++        for source in self.sources.values():
++            if source.get("issuing"):
++                try:
++                    self.issue(source)
++                except (ValueError, OSError):
++                    # Keep this source pending. Other issuers and withdrawal still run.
++                    continue
+         if not self.route:
+             return
+         age = broker("binding-key")[0]["recipient"]
+@@ -467,9 +476,6 @@
+                     ),
+                 )
+             )
+-        for source in self.sources.values():
+-            if source.get("issuing"):
+-                self.issue(source)
+         for grant in self.grants.values():
+             self.emit(make_policy_record(self.key, p.GRANT, grant))
+             try:
+--- a/arbor_registry_runtime/delivery_broker.py
++++ b/arbor_registry_runtime/delivery_broker.py
+@@ -64,7 +64,7 @@
+     ).stdout
+
+
+-def execute(op, body, name=None, version=None, request=None, expires=None, recipient=None):
++def execute(op, body, name=None, version=None, request=None, expires=None, recipient=None, alias=None):
+     cfg = json.loads(CONFIG.read_text())
+     if op == "binding-key":
+         if not IDENTITY.exists():
+@@ -118,7 +118,10 @@
+     if op == "seal":
+         require(re.fullmatch(AGE, recipient))
+         return {}, run(["age", "-r", recipient], value)
+-    hook = cfg["issuer"]
++    # Resolve only a root-configured hook. Callers never supply an executable.
++    require(isinstance(alias, str) and re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", alias))
++    hooks = json.loads(Path("/etc/arbor-issuer-hooks.json").read_text())
++    hook = hooks.get(alias, cfg["issuer"])
+     if hook:
+         old = bao("read", name, version - 1)[1] if version > 1 else b""
+         require(run([hook, name, str(version)], struct.pack("!I", len(old)) + old + value) == b"verified\n")

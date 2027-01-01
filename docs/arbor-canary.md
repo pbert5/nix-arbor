@@ -77,14 +77,28 @@ over an authenticated independent channel. Neither private keys nor
 unsealed material belong in the checkout, dashboard, logs or backups.
 
 Supply the four **public** age recipients in that order. The following
-command initializes once and puts separately encrypted envelopes in
-root-only tmpfs. Each custodian must be available to receive their
-envelope before reboot. Never retry an interrupted initialization.
+command verifies that /run is tmpfs and swap is disabled, then initializes
+once. It temporarily holds the combined response in a root-only 0600 file
+under /run/arbor-bao-custody while encrypting separate envelopes. After
+all four envelopes are written, the helper unlinks the response. Restrict
+root access throughout. Never capture /run in a backup or support bundle.
+Each custodian must receive their envelope before reboot.
 
 ```bash
 sudo arbor-bao-init-custody "$SHARE1_PUBLIC" "$SHARE2_PUBLIC" "$SHARE3_PUBLIC" "$BOOTSTRAP_PUBLIC"
 sudo arbor-bao-local health
 ```
+
+For an interrupted encryption pass, keep the system running and protect
+the private directory. Verify the original public keys in `recipients` and
+resolve the output error. Run `sudo arbor-bao-init-custody --resume`
+to encrypt the same response to the original recipients. This mode never
+calls init. The helper ignores HUP, INT and TERM while waiting for init.
+It cannot guarantee recovery after SIGKILL, loss of power, reboot, a failed
+write or loss of the response between server commit and local receipt.
+If the response is missing or incomplete and all envelopes are not already
+available, fence the installation and escalate to custodians. Never
+initialize again.
 
 Expect `sealed`. Transfer each of `share-1.age`, `share-2.age`,
 `share-3.age` and `bootstrap.age` from `/run/arbor-bao-custody/` only to
@@ -122,15 +136,30 @@ and [Netnod](https://www.netnod.se/netnod-time/how-to-use-nts). Verify
 outbound NTS key exchange and NTP access. The check requires both samples
 within five seconds and runs every five minutes. Failure removes the
 witness and the component rejects one older than 900 seconds. Never touch
-the witness manually. The isolated proof service authenticates a generated
-value delivered by systemd-vaultd against a separate bcrypt verifier in
-tmpfs. Its local issuer restriction permits no remote peer. The global
-issuer hook remains unset. For other credentials, verify actual revocation
-at the issuing service separately.
+the witness manually.
 
-Run the following disposable proof only when authorized, from a private root
-Bash session, after confirming `arbor-proof` and the proof slot are unused.
-Do not reuse these versions or request IDs on an existing binding.
+The Registry daemon and local delivery broker on R640 share a small patch
+against Registry `4729ef2`. Local credentials can be issued before pairing.
+Publishing still requires an authorized route and signed grant. The
+`arbor-proof` alias alone uses the local service verifier. It installs an
+Argon2id verifier, authenticates the new value and checks that the previous
+one fails before reporting verified. Preserve /var/lib/arbor-bao-proof
+alongside the other protected state during cold backup and recovery.
+
+For a real service, select a reviewed fixed executable in the host profile,
+for example `arbor.bao.issuerHooks.example = myServiceIssuer;`. Implement
+the Registry modules/delivery.md issuer contract including old-value
+refusal, version checks, idempotent retries and no secret output. A missing
+hook leaves rotation unverified. A failed hook remains pending. Neither
+the proof service nor a manual confirmation establishes invalidation at
+an unrelated issuer.
+
+### Local rotation and delivery rehearsal
+
+Only use this procedure for a previously unused proof alias and slot.
+In Admin, generate a local credential named `arbor-proof`. Confirm version
+one with no pending rotation. In a private root Bash session run the
+following commands to project that exact version for five minutes.
 
 ```bash
 set +x
@@ -139,30 +168,32 @@ umask 077
 ulimit -c 0
 systemctl start arbor-clock
 test -f /run/arbor-clock/trusted
-read_proof() { arbor-bao-local read arbor-proof "$1" 3>&1 >/dev/null; }
-cd /run/arbor-bao-proof
-for version in 1 2; do
-  previous=$((version-1))
-  arbor-bao-local generate arbor-proof "$previous" "create$version"
-  read_proof "$version" | htpasswd -ciB next proof
-  chgrp arbor-bao-proof next
-  chmod 0640 next
-  mv next htpasswd
-  if (( previous )); then
-    read_proof "$previous" | htpasswd -vi htpasswd proof && exit 1
-    test "${PIPESTATUS[*]}" = "0 3"
-  fi
-  read_proof "$version" | arbor-bao-local deliver arbor-bao-proof "$previous" \
-    "send$version" "$(( $(date +%s) + 300 ))" 3<&0
+record=/var/lib/arbor-bao-proof/verifier.json
+source_id=$(jq -er .source "$record")
+verifier=$(jq -er '.["arbor-proof"]' /etc/arbor-issuer-hooks.json)
+read_proof() { arbor-bao-local read "$source_id" "$1" 3>&1 >/dev/null; }
+deliver_proof() {
+  read_proof "$1" | arbor-bao-local deliver arbor-bao-proof "$(($1-1))" \
+    "send$1" "$(( $(date +%s) + 300 ))" 3<&0
   systemctl is-active arbor-bao-proof
-done
+}
+deliver_proof 1
+```
+
+Use Admin to rotate the same credential. Confirm version two with no
+pending rotation, then check both values, deliver the replacement and
+withdraw the slot from the same private session.
+
+```bash
+read_proof 1 | "$verifier" check && exit 1
+test "${PIPESTATUS[*]}" = "0 1"
+read_proof 2 | "$verifier" check
+deliver_proof 2
 arbor-bao-local disable arbor-bao-proof 2 withdraw
 test "$(systemctl is-active arbor-bao-proof)" = inactive
 test ! -e /run/arbor-bao-local/live-arbor-bao-proof
-unlink htpasswd
 ```
 
-Failure leaves state for investigation. Fence the proof service, invalidate
-the verifier and inspect `arbor-bao-local binding arbor-bao-proof` before
-retrying a withdrawal. A successful local proof covers neither remote
-delivery nor a real application issuer.
+Withdrawal stops the consumer. It does not erase the local source or its
+verifier. On failure, fence the proof service and inspect
+`arbor-bao-local binding arbor-bao-proof` before retrying withdrawal.
