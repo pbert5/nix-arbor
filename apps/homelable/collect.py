@@ -32,7 +32,8 @@ def metrics(engine, rows, now):
                           network=network, address=ip or "")
             attrs = ",".join(f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in labels.items())
             lines.append(f"arbor_container_attachment{{{attrs}}} 1")
-    lines += [f'arbor_container_count{{engine="{engine}"}} {len(rows)}',
+    lines += [f'arbor_container_attachment_count{{engine="{engine}"}} {len(lines)}',
+              f'arbor_container_count{{engine="{engine}"}} {len(rows)}',
               f'arbor_container_sample_seconds{{engine="{engine}"}} {int(now)}']
     return "\n".join(lines) + "\n"
 

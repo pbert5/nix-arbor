@@ -17,13 +17,20 @@ class LocalOnly(HTTPRedirectHandler):
         return None
 
 
-def request(url, key=None, body=None, method=None):
+def request(url, key=None, body=None, method=None, version=None):
     headers = {"Content-Type": "application/json"}
+    if version:
+        headers["If-Match"] = version
     if key:
         headers["X-MCP-Service-Key"] = key
     req = Request(url, json.dumps(body).encode() if body else None, headers, method=method)
     with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=15) as res:
-        return None if res.status == 204 else json.load(res)
+        if res.status == 204:
+            return None
+        data = json.load(res)
+        if res.headers.get("X-Arbor-Generation"):
+            data["generation"] = res.headers["X-Arbor-Generation"]
+        return data
 
 
 def sample(result, previous, now):
@@ -34,7 +41,7 @@ def sample(result, previous, now):
         stale = []
         for engine in engines:
             rows = {}
-            stamp = count = None
+            stamp = count = attachments = None
             for row in result:
                 labels = row["metric"]
                 if (labels["instance"], labels["engine"]) != (host, engine):
@@ -45,10 +52,13 @@ def sample(result, previous, now):
                         stamp = value
                     case "arbor_container_count":
                         count = value
+                    case "arbor_container_attachment_count":
+                        attachments = value
                     case "arbor_container_attachment":
                         item = rows.setdefault(labels["container"], dict(state=labels["state"], networks={}))
                         item["networks"][labels["network"]] = labels.get("address", "")
-            if stamp is None or not -30 <= now - stamp <= 180 or len(rows) != count:
+            if (stamp is None or not -30 <= now - stamp <= 180 or len(rows) != count
+                    or sum(len(c["networks"]) for c in rows.values()) != attachments):
                 stale.append(engine)
                 rows = previous.get(host, {}).get("data", {}).get(engine, {})
             data[engine] = rows
@@ -138,6 +148,18 @@ def prop(key, value):
     return dict(key=key, value=value, icon=None, visible=True)
 
 
+def edited(item, base):
+    """Compare all editable fields, allowing upstream's default readback values."""
+    defaults = dict(status="unknown", top_handles=1, bottom_handles=1,
+                    left_handles=0, right_handles=0, services=[], properties=[],
+                    animated="none", marker_start="none", marker_end="none",
+                    show_hardware=False, show_port_numbers=False, container_mode=False)
+    generated = {"created_at", "updated_at", "design_id", "device_id",
+                 "last_seen", "last_scan", "response_time_ms"}
+    return any(value != base.get(key, defaults.get(key)) for key, value in item.items()
+               if key not in generated)
+
+
 def merge(current, before, desired):
     """Three-way merge. Keep manual elements, moves, notes and style overrides."""
     result = dict(current)
@@ -145,7 +167,7 @@ def merge(current, before, desired):
     protected = set()
     for edge in current["edges"]:
         base = old_edges.get(edge["id"])
-        if not base or edge.get("waypoints") or any(edge.get(k) != v for k, v in base.items()):
+        if not base or edited(edge, base):
             protected.update((edge["source"], edge["target"]))
     for kind in ("edges", "nodes"):
         old = {n["id"]: n for n in before.get(kind, [])}
@@ -160,10 +182,7 @@ def merge(current, before, desired):
                 continue
             if want is None:
                 # Keep an annotated or manually connected node even after removal.
-                if ident in protected or any(item.get(k) for k in (
-                        "notes", "description", "ip", "hostname", "mac", "custom_icon", "waypoints",
-                        "port_labels", "cpu_count", "ram_gb", "disk_gb", "os")) or any(
-                        item.get(k) != v for k, v in base.items()):
+                if ident in protected or edited(item, base):
                     items.append(item)
                 continue
             updated = dict(item)
@@ -181,8 +200,7 @@ def merge(current, before, desired):
                     # Keep manually added metadata and visibility preferences.
                     prior = {p["key"]: p for p in base[k]}
                     present = {p["key"]: p for p in item[k]}
-                    updated[k] = [dict(p, visible=present.get(p["key"], p).get("visible", True))
-                                  for p in value]
+                    updated[k] = [dict(present.get(p["key"], p), value=p["value"]) for p in value]
                     updated[k] += [p for p in item[k] if p["key"] not in prior
                                    and p["key"] not in {v["key"] for v in value}]
             items.append(updated)
@@ -198,15 +216,14 @@ def sync(state, api, hosts, links):
     desired = graph(design, hosts, links)
     updated = merge(current, state.get("graph", {}), desired)
     if updated != current:
-        # Upstream 4.0 has no ETag. Retry next cycle if an editor saved meanwhile.
-        if api(path) != current:
-            raise RuntimeError("Canvas changed during refresh")
+        # The backend checks this generation inside the same lock as editor writes.
+        version = updated.pop("generation")
         original = {node["id"]: node for node in current["nodes"]}
         for node in updated["nodes"]:
             if node.get("device_id"):
                 node["changed_facts"] = [field for field in ("properties", "services")
                                          if original[node["id"]][field] != node[field]]
-        api("/canvas/save", dict(updated, design_id=design))
+        api("/canvas/save", dict(updated, design_id=design), version=version)
     return dict(design=design, hosts=hosts, graph=desired)
 
 
@@ -222,8 +239,8 @@ def main():
     if len(key) != 64:
         raise RuntimeError("Invalid writer credential")
 
-    def api(path, body=None, method=None):
-        return request("http://127.0.0.1:3084/api/v1" + path, key, body, method)
+    def api(path, body=None, method=None, version=None):
+        return request("http://127.0.0.1:3084/api/v1" + path, key, body, method, version)
 
     designs = api("/designs")
     if file.exists():
@@ -240,7 +257,7 @@ def main():
         if len(designs) == 1 and designs[0]["name"] == "Network Topology" and not any(
                 designs[0][k] for k in ("node_count", "group_count", "text_count")):
             api("/designs/order", dict(ids=[state["design"], designs[0]["id"]]), "PUT")
-    query = '{job="node",__name__=~"arbor_container_(attachment|count|sample_seconds)"}'
+    query = '{job="node",__name__=~"arbor_container_(attachment|attachment_count|count|sample_seconds)"}'
     try:
         response = request(f"http://127.0.0.1:{sys.argv[2]}/api/v1/query?" + urlencode({"query": query}))
         samples = response["data"]["result"]

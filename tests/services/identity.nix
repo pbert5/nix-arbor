@@ -289,6 +289,7 @@ pkgs.runCommand "arbor-identity"
     bash ${./romm-migration.sh} ${../../apps/romm/check-claims}
     python3 ${./hydrui.py} ${../../apps/hydrus/provision.py}
     python3 ${./seed-users.py} ${../../apps/authentik/seed-users.py} ${../../apps/authentik/oidc.py}
+    python3 -B ${../../apps/homelable}/test_map.py
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only

@@ -28,9 +28,9 @@ shared with Homelable.
 Keep freeform layouts in other designs. Added cards, notes and manual moves on
 the managed canvas survive refreshes. Arbor owns network membership, state
 and generated addresses. Removed containers leave the canvas unless edited.
-Homelable retains inventory history separately. It has no conditional save in
-4.0.0. The writer rereads before saving and retries on contention, but an editor
-saving simultaneously can still race it. Pause `arbor-homelable-map.timer` and
+Homelable retains inventory history separately. Arbor wraps the single backend
+worker to reject a stale automated save if an editor wrote since the snapshot.
+The native editor can still submit an older view. Pause `arbor-homelable-map.timer` and
 wait for the matching service to finish before major edits. Back up both
 `/var/lib/arbor-homelable` and `/var/lib/arbor-homelable-map` together with
 the normal protected identity backup. Keep the SQLite database, uploads,

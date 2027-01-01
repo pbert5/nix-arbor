@@ -88,7 +88,11 @@ in
             ];
             cmd = [
               "uvicorn"
-              "app.main:app"
+              "arbor_guard:create_app"
+              "--factory"
+              # CanvasGuard serializes editor and writer requests in this process.
+              "--workers"
+              "1"
               "--host"
               "127.0.0.1"
               "--port"
@@ -96,6 +100,7 @@ in
               "--no-access-log"
             ];
             volumes = [
+              "${./guard.py}:/app/arbor_guard.py:ro"
               "${state}/data:/app/data"
               "${state}/ca-bundle.pem:/app/ca.pem:ro"
             ];
