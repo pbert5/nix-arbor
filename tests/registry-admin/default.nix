@@ -27,6 +27,8 @@ pkgs.testers.runNixOSTest {
     };
     config = {
       networking.hostName = lib.mkForce "r640-0";
+      system.switch.enable = true;
+      boot.loader.grub.enable = false;
       system.stateVersion = "26.05";
       users.users.ash = {
         isNormalUser = true;
@@ -72,15 +74,60 @@ pkgs.testers.runNixOSTest {
     machine.succeed(web)
     for action in ("status", "inspect", "summary"):
         machine.succeed(f"bash ${../../tools/arbor/registry/_host.sh} {action} r640-0 local")
-    machine.succeed("umask 077; for i in 1 2 3 4; do age-keygen -o /run/key$i 2>/dev/null; age-keygen -y /run/key$i >> /run/pub; done")
-    machine.succeed("arbor-bao-init-custody $(cat /run/pub)")
-    for i in (1, 2):
-        machine.succeed(f"age -d -i /run/key{i} /run/arbor-bao-custody/share-{i}.age | arbor-bao-local unseal 3<&0 </dev/null")
-    machine.wait_until_succeeds("arbor-bao-local health | grep initialized")
-    machine.wait_until_succeeds("age -d -i /run/key4 /run/arbor-bao-custody/bootstrap.age | arbor-bao-local bootstrap 3<&0 </dev/null")
+
+    custody = "/var/lib/arbor-bao-custody"
+    vault = f"{custody}/vault.cred"
+    switch = "/run/current-system/bin/switch-to-configuration switch"
+    cluster_id = "jq -er . /var/lib/arbor-bao-local/cluster"
+    ready = "arbor-bao-local health | jq -e '.state == \"ready\"'"
+    machine.succeed(f"test ! -e {vault}")
+    machine.succeed(switch)
+    machine.wait_for_unit("arbor-bao-bootstrap.service")
+    machine.succeed(ready)
+    cluster = machine.succeed(cluster_id)
+    machine.succeed(f"test $(stat -c %u:%a {custody}) = 0:700")
+    machine.succeed(f"test $(stat -c %u:%a {vault}) = 0:600")
+    machine.fail(f"runuser -u ash -- test -r {vault}")
+    # Keep the decrypted shares inside the guest and out of the test log.
+    machine.succeed(
+        f"systemd-creds decrypt --name=arbor-bao-vault {vault} - | "
+        "jq -e 'keys == [\"keys_base64\"] and (.keys_base64 | "
+        "type == \"array\" and length == 3 and all(.[]; type == \"string\" and length > 0))' >/dev/null"
+    )
     machine.succeed(web + " credentials")
     machine.succeed("systemctl restart arbor-registry.service")
     machine.wait_for_file("/run/arbor-registry/registry.sock")
     machine.succeed(web + " readback")
+
+    def check_recovery() -> None:
+        machine.wait_for_unit("arbor-bao-bootstrap.service")
+        machine.succeed(ready)
+        assert machine.succeed(cluster_id) == cluster
+        machine.wait_for_unit("arbor-registry-web.socket")
+        machine.wait_for_file("/run/arbor-registry/registry.sock")
+        machine.succeed(web + " readback")
+
+    machine.succeed(switch)
+    check_recovery()
+    machine.succeed("systemctl restart arbor-bao.service")
+    check_recovery()
+    machine.shutdown()
+    machine.start()
+    machine.wait_for_unit("multi-user.target")
+    check_recovery()
+
+    # Neither missing nor corrupt custody may cause a replacement cluster.
+    machine.succeed(f"mv {vault} /root/saved.cred")
+    for corrupt in (False, True):
+        if corrupt:
+            machine.succeed(f"umask 077; echo corrupt > {vault}")
+        machine.succeed("systemctl restart arbor-bao.service")
+        machine.wait_until_succeeds("systemctl is-failed arbor-bao-bootstrap.service")
+        machine.succeed("arbor-bao-local health | jq -e '.state == \"sealed\"'")
+        assert machine.succeed(cluster_id) == cluster
+        machine.succeed(f"grep -qx corrupt {vault}" if corrupt else f"test ! -e {vault}")
+    machine.succeed(f"mv /root/saved.cred {vault}")
+    machine.succeed("systemctl restart arbor-bao-bootstrap.service")
+    check_recovery()
   '';
 }

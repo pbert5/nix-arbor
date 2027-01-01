@@ -55,8 +55,8 @@ unlock("akadmin")
 
 if len(sys.argv) > 1:
     alias = {"credentialId": "arbor-proof"}
+    assert request("overview", {})["bao"]["state"] == "ready"
     if sys.argv[1] == "credentials":
-        assert request("overview", {})["bao"]["state"] == "ready"
         op = dict(operation="credentials/import", data=alias)
         def prepare():
             preview = request("preview", op, body=b"disposable-vm-input")
