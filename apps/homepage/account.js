@@ -86,7 +86,7 @@
     ["Jellyfin", ["Watch movies and TV or play music",
       "Start here to play something the household already has. Choose a library, pick a title and press Play. Jellyfin remembers where you stopped."]],
     ["Plex", ["Stream your library with Plex",
-      "Use this if you prefer the Plex player on your TV or phone. The server needs to be linked to a Plex account first. Arbor sign-in alone won’t complete that step."]],
+      "This opens Plex in your browser. The server must first be linked to a Plex account, and Plex has its own sign-in. Arbor doesn’t yet provide a connection for TV or phone apps."]],
     ["Audiobookshelf", ["Listen to audiobooks and podcasts",
       "Choose a book by chapter or a podcast by episode. You can change the playback speed and resume where you left off."]],
     ["Kavita", ["Read ebooks and comics",

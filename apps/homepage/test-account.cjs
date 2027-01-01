@@ -158,6 +158,7 @@ async function test(browser) {
   await banner.focus();
   await page.keyboard.press("Enter");
   await checkGuide(names);
+  await guide.getByText(/Arbor doesn’t yet provide a connection for TV or phone apps/).waitFor();
   assert.equal(new URL(page.url()).hash, "#media-guide");
   assert.equal(await mediaHeading.isVisible(), false);
   for (const width of [1350, 375, 320]) {
