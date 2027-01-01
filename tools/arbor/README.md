@@ -31,9 +31,10 @@ Arbor installed-tools module. `tools/arbor/tuis/admin`,
 `tools/arbor/tuis/explorer`, `tools/arbor/admin` and `tools/arbor/tui` resolve
 to the installed commands. The `admin-registry` alias also uses this
 installation and accepts an optional `--overrides FILE`.
-Use `arbor-admin-demo` or `arbor-explorer-demo` for fictional data. From a
-checkout without an installation, `tools/arbor/tuis/{admin,explorer}-demo`
-builds the locked Manager package for the explicit demo.
+Use `arbor-admin-demo` or `arbor-explorer-demo` for fictional data. On hosts without those commands the launchers retain checkout mode. Explorer
+evaluates the checkout's machine inventory, Admin builds its locked Registry
+adapter, and admin-registry authenticates via sudo before opening the console.
+Only explicitly selected demos use fictional data.
 
 Explorer displays the installed build revision and static public inventory.
 The Nodes tab identifies configured nodes and overlays current Registry
