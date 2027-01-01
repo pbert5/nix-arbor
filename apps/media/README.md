@@ -58,7 +58,8 @@ The boot unit waits for Docker and ZFS and checks both pools. Bind mounts refuse
 
 ## Where to put your files
 
-Bookmark **[Media drop on T320](sftp://ash@t320-0/big/arbor-media/drop/)** in
+On T320, sign in as `ash` and open `/big/arbor-media/drop/` directly.
+From another computer, bookmark **[Media drop on T320](sftp://ash@t320-0/big/arbor-media/drop/)** in
 your file manager with the operator SSH account. Open a subfolder and copy
 files into it. You can also browse from [the Homepage guide](https://arbor.home.arpa/#media-storage).
 The index itself is read-only. Web sign-in grants no SSH access.

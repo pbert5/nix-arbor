@@ -175,6 +175,7 @@ async function test(browser) {
   await storageLink.click();
   await storage.locator("h1:focus").waitFor();
   assert.equal(new URL(page.url()).hash, "#media-storage");
+  assert.equal(await storage.getByText("/big/arbor-media/drop/", { exact: true }).count(), 1);
   const storageTasks = storage.getByRole("heading", { level: 2 });
   assert.equal(await storageTasks.first().textContent(), "Drop in a video");
   const helper = storage.locator("details").filter({ hasText: "Copy from R640 with the import helper" });
