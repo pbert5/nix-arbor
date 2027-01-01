@@ -79,6 +79,7 @@ in
     imports = [
       inputs.ashzsh.homeModules.default
       ../../modules/fastfetch-arbor.nix
+      ../../modules/mox.nix
     ];
     home.username = "ash";
     home.homeDirectory = "/home/ash";
