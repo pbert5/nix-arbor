@@ -20,6 +20,14 @@ MOCK
 chmod +x "$MOCK_PRIMARY/tools/arbor/apps"
 mkdir -p "$MOCK_PRIMARY/current-system/etc/systemd/system"
 touch "$MOCK_PRIMARY/current-system/etc/systemd/system/arbor-authentik-homepage.service"
+touch "$MOCK_PRIMARY/current-system/etc/systemd/system/arbor-bao-bootstrap.service"
+cat > "$MOCK_PRIMARY/current-system/bin/arbor-bao-local" <<'MOCK'
+#!/usr/bin/env bash
+[[ $# == 1 && $1 == health ]] || exit 1
+echo 'bao<health>' >> "$MOCK_CALLS"
+printf '{"state":"%s"}\n' "${MOCK_BAO_STATE:-ready}"
+MOCK
+chmod +x "$MOCK_PRIMARY/current-system/bin/arbor-bao-local"
 cp -a "$root/tools/machines" "$checkout/tools/"
 cp -a "$checkout/tools/machines" "$MOCK_PRIMARY/tools/"
 
@@ -135,6 +143,7 @@ case $command in
     case "$1" in
       show)
         if [[ -n ${MOCK_NEW_BOOTSTRAP-} ]] && grep -q "^nixos-rebuild<" "$MOCK_CALLS"; then echo 200; else echo 100; fi ;;
+      is-active) [[ $2 == --quiet && $3 == arbor-bao-bootstrap.service && ! ${MOCK_BAO_FAILED-} ]] ;;
       restart) [[ $2 == arbor-authentik-homepage.service && ! ${MOCK_BOOTSTRAP_FAILURE-} ]] ;;
       *) exit 91 ;;
     esac
@@ -295,12 +304,19 @@ called 'ssh<-t><r640-0>'
 called "nixos-rebuild<switch><--flake><$r640_pin#r640-0>"
 called "systemctl<restart><arbor-authentik-homepage.service>"
 called "enrollment<--status>"
+called "bao<health>"
+output "OpenBao ready."
 grep -Fxq "head=$MOCK_HEAD" "$MOCK_ROLLBACK"
 grep -Fxq "flake=$r640_pin#r640-0" "$MOCK_ROLLBACK"
 grep -Fxq "rollback_command=sudo nixos-rebuild switch --rollback --flake $MOCK_PRIMARY#r640-0" "$MOCK_ROLLBACK"
 output 'Switch completed'
 run 0 env MOCK_NEW_BOOTSTRAP=1 "$r640_remote"
 ! grep -q "^systemctl<restart>" "$MOCK_CALLS" || exit 1
+run 1 env MOCK_BAO_STATE=sealed "$r640_remote"
+output "OpenBao is not ready"
+! grep -q "^apps<" "$MOCK_CALLS" || exit 1
+run 1 env MOCK_BAO_FAILED=1 "$r640_remote"
+! grep -q "^apps<" "$MOCK_CALLS" || exit 1
 run 1 env MOCK_BOOTSTRAP_FAILURE=1 "$r640_remote"
 ! grep -q "^apps<" "$MOCK_CALLS" || exit 1
 run 1 env MOCK_CODEX_VERSION=0.0.0 "$r640_remote"

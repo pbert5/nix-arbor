@@ -1,5 +1,6 @@
-"""R640 switch commissioning. Only encrypted custody leaves the root process."""
+"""R640 switch commissioning. Only encrypted custody persists across reboots."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,8 @@ STAGED = STORE / "pending.cred"
 INTENT = STORE / "initializing"
 SWITCH = Path("/run/arbor-bao-switch")
 LOCAL = Path("/var/lib/arbor-bao-local")
+MANAGED = LOCAL / "host-custody"
+RESPONSE = Path("/run/arbor-bao-local/initial-response")
 NAME = "--name=arbor-bao-vault"
 
 
@@ -36,8 +39,6 @@ def run(*args, data=b""):
 
 def local(operation, value=b""):
     # Use the component's locked CLI and its private descriptor contract.
-    if operation == "init":
-        return run("bash", "-c", "exec arbor-bao-local init 3>&1 >/dev/null")
     return run("bash", "-c", 'exec arbor-bao-local "$1" 3<&0 </dev/null', "bao", operation, data=value)
 
 
@@ -74,11 +75,11 @@ def persist(path, data):
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    sync_dir()
+    sync_dir(path.parent)
 
 
-def sync_dir():
-    fd = os.open(STORE, os.O_DIRECTORY)
+def sync_dir(directory=STORE):
+    fd = os.open(directory, os.O_DIRECTORY)
     try:
         os.fsync(fd)
     finally:
@@ -93,46 +94,90 @@ def seal(data):
     sync_dir()
 
 
+def switching():
+    if not SWITCH.exists():
+        return False
+    pid, start = SWITCH.read_text().split()
+    SWITCH.unlink()
+    require(pid.isdigit() and start.isdigit())
+    try:
+        return (Path("/proc") / pid / "stat").read_text().split()[21] == start
+    except FileNotFoundError:
+        return False
+
+
+def initialize():
+    private(RESPONSE.parent, True)
+    require(run("findmnt", "-no", "FSTYPE", "-T", str(RESPONSE.parent)).strip() == b"tmpfs")
+    require(decrypt(encrypt(b"probe")) == b"probe")
+    persist(INTENT, b"initializing\n")
+    # Write directly to verified tmpfs. On encryption or disk failure the
+    # original response remains recoverable until reboot. Never retry init.
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT, signal.SIGHUP})
+    try:
+        with RESPONSE.open("xb") as f:
+            subprocess.run(["bash", "-c", "exec arbor-bao-local init 3>&1 >/dev/null"],
+                           stdout=f, stderr=subprocess.DEVNULL, check=True, timeout=85)
+            os.fsync(f.fileno())
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)
+
+
+def recover_envelope():
+    if RESPONSE.exists():
+        private(RESPONSE)
+        require(INTENT.exists() and not MANAGED.exists())
+        raw = RESPONSE.read_bytes()
+        validate(raw)
+        if VAULT.exists():
+            private(VAULT)
+            require(decrypt(VAULT.read_bytes()) == raw)
+        else:
+            if STAGED.exists():
+                private(STAGED)
+                STAGED.unlink()  # Retry interrupted encryption from the same response.
+            seal(raw)
+        RESPONSE.unlink()
+    if STAGED.exists():
+        # Only the final token removal can be pending without a tmpfs
+        # response. Preserve the previous complete envelope until verified.
+        private(STAGED)
+        if not VAULT.exists():
+            validate(decrypt(STAGED.read_bytes()))
+            STAGED.replace(VAULT)
+        else:
+            private(VAULT)
+            require(INTENT.exists() and "root_token" in validate(decrypt(VAULT.read_bytes())))
+            STAGED.unlink()
+        sync_dir()
+
+
 def commission():
+    on_switch = switching()
     private(STORE, True)
     private(LOCAL, True)
     require(len(Path("/proc/swaps").read_text().splitlines()) == 1)
-    on_switch = SWITCH.exists()
-    if on_switch:
-        SWITCH.unlink()
+    recover_envelope()
     state = health()
-    if STAGED.exists():
-        private(STAGED)
-        validate(decrypt(STAGED.read_bytes()))
-        # A second envelope is written only after the initial token was revoked.
-        if VAULT.exists():
-            private(VAULT)
-            require(validate(decrypt(VAULT.read_bytes()))["keys_base64"] ==
-                    validate(decrypt(STAGED.read_bytes()))["keys_base64"])
-        STAGED.replace(VAULT)
-        sync_dir()
     if not VAULT.exists():
-        require(not INTENT.exists())
+        require(not INTENT.exists() and not MANAGED.exists())
         if state == "ready":
-            # Keep the existing attended custody of a manually commissioned node.
+            # Preserve attended custody on a manually commissioned node.
             return
         if not on_switch and state == "absent":
             return
         require(on_switch and state == "absent" and not any(LOCAL.iterdir()))
         require(not any(STORE.iterdir()))
-        # Prove this host can round-trip credentials BEFORE irreversible init.
-        require(decrypt(encrypt(b"probe")) == b"probe")
-        persist(INTENT, b"initializing\n")
-        # Never repeat init after an uncertain response.
-        with_signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
-        old = signal.pthread_sigmask(signal.SIG_BLOCK, with_signals)
-        try:
-            seal(local("init"))
-        finally:
-            signal.pthread_sigmask(signal.SIG_SETMASK, old)
+        initialize()
+        recover_envelope()
         state = health()
 
     private(VAULT)
+    if MANAGED.exists():
+        private(MANAGED)
+        require(MANAGED.read_bytes() == hashlib.sha256(VAULT.read_bytes()).hexdigest().encode())
+    else:
+        require(INTENT.exists())
     material = validate(decrypt(VAULT.read_bytes()))
     require(state in ("sealed", "initialized", "ready"))
     if state == "sealed":
@@ -155,6 +200,8 @@ def commission():
     require(state == "ready")
     if "root_token" in material:
         seal(json.dumps({"keys_base64": material["keys_base64"]}).encode())
+    if not MANAGED.exists():
+        persist(MANAGED, hashlib.sha256(VAULT.read_bytes()).hexdigest().encode())
     INTENT.unlink(missing_ok=True)
     sync_dir()
 

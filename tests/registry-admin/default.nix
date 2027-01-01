@@ -52,6 +52,15 @@ pkgs.testers.runNixOSTest {
       systemd.services.arbor-runtime-status.enable = false;
       systemd.timers.arbor-runtime-status.enable = false;
       systemd.timers.arbor-clock.wantedBy = lib.mkForce [ ];
+      # Fail once after the real server has returned its init response.
+      systemd.services.arbor-bao-bootstrap.path = lib.mkBefore [
+        (pkgs.writeShellScriptBin "systemd-creds" ''
+          if [[ $1 == encrypt && -s /run/arbor-bao-local/initial-response && -e /run/interrupt-custody ]]; then
+            exit 1
+          fi
+          exec ${pkgs.systemd}/bin/systemd-creds "$@"
+        '')
+      ];
       # Real outpost and passkey verification are covered by authentik-mfa.sh.
       systemd.services."arbor-registry-verify@".serviceConfig.ExecStart = lib.mkForce (
         pkgs.writeShellScript "fixture-auth" ''
@@ -80,7 +89,18 @@ pkgs.testers.runNixOSTest {
     switch = "/run/current-system/bin/switch-to-configuration switch"
     cluster_id = "jq -er . /var/lib/arbor-bao-local/cluster"
     ready = "arbor-bao-local health | jq -e '.state == \"ready\"'"
-    machine.succeed(f"test ! -e {vault}")
+    # A failed switch must not authorize initial setup on a later restart.
+    machine.succeed("echo '1 0' >/run/arbor-bao-switch; systemctl restart arbor-bao-bootstrap.service")
+    machine.succeed(f"test ! -e {vault} && test ! -e /run/arbor-bao-switch")
+    machine.succeed("arbor-bao-local health | grep absent")
+    machine.succeed("touch /run/interrupt-custody")
+    machine.fail(switch)
+    machine.succeed("systemctl is-failed arbor-bao-bootstrap.service")
+    machine.succeed("arbor-bao-local health | grep sealed")
+    response = "/run/arbor-bao-local/initial-response"
+    machine.succeed(f"test -s {response} && test $(stat -c %u:%a {response}) = 0:600")
+    machine.fail(f"runuser -u ash -- test -r {response}")
+    machine.succeed("rm /run/interrupt-custody")
     machine.succeed(switch)
     machine.wait_for_unit("arbor-bao-bootstrap.service")
     machine.succeed(ready)
@@ -94,6 +114,13 @@ pkgs.testers.runNixOSTest {
         "jq -e 'keys == [\"keys_base64\"] and (.keys_base64 | "
         "type == \"array\" and length == 3 and all(.[]; type == \"string\" and length > 0))' >/dev/null"
     )
+    machine.succeed("test ! -e /run/arbor-bao-local/initial-response")
+    machine.succeed("umask 077; for i in 1 2 3; do age-keygen -o /run/key$i 2>/dev/null; age-keygen -y /run/key$i >> /run/pub; done")
+    machine.fail("arbor-bao-export-custody $(head -1 /run/pub) $(head -2 /run/pub)")
+    exported = machine.succeed("arbor-bao-export-custody $(cat /run/pub)").strip()
+    for i in (1, 2, 3):
+        machine.succeed(f"age -d -i /run/key{i} {exported}/share-{i}.age >/dev/null")
+    machine.fail(f"age -d -i /run/key1 {exported}/share-2.age >/dev/null")
     machine.succeed(web + " credentials")
     machine.succeed("systemctl restart arbor-registry.service")
     machine.wait_for_file("/run/arbor-registry/registry.sock")
@@ -118,12 +145,14 @@ pkgs.testers.runNixOSTest {
 
     # Neither missing nor corrupt custody may cause a replacement cluster.
     machine.succeed(f"mv {vault} /root/saved.cred")
+    machine.fail("systemctl restart arbor-bao-bootstrap.service")
+    machine.succeed(ready)
     for corrupt in (False, True):
         if corrupt:
             machine.succeed(f"umask 077; echo corrupt > {vault}")
         machine.succeed("systemctl restart arbor-bao.service")
         machine.wait_until_succeeds("systemctl is-failed arbor-bao-bootstrap.service")
-        machine.succeed("arbor-bao-local health | jq -e '.state == \"sealed\"'")
+        machine.wait_until_succeeds("arbor-bao-local health | jq -e '.state == \"sealed\"'")
         assert machine.succeed(cluster_id) == cluster
         machine.succeed(f"grep -qx corrupt {vault}" if corrupt else f"test ! -e {vault}")
     machine.succeed(f"mv /root/saved.cred {vault}")

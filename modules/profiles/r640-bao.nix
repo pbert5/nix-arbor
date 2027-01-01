@@ -53,6 +53,44 @@ in
     pkgs.age
     (lib.hiPrio runtime)
     (pkgs.writeShellApplication {
+      name = "arbor-bao-export-custody";
+      runtimeInputs = [
+        runtime
+        pkgs.systemd
+        pkgs.age
+        pkgs.coreutils
+        pkgs.jq
+        pkgs.util-linux
+      ];
+      text = ''
+        set +x
+        umask 077
+        ulimit -c 0
+        (( EUID == 0 && $# == 3 ))
+        test "$(findmnt -no FSTYPE -T /run)" = tmpfs
+        test "$(wc -l < /proc/swaps)" = 1
+        exec 9>/run/arbor-bao-bootstrap.lock
+        flock -x 9
+        arbor-bao-local health | jq -e '.state == "ready"' >/dev/null
+        file=/var/lib/arbor-bao-custody/vault.cred
+        test "$(sha256sum "$file" | cut -d' ' -f1)" = "$(< /var/lib/arbor-bao-local/host-custody)"
+        for recipient in "$@"; do
+          [[ $recipient =~ ^age1[a-z0-9]+$ ]]
+          age -r "$recipient" </dev/null >/dev/null
+        done
+        test "$(printf '%s\n' "$@" | sort -u | wc -l)" = 3
+        dir=$(mktemp -d /run/arbor-bao-export.XXXXXX)
+        i=0
+        for recipient in "$@"; do
+          systemd-creds decrypt --name=arbor-bao-vault "$file" - |
+            jq -er --argjson i "$i" 'select(keys == ["keys_base64"]) | .keys_base64[$i] | strings | select(length > 0)' |
+            age -r "$recipient" > "$dir/share-$((i+1)).age"
+          i=$((i+1))
+        done
+        echo "$dir"
+      '';
+    })
+    (pkgs.writeShellApplication {
       name = "arbor-bao-init-custody";
       runtimeInputs = [
         config.cluster.registry.runtime.runtimePackage
@@ -146,7 +184,8 @@ in
   # unchanged generations, where NixOS normally skips unchanged oneshots.
   system.activationScripts.arbor-bao-bootstrap.text = ''
     if [ "''${NIXOS_ACTION:-}" = switch ]; then
-      touch /run/arbor-bao-switch
+      # Bind authorization to the lifetime of this switch process.
+      printf '%s %s\n' "$PPID" "$(cut -d ' ' -f 22 /proc/$PPID/stat)" > /run/arbor-bao-switch
       echo arbor-bao-bootstrap.service >> /run/nixos/activation-restart-list
     fi
   '';
@@ -163,6 +202,7 @@ in
       path = [
         runtime
         pkgs.systemd
+        pkgs.util-linux
         pkgs.bash
       ];
       serviceConfig = {
