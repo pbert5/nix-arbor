@@ -82,12 +82,17 @@ const el = (tag, cls, text) => {
 const byId = id => document.getElementById(id);
 const selected = new Map();
 const scopes = new Map();
+const expanded = new Set();
 let machines = [], filter = "";
 const observer = new ResizeObserver(entries => {
   for (const {target} of entries) target.paint();
 });
 
-function renderMachine(machine, index) {
+function restoreFocus(id) {
+  if (id && document.activeElement === document.body) byId(id)?.focus({preventScroll: true});
+}
+
+function renderMachine(machine, index, focusId) {
   const {name, up, pools, rows} = machine;
   const card = el("article", "");
   card.style.setProperty("--accent", index % 2 ? "#bda2ff" : "#65ded2");
@@ -100,6 +105,7 @@ function renderMachine(machine, index) {
   }
 
   const scope = el("select", "");
+  scope.id = "scope-" + name;
   scope.setAttribute("aria-label", name + " storage group");
   scope.add(new Option("All mounts", ""));
   for (const pool of new Set(rows.map(r => r.pool))) {
@@ -137,6 +143,7 @@ function renderMachine(machine, index) {
     const mode = row.readonly === 1 ? "read only" : row.readonly === 0 ? "writable" : "access unknown";
     caption.append(el("strong", "", row.path), el("p", "", [row.device, row.type, mode].join(" · ")));
     const link = el("a", "", "Open in Grafana ↗");
+    link.id = "grafana-" + name;
     link.href = "/d/arbor-disks/disks-storage?" + new URLSearchParams({"var-machine": name, "var-mount": row.path});
     title.append(caption, link);
     const usage = el("div", "line usage");
@@ -149,10 +156,27 @@ function renderMachine(machine, index) {
     extra.style.width = 100 * reserved / row.size_bytes + "%";
     bar.append(fill, extra);
     const left = gb(row.avail_bytes) + " GB available" + (reserved ? " · " + gb(reserved) + " GB reserved" : "");
-    detail.replaceChildren(title, usage, bar, el("p", "", left));
+    const exact = el("details", "");
+    const summary = el("summary", "", "Exact bytes");
+    summary.id = "bytes-" + name;
+    exact.append(summary);
+    for (const [label, bytes] of [["Used", row.used], ["Total", row.size_bytes],
+                                  ["Available", row.avail_bytes], ["Reserved", reserved]]) {
+      const line = el("div", "line");
+      line.append(el("span", "", label), el("span", "", number.format(bytes)));
+      exact.append(line);
+    }
+    exact.open = expanded.has(name);
+    exact.ontoggle = () => {
+      if (!exact.isConnected) return;
+      if (exact.open) expanded.add(name);
+      else expanded.delete(name);
+    };
+    detail.replaceChildren(title, usage, bar, el("p", "", left), exact);
   }
   function control(row, cls) {
     const button = el("button", cls);
+    button.id = cls + "-" + name + "-" + encodeURIComponent(row.key);
     button.row = row;
     button.onclick = () => inspect(row);
     button.setAttribute("aria-pressed", String(row === current));
@@ -170,6 +194,9 @@ function renderMachine(machine, index) {
     list.append(button);
   }
   map.paint = () => {
+    // The first paint is asynchronous. A resize can also replace a focused tile.
+    const focused = focusId || document.activeElement.id;
+    focusId = "";
     map.replaceChildren();
     const nonempty = visible.filter(r => r.used > 0);
     if (!nonempty.length) map.append(el("p", "", "No space used on these mounts."));
@@ -183,6 +210,7 @@ function renderMachine(machine, index) {
       if (w > 118 && h > 101) tile.append(el("span", "", "of " + gb(row.size_bytes) + " GB"));
       map.append(tile);
     });
+    restoreFocus(focused);
   };
   observer.observe(map);
   inspect(current);
@@ -190,6 +218,7 @@ function renderMachine(machine, index) {
 }
 
 function render() {
+  const focused = document.activeElement.id;
   observer.disconnect();
   const filters = byId("filters"), cards = byId("machines");
   filters.replaceChildren();
@@ -197,13 +226,15 @@ function render() {
   if (!machines.some(m => m.name === filter)) filter = "";
   for (const name of ["", ...machines.map(m => m.name)]) {
     const button = el("button", "", name || "All machines");
+    button.id = "filter-" + name;
     button.setAttribute("aria-pressed", String(filter === name));
     button.onclick = () => { filter = name; render(); };
     filters.append(button);
   }
   machines.forEach((m, index) => {
-    if (!filter || filter === m.name) cards.append(renderMachine(m, index));
+    if (!filter || filter === m.name) cards.append(renderMachine(m, index, focused));
   });
+  restoreFocus(focused);
 }
 
 async function refresh() {
