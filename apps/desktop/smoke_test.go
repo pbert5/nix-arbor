@@ -109,9 +109,13 @@ func TestBuiltDesktopsPersistentHome(t *testing.T) {
 	const saved = `test "$(cat "$HOME/Desktop/proof")" = kept && test -x "$HOME/.local/bin/proof" && test -f "$HOME/.config/arbor-test"`
 	const absent = `test ! -e "$HOME/Desktop/proof"`
 	action("first", "start/xpra-admin")
+	const personal = `test ! -L "$HOME/.local/bin/jq" && test "$(cat "$HOME/.local/bin/jq")" = personal`
+	check("first", "xpra-admin", `mkdir -p "$HOME/.local/bin"; echo personal >"$HOME/.local/bin/jq"; chmod +x "$HOME/.local/bin/jq"`)
 	check("first", "xpra-admin", `mkdir -p "$HOME/Desktop" "$HOME/.local/bin" "$HOME/.config"; echo kept >"$HOME/Desktop/proof"; touch "$HOME/.config/arbor-test" "$HOME/.local/bin/proof"; chmod +x "$HOME/.local/bin/proof"`)
 	action("first", "stop/xpra-admin")
 	action("first", "start/selkies-admin")
+	check("first", "selkies-admin", `selkies-proot link; /tmp/selkies-tools/jq -n -e true; /tmp/selkies-tools/ncat --version; /tmp/selkies-tools/proot --version; command -v proot-apps`)
+	check("first", "selkies-admin", personal)
 	check("first", "selkies-admin", saved)
 	action("first", "disable/selkies-admin")
 	action("first", "enable/selkies-admin")
@@ -149,4 +153,5 @@ func TestBuiltDesktopsPersistentHome(t *testing.T) {
 	check("first", "selkies-admin", saved)
 	check("first", "selkies-admin", `touch "$HOME/concurrent"`)
 	check("first", "xpra-admin", `test -f "$HOME/concurrent"`)
+	check("first", "xpra-admin", personal)
 }

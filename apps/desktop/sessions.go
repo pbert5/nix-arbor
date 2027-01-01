@@ -175,7 +175,14 @@ func (l *lab) start(uid, profile string) (err error) {
 		args = append(args, "--tmpfs", home+":size=1g,uid=1000,gid=1000")
 	}
 	if app == "selkies" {
-		args = append(args, "-e", "SELKIES_ENABLE_HTTPS=false", "-e", "SELKIES_BASIC_AUTH_USER=desktop", "-e", "SELKIES_BASIC_AUTH_PASSWORD", "--entrypoint", "bash", selkies, "-ec", `cp -r /etc/service /tmp/service; sed "s@/etc/service@/tmp/service@g" /etc/container-entrypoint.sh > /tmp/init; exec bash /tmp/init`)
+		image := selkies
+		if admin {
+			image = os.Getenv("ARBOR_SELKIES_ADMIN")
+			if image == "" {
+				return errors.New("missing persistent Selkies image")
+			}
+		}
+		args = append(args, "-e", "SELKIES_ENABLE_HTTPS=false", "-e", "SELKIES_BASIC_AUTH_USER=desktop", "-e", "SELKIES_BASIC_AUTH_PASSWORD", "--entrypoint", "bash", image, "-ec", `cp -r /etc/service /tmp/service; sed "s@/etc/service@/tmp/service@g" /etc/container-entrypoint.sh > /tmp/init; exec bash /tmp/init`)
 	} else {
 		args = append(args, l.desktop, app)
 	}

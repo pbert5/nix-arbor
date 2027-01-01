@@ -105,9 +105,13 @@ for image in relay xfce; do
   docker build --iidfile "$tmp/$image.id" --label "org.opencontainers.image.revision=$head" \
     -t "arbor-desktop-$image:$head" "$tmp/$image"
 done
+docker build --iidfile "$tmp/selkies-admin.id" --label "org.opencontainers.image.revision=$head" \
+  --build-arg "BASE=$(cat apps/desktop/images/selkies)" -t "arbor-desktop-selkies-admin:$head" \
+  - < apps/desktop/selkies-admin.Dockerfile
 (
   cd apps/desktop
   export ARBOR_TEST_CLIENTS="$tmp/clients"
+  export ARBOR_SELKIES_ADMIN=$(cat "$tmp/selkies-admin.id")
   export ARBOR_TEST_XFCE=$(cat "$tmp/xfce.id") ARBOR_TEST_RELAY=$(cat "$tmp/relay.id")
   CGO_ENABLED=0 "$go" test -v -count=1 -run TestBuiltDesktops .
 )
@@ -122,6 +126,7 @@ Description=Arbor Desktop $head
 
 [Service]
 Environment=PATH=/run/current-system/sw/bin
+Environment=ARBOR_SELKIES_ADMIN=$(cat "$tmp/selkies-admin.id")
 ExecStart=$state/$head/desktop $(cat "$tmp/xfce.id") $(cat "$tmp/relay.id")
 Restart=on-failure
 RestartSec=5
