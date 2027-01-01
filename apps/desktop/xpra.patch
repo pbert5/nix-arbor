@@ -1,0 +1,125 @@
+--- a/index.html
++++ b/index.html
+@@ -556,13 +556,13 @@
+         "info-response",
+         function (e) {
+           const info = e.data;
+-          $("#endpoint").html(client.uri);
+-          $("#server_display").html(client.server_display);
+-          $("#server_platform").html(client.server_platform);
++          $("#endpoint").text(client.uri);
++          $("#server_display").text(client.server_display);
++          $("#server_platform").text(client.server_platform);
+           if (client.server_load == null) {
+-            $("#server_load").html("n/a");
++            $("#server_load").text("n/a");
+           } else {
+-            $("#server_load").html("" + client.server_load);
++            $("#server_load").text("" + client.server_load);
+           }
+           function toHHMMSS(t) {
+             let s = "";
+@@ -575,11 +575,11 @@
+             return s;
+           }
+           const elapsed = new Date().getTime() - client.client_start_time;
+-          $("#session_connected").html(toHHMMSS(elapsed));
++          $("#session_connected").text(toHHMMSS(elapsed));
+           if (client.server_ping_latency >= 0)
+-            $("#server_latency").html(client.server_ping_latency);
++            $("#server_latency").text(client.server_ping_latency);
+           if (client.client_ping_latency >= 0)
+-            $("#client_latency").html(client.client_ping_latency);
++            $("#client_latency").text(client.client_ping_latency);
+           //TODO:
+           // * add packet counter to Protocol.js
+           //"Packets Received"
+@@ -759,10 +759,10 @@
+         const display = getparam("display") || "";
+         const shadow_display = getparam("shadow_display") || "";
+         const submit = getboolparam("submit", true);
+-        const server = getparam("server") || window.location.hostname;
+-        const port = getparam("port") || window.location.port;
+-        const ssl = getboolparam("ssl", https);
+-        const path = getparam("path") || window.location.pathname;
++        const server = window.location.hostname;
++        const port = window.location.port;
++        const ssl = https;
++        const path = window.location.pathname;
+         const encryption = getparam("encryption") || null;
+         const key = getparam("key") || null;
+         const keyboard_layout = getparam("keyboard_layout") || null;
+--- a/js/Window.js
++++ b/js/Window.js
+@@ -641,7 +641,7 @@
+       if (this.title != title) {
+         this.title = title;
+         this.log("title=", this.title);
+-        jQuery(`#title${this.wid}`).html(this.title);
++        jQuery(`#title${this.wid}`).text(this.title);
+         const trimmedTitle = Utilities.trimString(this.title, 30);
+         jQuery(`#windowlistitemtitle${this.wid}`).text(trimmedTitle);
+       }
+--- a/js/Notifications.js
++++ b/js/Notifications.js
+@@ -38,14 +38,13 @@
+       onClose
+     );
+     const nID = `notification${nid}`;
+-    const a = $(
+-      `<div id="${nID}" class="alert ${type}">` +
+-        `<img class="notification_icon" id="notification_icon${nID}">` +
+-        `<span class="title">${title}</span>` +
+-        `<span class="message">${message}</span>` +
+-        `<div class="dismiss">&#215;</div>` +
+-        `</div>`
+-    );
++    const a = $("<div>").attr("id", nID).addClass("alert").addClass(type);
++    $("<img>").addClass("notification_icon").attr("id", "notification_icon"+nID).appendTo(a);
++    $("<span>").addClass("title").text(title).appendTo(a);
++    const body = $("<span>").addClass("message").appendTo(a);
++    if (message instanceof HTMLAnchorElement) body.append(message);
++    else body.text(String(message));
++    $("<div>").addClass("dismiss").text("×").appendTo(a);
+     const notifications_elements = $(NOTIFICATION_SELECTOR);
+     notifications_elements.prepend(a);
+     if (actions) {
+@@ -122,9 +121,8 @@
+     onAction,
+     onClose
+   ) {
+-    const notification_button = $(
+-      `<div class="notification_button" id=notification"${action_id}">${action_label}</div>`
+-    );
++    const notification_button = $("<div>").addClass("notification_button")
++      .attr("id", "notification"+action_id).text(String(action_label));
+     notification_button.on("click", function () {
+       window.closeNotification(nid);
+       if (onAction) {
+--- a/js/Client.js
++++ b/js/Client.js
+@@ -5338,7 +5338,10 @@
+       return;
+     }
+     this.clog("opening url:", url);
+-    const new_window = window.open(url, "_blank");
++    let target;
++    try { target = new URL(url); } catch { return; }
++    if (!["https:", "http:"].includes(target.protocol)) return;
++    const new_window = window.open(target.href, "_blank", "noopener");
+     if (
+       !new_window ||
+       new_window.closed ||
+@@ -5346,7 +5349,11 @@
+     ) {
+       //Popup blocked, display link in notification
+       const summary = "Open URL";
+-      const body = `<a href="${url}" rel="noopener" target="_blank">${url}</a>`;
++      const body = document.createElement("a");
++      body.href = target.href;
++      body.textContent = target.href;
++      body.rel = "noopener";
++      body.target = "_blank";
+       const timeout = 10;
+       window.doNotification(
+         "",

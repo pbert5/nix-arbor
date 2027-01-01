@@ -16,6 +16,8 @@
   // Only the gateway decides which labels and destinations to render.
   const icons = new Map([
     ["Warhammer", "M3 3l5 1 12 15-1 1L4 8z M14 20l6-6 M15 8l3-4 3-1-1 5-4 4 M9 14l-5 6-1-1 5-6 M4 14l6 6"],
+    ["Workspaces", "M2 5h9v7H2z M14 5h8v7h-8z M2 15h9v5H2z M14 15h8v5h-8z"],
+    ["Desktop", "M2 4h20v13H2z M12 17v4m-5 0h10 M6 8l3 2-3 2m5 0h5"],
     ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
     ["Media", "M3 4h18v13H3z M8 21h8 M10 8l5 3-5 3z"],
     ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
@@ -160,7 +162,7 @@
       link("Security settings", "@authUrl@/if/user/settings/credentials"),
       link("Active sessions", "@authUrl@/if/user/settings/sessions"));
     let apps = 0;
-    for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"],
+    for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"], ["Desktop", "Workspaces"],
       ["Media", "Media"], ["Requests", "Requests"], ["MediaAdmin", "Media management"],
       ["PrivateMedia", "Private media"], ["Hydrus", "Image libraries"], ["Annex", "Git-annex"], ["Grafana", "Monitoring"],
       ["Admin", "Administration"]]) {

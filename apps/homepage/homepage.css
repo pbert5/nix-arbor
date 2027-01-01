@@ -8,6 +8,7 @@
 [data-name="Warhammer Depot"] { --accent: #ff808b; }
 [data-name="Warhammer launcher"] { --accent: #ffb35c; }
 [data-name="Munda Manager"] { --accent: #c49aff; }
+[data-name="Desktop"] { --accent: #5cd9ff; }
 [data-name="RomM"] { --accent: #4ee6ce; }
 
 [data-name="Plex"] { --accent: #ffc466; }
@@ -155,6 +156,7 @@
   color: var(--accent);
 }
 #arbor-apps h2[data-name="Warhammer"] { --accent: #ffb798; }
+#arbor-apps h2[data-name="Workspaces"] { --accent: #85cfff; }
 #arbor-apps h2[data-name="Games"] { --accent: #70efda; }
 #arbor-apps h2[data-name="Media"] { --accent: #88e9dd; }
 #arbor-apps h2[data-name="Requests"] { --accent: #b6b2ff; }

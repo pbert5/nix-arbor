@@ -120,6 +120,12 @@ listeners, firewall, certificates, credentials, identity provisioning,
 database services, runtime packages and service permissions. Keep those
 in the normal NixOS workflow. Old config/services paths remain symlinks.
 
+### Desktop on R640
+
+Open [Desktop](https://arbor.home.arpa/desktop/) from Homepage to try Xpra
+HTML5, Selkies, or Apache Guacamole. See the [desktop release and access
+guide](desktop/README.md) for the isolated and administrator profiles.
+
 ### Gitea and Jenkins on R640
 
 [Set up private Git hosting, issue tracking and manual CI](developer-tools.md).

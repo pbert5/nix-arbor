@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop · Arbor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f2f6ff;background:radial-gradient(ellipse at 16% 0%,#143642,transparent 50%),#09131e;
+  min-height:100vh;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
+main{max-width:1110px;margin:auto;padding:30px clamp(18px,4vw,54px) 60px}
+nav,header,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,.row{justify-content:space-between}
+a,button{font:inherit;font-weight:600;text-decoration:none;color:#adebfa}
+button,.launch{cursor:pointer;padding:10px 15px;border-radius:9px;border:1px solid #425162;background:transparent;color:#e8f1ff}
+button:hover,a:hover{filter:brightness(1.2);text-decoration:underline}
+:focus-visible{outline:3px solid white;outline-offset:4px}
+:disabled{opacity:.58;cursor:wait}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,6vw,52px);letter-spacing:-.04em;line-height:1.15;margin:28px 0 8px}
+h2{font-size:21px;letter-spacing:-.02em}
+h3{font-size:20px;margin:18px 0 2px}
+p,small{color:#b5c6d7}
+section{margin-top:32px}
+header{margin-bottom:6px}
+header span,nav span{font-size:13px;letter-spacing:.04em;color:#9fbed0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin-top:15px}
+article{display:flex;flex-direction:column;border-radius:16px;padding:22px;background:linear-gradient(145deg,color-mix(in srgb,var(--c) 10%,#111f30),#101c2b);border:1px solid color-mix(in srgb,var(--c) 30%,#223448)}
+article p{font-size:15px;flex:1}
+svg{width:36px;height:36px;stroke:var(--c);fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+footer{margin-top:22px}
+.launch{background:var(--c);color:#0d1820;border-color:transparent;font-size:15px}
+.live{color:#76f3c5}
+code{color:#e2ecfa}
+.control{border:0;padding:6px 0;text-align:left;color:var(--c);font-size:14px;margin-top:14px}
+#message{margin-top:12px;color:#ffce98}
+</style>
+<main>
+<nav><a href="/">← Arbor Homepage</a><span>R640 · Desktop lab</span></nav>
+<h1>Desktop</h1>
+<p>Choose a desktop to start or resume. Each session belongs to you.</p>
+<p>Files disappear when you stop a session or leave it disconnected for an hour. Save your work first.</p>
+<p id="message" role="status">Checking access…</p>
+<div id="sections"></div>
+</main>
+<script>
+const tools = {
+  xpra: ["Xpra HTML5", "Xfce with Xpra’s browser client and floating toolbar.", "#7edfff", "M3 4h18v14H3z M3 8h18 M7 21h10 M12 18v3 M6 6h.1 M9 6h.1"],
+  selkies: ["Selkies", "Stream the Selkies desktop and tune video quality live.", "#c3a8ff", "M3 12h3l3-8 4 16 3-11 2 3h3 M3 5v2m18 10v2"],
+  guacamole: ["Apache Guacamole", "Connect to an Xfce desktop through Guacamole and VNC.", "#73e7b7", "M3 4h13v10H3z M8 17h13V8h-2 M14 17v4m-4 0h8 M6 8l2 2 4-3"]
+};
+const sections = document.querySelector("#sections"), message = document.querySelector("#message");
+function element(parent, tag, text, cls="") {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  e.className = cls;
+  parent.append(e);
+  return e;
+}
+function render({admin, cards}) {
+  sections.replaceChildren();
+  for (const fast of admin ? [false,true] : [false]) {
+    const section = element(sections,"section"), header = element(section,"header");
+    element(header,"h2",fast ? "Administrator desktops" : "Isolated desktops");
+    element(header,"span",fast ? "6 CPUs · 8 GiB each" : "2 CPUs · 3 GiB each");
+    if (fast) {
+      const p = element(section,"p","R640 SSH is available with your own credentials. In a terminal, run ");
+      element(p,"code","ssh -p 2222 USER@127.0.0.1");
+    } else element(section,"p","No external network, host files or shared sessions.");
+    const grid = element(section,"div",null,"grid");
+    for (const {Name, Running, Disabled} of cards.filter(c => c.Name.endsWith("-admin") === fast)) {
+      const [title, description, accent, path] = tools[Name.split("-")[0]];
+      const card = element(grid,"article");
+      card.style.setProperty("--c",accent);
+      const row = element(card,"div",null,"row");
+      row.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+      element(row,"small",Disabled ? "Disabled" : Running ? "● Running" : "Ready", Running ? "live" : "");
+      element(card,"h3",title);
+      element(card,"p",description);
+      const footer = element(card,"footer");
+      const button = (parent,label,action,cls) => {
+        const b = element(parent,"button",label,cls);
+        b.onclick = () => change(action,Name,title);
+      };
+      if (!Disabled) {
+        if (Running) {
+          element(footer,"a","Resume →","launch").href = "open/"+Name+"/";
+          button(footer,"Stop","stop");
+        } else button(footer,"Start desktop →","start","launch");
+      }
+      if (admin) button(card,Disabled ? "Enable for everyone" : "Disable for everyone", Disabled ? "enable" : "disable","control");
+    }
+  }
+}
+let busy = false;
+async function refresh() {
+  if (busy) return;
+  try {
+    const r = await fetch("status",{cache:"no-store",redirect:"error"});
+    if (!r.ok) throw Error();
+    render(await r.json());
+    message.textContent = "";
+  } catch {
+    sections.replaceChildren();
+    message.textContent = "Session unavailable. Return to Homepage to sign in again.";
+  }
+}
+async function change(action,name,title) {
+  if (busy) return;
+  if (action==="stop" && !confirm("Stop your "+title+" desktop and discard its files?")) return;
+  if (action==="disable" && !confirm("Disable this "+title+" option for everyone? All running sessions for this option will stop and lose their files.")) return;
+  busy = true;
+  sections.querySelectorAll("button").forEach(b => b.disabled = true);
+  message.textContent = action==="start" ? "Starting "+title+"… This may take a moment." : "Updating desktops…";
+  try {
+    const r = await fetch(action+"/"+name,{method:"POST",headers:{"X-Desktop-Action":"1"},redirect:"error"});
+    if (!r.ok) throw Error();
+    if (action==="start") {location.assign("open/"+name+"/");return}
+    busy = false;
+    await refresh();
+  } catch {
+    busy = false;
+    await refresh();
+    message.textContent = "Couldn’t update "+title+". Check your access or try again shortly.";
+  }
+}
+window.addEventListener("pagehide",()=>sections.replaceChildren());
+window.addEventListener("pageshow",()=>{busy=false;refresh()});
+</script>
+</html>
