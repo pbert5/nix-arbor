@@ -25,6 +25,9 @@ This generates an API key and a password for the local Recyclarr admin.
 It refuses to overwrite existing files. Without them, the other services
 start independently and deployment reports a pending release. Rerun deploy
 after initialization. Status and verify inspect pending releases first.
+The release host builds the [pinned TRaSH definitions](recyclarr-guides.nix)
+and stages them read-only with [offline settings](recyclarr-offline.yml).
+Recyclarr starts without fetching updates or contacting the managers.
 
 A release is selected under /var/lib/arbor-media/current only after the
 image, process, networking and HTTP checks succeed. A failed upgrade may
@@ -47,6 +50,15 @@ or Jellyfin directories.
 | /big/arbor-media/private | Separate Whisparr library and downloads, UID/GID 34761 |
 | /fast/arbor-media | Per-application databases, settings and caches |
 | /var/lib/arbor-media | Release records and protected Recyclarr credentials |
+
+T320 is the initial store. Leave `r640Library = false` until a dedicated
+R640 household media filesystem is provisioned and mounted on T320 at
+`/mnt/arbor-r640-media`. Verify its source and permissions with `findmnt`
+before enabling it in settings.nix. Deploy checks that it is a mount point.
+Plex, Jellyfin, Audiobookshelf, Kavita, Sonarr, Radarr, Lidarr, Bazarr and
+Tdarr then see it at `/data/r640`. Those services require redeployment
+after the filesystem is mounted on reboot. No private or queue container
+receives this mount.
 
 The two qBittorrent instances see different host directories at
 /data/downloads. SABnzbd also uses the household download directory.
@@ -75,9 +87,9 @@ databases and does not recover accounts, tokens, watch history or UI edits.
 
 ## Private HTTPS and sign-in
 
-Keep [access.nix](access.nix) false until the T320 certificate includes all
-the media names. On a separately approved host rollout, install the T320
-module first with access off. Run `sudo arbor-media-certificate` there to
+[Access](access.nix) is enabled for the expanded Arbor CA certificate.
+For a new site without these names, set access to false in Git and install
+the T320 module first. Run `sudo arbor-media-certificate` there to
 stage a request under /var/lib/arbor-identity/media-enrollment. Follow the
 [offline signer procedure](../../docs/identity-recovery.md#renew-leaf-certificates)
 using this directory, preserving the current names and adding exactly the
@@ -90,9 +102,13 @@ Run `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 'cd /var/lib/
 to test actual backend responses with their routed Host headers. A Plex
 401 requires native sign-in. Enable access in Git and apply the normal
 guarded R640 and T320 switches from the same revision, R640 first.
-The Authentik application list links to https://NAME.arbor.home.arpa.
+The [Homepage](https://arbor.home.arpa/) and Authentik link to each
+https://NAME.arbor.home.arpa gateway. Provisioning gives the existing
+built-in `akadmin` account every application group. Other users need explicit
+grants, including `arbor-homepage` for the dashboard. Sign out and back in
+after changing grants.
 Verify login redirects, denied users, authorized POSTs and logout before
-granting anyone access. Use a trusted operator for first-run setup.
+granting household access. Use a trusted operator for first-run setup.
 
 | Explicit Authentik group | Browser services |
 | --- | --- |
