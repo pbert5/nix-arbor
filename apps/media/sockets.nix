@@ -10,7 +10,10 @@ let
   units = f: lib.mapAttrs' (name: port: lib.nameValuePair "arbor-media-${name}" (f name port)) ports;
 in
 {
-  imports = [ ./bootstrap.nix ];
+  imports = [
+    ./bootstrap.nix
+    ./auto-import.nix
+  ];
   # Ingress through a filesystem socket never gives an offline app a route.
   # This command only prepares or installs a signed leaf on explicit invocation.
   # It must be available before turning ingress on.

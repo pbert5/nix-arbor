@@ -58,52 +58,55 @@ The boot unit waits for Docker and ZFS and checks both pools. Bind mounts refuse
 
 ## Where to put your files
 
-Open [Where do my files go?](https://arbor.home.arpa/#media-storage) on
-Homepage. From the Arbor checkout on R640, use SSH and rsync to copy a
-local file or a named folder. Each line below is a separate example.
+On T320, sign in as `ash` and open `/big/arbor-media/drop/` directly.
+From another computer, bookmark **[Media drop on T320](sftp://ash@t320-0/big/arbor-media/drop/)** in
+your file manager with the operator SSH account. Open a subfolder and copy
+files into it. You can also browse from [the Homepage guide](https://arbor.home.arpa/#media-storage).
+The index itself is read-only. Web sign-in grants no SSH access.
 
-```sh
-apps/media/import --dry-run stage movies "/path/to/Unsorted.mkv"
-apps/media/import stage movies "/path/to/Unsorted.mkv"
-apps/media/import publish movies "/path/to/Title (2025)"
-apps/media/import publish tv "/path/to/Show"
-apps/media/import stage games "/path/to/Unsorted Games"
-apps/media/import publish games/gba "/path/to/Example.gba"
-apps/media/import stage private "/path/to/private-file.mkv"
-```
+| Drop subfolder | Automatic placement |
+| --- | --- |
+| `inbox` | Loose `Show.Name.S01E02.mkv` goes into `tv/Show Name/Season 01/`. Other loose videos go into `movies/<filename stem>/`. |
+| `movies` | One folder per loose title. Use `Title (Year).mkv` or copy a whole title folder. |
+| `tv` | Use `S01E02` in loose filenames or copy a `Show/Season 01/` tree. Unmatched loose episodes wait for review. |
+| `music`, `books`, `audiobooks`, `podcasts` | Keep artist/album, author/title or show folders together. Loose files get their own folder. |
+| `roms/<platform>` | Choose an existing platform such as `gba`, `nes` or `psx`. Scan the platform in RomM after import. Loose games wait for a platform. |
+| `private` | Whisparr videos only. This separate inbox is outside the household tree. The operator can upload without browsing the finished private library. |
 
-The helper keeps the source and the top folder name, skips symlinks and
-existing files, and locks the destination during transfer. Review skipped
-files. Stop other writers to the same title until copying finishes. Verify
-the copy in the app before removing any original. No scan, Git-annex add,
-download or automatic promotion runs.
+Each minute, Arbor moves eligible files unchanged for at least 90 seconds
+with no writer still attached. Keep the original until you verify the
+result. For interrupted or multi-part transfers, use a hidden or `.partial`
+folder and rename it when complete. Unsupported, empty, linked, still-writing
+or conflicting files stay put. Rename or relocate a conflict to retry.
+Subfolders are preserved. Empty source directories may remain. No existing
+file is overwritten. A move between libraries is never inferred.
 
-| Kind | T320 staging folder | T320 finished folder |
-| --- | --- | --- |
-| Household | `/big/arbor-media/public/imports/<category>` | `/big/arbor-media/public/library/<category>` |
-| Private | `/big/arbor-media/private/imports` | `/big/arbor-media/private/library` |
-| RomM | `/fast/GameLibrary/incoming/manual` | `/fast/GameLibrary/roms/<platform>` |
+- Household shortcuts point to `/big/arbor-media/public/imports/<category>`.
+  The library lives under `/big/arbor-media/public/library/<category>` on
+  the mirrored pool. Jellyfin gets a local refresh after each successful
+  household batch. Refresh other players and readers if needed. This works
+  offline using folder names and filenames. It does not enroll new titles
+  in Radarr, Sonarr, Lidarr or Whisparr or fetch internet metadata.
+- The private receiver watches `/big/arbor-media/drop/private` and
+  `/big/arbor-media/private/imports`. It moves supported videos into
+  `/big/arbor-media/private/library` under its own access controls.
+- The ROM shortcut points to `/fast/GameLibrary/incoming/manual`. Games
+  move to `/fast/GameLibrary/roms/<platform>` on the striped fast pool.
+  No Git-annex add or commit runs. Keep independent backups.
+  `/big/GameLibrary` is a separate archive.
 
-- For `movies`, `tv` or `music`, open Manual Import in Radarr, Sonarr or
-  Lidarr respectively. Choose `/data/imports/<category>`, review the match
-  and select `/data/library/<category>`. New title lookup can fail offline.
-  You can also organize the files yourself and publish a folder such as
-  `Title (2025)/Title (2025).mkv` or `Show/Season 01/Show - S01E01.mkv`.
-- For `books`, `audiobooks` or `podcasts`, publish an organized author or
-  show folder. Refresh Kavita or Audiobookshelf. For video and music,
-  refresh the matching player library. If you already staged files, copy
-  the organized files into the finished tree on T320 or publish from the
-  local original. Check the result and clean up staging separately.
-- Household and game transfers use `ash@t320-0`. Direct SFTP uploads with
-  restrictive modes can hide files from apps. Check effective ACLs with
-  `getfacl` and apply `chmod g+rwX` only to newly uploaded household items
-  and their new folders as needed. Private transfers require operator root
-  SSH and run the receiver as UID 34761. Whisparr sees `/data/imports`
-  and `/data/library` in its own tree. Web sign-in grants no SSH access.
-- For RomM, sort games into an existing platform such as `gba`, `nes`,
-  `snes` or `psx` and scan that platform. The active library is on the
-  striped fast pool. Keep separate backups. `/big/GameLibrary` is a separate
-  archive. The household library is on the mirrored big pool.
+For terminal transfers the [optional helper](import) accepts
+`apps/media/import stage inbox FILE` or
+`apps/media/import publish movies FOLDER` from the Arbor checkout.
+Publishing skips the inbox and its automatic refresh. The private helper
+uses root SSH to receive as UID 34761. The file manager needs only ash.
+
+Set `autoImport = false` in [settings.nix](settings.nix) and switch T320 to
+pause all three timers without changing either VPN switch. For troubleshooting
+check `systemctl list-timers 'arbor-media-import-*'` and
+`journalctl -u 'arbor-media-import-*' -u arbor-media-refresh.service`.
+The app-only release updates inbox permissions. Timer changes require a
+T320 host switch.
 
 ## Add a disk or change placement
 

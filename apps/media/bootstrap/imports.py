@@ -26,7 +26,8 @@ def directory(parent, name, uid, create=False):
                 if os.listdir(new) or os.fstat(new).st_mode & 0o077:
                     raise RuntimeError("Unexpected new import directory")
                 os.fchown(new, uid, uid)
-                os.fchmod(new, 0o770)
+                if uid:
+                    os.fchmod(new, 0o770)
     fd = os.open(name, FLAGS, dir_fd=parent)
     try:
         info = os.fstat(fd)
@@ -41,21 +42,41 @@ def grant(fd, acl):
     subprocess.run(["setfacl", "-m", acl, f"/proc/self/fd/{fd}"], pass_fds=(fd,), check=True)
 
 
+def shortcuts(media, ash):
+    # A root-owned index, outside both container mounts. Never redirect the
+    # household apps into the private inbox or grant ash the private library.
+    with directory(media, "drop", 0, create=True) as drop:
+        if os.fstat(drop).st_mode & 0o022:
+            raise RuntimeError("Unsafe drop index permissions")
+        grant(drop, f"u:{ash}:r-x,u:{PRIVATE}:--x")
+        targets = {name: "../public/imports/" + name for name in (*CATEGORIES, "inbox")}
+        targets["roms"] = "/fast/GameLibrary/incoming/manual"
+        for name, target in targets.items():
+            try:
+                os.symlink(target, name, dir_fd=drop)
+            except FileExistsError:
+                if os.readlink(name, dir_fd=drop) != target:
+                    raise RuntimeError("Unexpected media drop link")
+        with directory(drop, "private", PRIVATE, create=True) as private:
+            grant(private, f"u:{ash}:rwx,d:u:{PRIVATE}:rwx,d:g::---,d:o::---")
+
+
 def provision(pool="/big"):
     ash = pwd.getpwnam("ash").pw_uid
     base = os.open(pool, FLAGS)
     try:
         with directory(base, "arbor-media", 0) as media:
-            # Traverse only. Do not grant access to private media or app state.
-            grant(media, f"u:{ash}:--x,u:{PRIVATE}:--x")
+            # Let ash browse to the inboxes, keeping private media and state separate.
+            grant(media, f"u:{ash}:r-x,u:{PRIVATE}:--x")
             with directory(media, "public", HOUSEHOLD) as public:
                 grant(public, f"u:{ash}:r-x")
                 for kind in ("imports", "library"):
                     with directory(public, kind, HOUSEHOLD, create=kind == "imports") as root:
                         grant(root, f"u:{ash}:r-x")
-                        for category in CATEGORIES:
+                        for category in CATEGORIES + (("inbox",) if kind == "imports" else ()):
                             with directory(root, category, HOUSEHOLD, create=True) as target:
                                 grant(target, f"u:{ash}:rwx,d:u:{ash}:rwx,d:u:{HOUSEHOLD}:rwx,d:o::---")
+            shortcuts(media, ash)
             with directory(media, "private", PRIVATE) as private:
                 with directory(private, "imports", PRIVATE, create=True):
                     pass

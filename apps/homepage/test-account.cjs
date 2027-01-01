@@ -175,17 +175,27 @@ async function test(browser) {
   await storageLink.click();
   await storage.locator("h1:focus").waitFor();
   assert.equal(new URL(page.url()).hash, "#media-storage");
+  assert.equal(await storage.getByText("/big/arbor-media/drop/", { exact: true }).count(), 1);
+  const storageTasks = storage.getByRole("heading", { level: 2 });
+  assert.equal(await storageTasks.first().textContent(), "Drop in a video");
+  const helper = storage.locator("details").filter({ hasText: "Copy from R640 with the import helper" });
+  assert.equal(await helper.locator("code").count(), 5);
+  assert.equal(await helper.locator("code:visible").count(), 0);
   for (const summary of await storage.locator("summary").all()) await summary.click();
   for (const width of [1350, 375, 320]) {
     await page.setViewportSize({ width, height: 720 });
     assert.ok(await storage.evaluate(el => el.scrollWidth <= el.clientWidth));
   }
   const instructions = await storage.textContent();
-  for (const text of ["stage movies FILE", "publish movies FOLDER", "stage games FILE",
-    "publish games/gba FILE", "/data/imports/movies", "/big/arbor-media/private/library",
-    "ST1200", "/fast/GameLibrary/roms/gba", "/mnt/arbor-r640-media"]) {
+  for (const text of ["sftp://ash@t320-0/big/arbor-media/drop/", "every minute", "90 seconds",
+    "Show.Name.S01E02.mkv", "tv/Show Name/Season 01/Show.Name.S01E02.mkv", "movies/<filename stem>/<original filename>",
+    "books/Author/Title/Title.epub", "without an episode number",
+    "stage movies FILE", "publish movies FOLDER", "stage games FILE", "publish games/gba FILE",
+    "/big/arbor-media/private/imports", "/big/arbor-media/private/library",
+    "ST1200", "roms/gba/Example.gba", "/mnt/arbor-r640-media"]) {
     assert.ok(instructions.includes(text), text);
   }
+  assert.doesNotMatch(instructions, /Manual Import/);
   await storage.getByText("Media Management").click();
   await banner.focus();
   await page.keyboard.press("Enter");
@@ -247,9 +257,12 @@ async function test(browser) {
     const text = await storage.allTextContents();
     assert.equal(text.length, key === "Hydrus" ? 0 : 1);
     assert.equal(/Whisparr|private\//.test(text), key === "PrivateMedia");
-    assert.equal(text.join("").includes("apps/media/import stage private"), key === "PrivateMedia");
-    assert.equal(/Radarr|ST1200|stage movies/.test(text), key === "MediaAdmin");
-    assert.doesNotMatch(text.join(""), /RomM|GameLibrary/);
+    assert.equal(await helper.locator("code").filter({ hasText: "apps/media/import stage private" }).count(),
+      Number(key === "PrivateMedia"));
+    assert.equal(/Drop in a video|ST1200|stage movies/.test(text), key === "MediaAdmin");
+    assert.equal(/sftp:\/\/ash@t320-0\/big\/arbor-media\/drop\//.test(text),
+      key === "MediaAdmin" || key === "PrivateMedia");
+    assert.doesNotMatch(text.join(""), /RomM|GameLibrary|roms\/gba/);
     await banner.click();
     await checkGuide(names);
     if (key !== "PrivateMedia") {
@@ -270,7 +283,8 @@ async function test(browser) {
   await page.reload();
   await storage.waitFor();
   assert.match(await storage.textContent(), /GameLibrary\/incoming\/manual/);
-  assert.doesNotMatch(await portal.textContent(), /Radarr|Whisparr|ST1200|Media Management|arbor-media/);
+  assert.match(await storage.textContent(), /roms\/gba\/Example\.gba/);
+  assert.doesNotMatch(await portal.textContent(), /Radarr|Whisparr|ST1200|Media Management|Drop in a video|private\//);
   await storage.getByText("← Homepage").click();
   await storageLink.waitFor();
   assert.ok(await storageLink.evaluate(el => el === document.activeElement));

@@ -18,7 +18,7 @@ class Imports(unittest.TestCase):
         self.enterContext(patch.object(imports.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=123)))
         self.entries = {}
 
-    def test_only_public_categories_receive_operator_write(self):
+    def test_operator_can_browse_and_drop_without_private_library_access(self):
         # Simulate the ownership seen by root while keeping every real path
         # and descriptor open, including no-follow and same-device checks.
         original = os.fstat
@@ -49,8 +49,12 @@ class Imports(unittest.TestCase):
             self.assertEqual(owners[self.media / "private/imports"], 34761)
             self.assertEqual({path for path, rule in self.entries.items() if "u:123:rwx" in rule},
                              {self.media / "public" / tree / kind
-                              for tree in ("imports", "library") for kind in imports.CATEGORIES})
-            self.assertFalse(any("private" in path.relative_to(self.media).parts for path in self.entries))
+                              for tree in ("imports", "library") for kind in imports.CATEGORIES}
+                             | {self.media / "public/imports/inbox", self.media / "drop/private"})
+            self.assertIn("u:123:r-x", self.entries[self.media])
+            self.assertTrue((self.media / "drop/movies").samefile(self.media / "public/imports/movies"))
+            self.assertEqual(os.readlink(self.media / "drop/roms"), "/fast/GameLibrary/incoming/manual")
+            self.assertFalse(any(path.is_relative_to(self.media / "private") for path in self.entries))
 
     def test_symlink_and_foreign_owner_are_rejected(self):
         parent = os.open(self.pool, imports.FLAGS)
