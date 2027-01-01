@@ -5,7 +5,8 @@
 For a fresh install, first read the [administrator setup](authentik.md#first-install)
 and [native client prerequisites](authentik.md#application-sign-in).
 Keep RomM OIDC disabled on T320 until the backup, account checks and
-root-only client file are ready. For an approved rollout, run
+root-only client file are ready. Follow the
+[default deployment rule](../AGENTS.md#deploy-requested-changes-by-default) and run
 `tools/machines/deploy r640-0 t320-0` from the primary R640 checkout.
 The normal switch starts HTTPS and Authentik automatically. The first
 switch needs the existing private CA's public certificate and the two host
@@ -52,6 +53,9 @@ and direct access. Treat rollback as reopening access.
 ## Git-annex webapps
 
 Switch R640 first to provision the T320 Authentik provider, then T320.
+On hosts that previously served Homepage from T320, the bootstrap moves
+the original T320 proxy binding to a new `arbor-annex` group. It preserves
+Homepage membership and stops on conflicting group or policy state.
 Give only trusted operators `arbor-annex`. The built-in `akadmin` receives
 this group and all other gateway groups during provisioning. No other
 administrators receive automatic membership. Members also need

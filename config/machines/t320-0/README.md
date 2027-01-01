@@ -1,11 +1,10 @@
 # T320 thin host
 
-Scoped reconstruction on `agent/codex/t320-thin` from origin/main
-`2a8a55451d27a9383ba39dd1022612454951519c`. The approved task is the
-workstream contract: one writer, no workers, no merge, deployment, remote
-T320 connection, secrets, disk operations, or unrelated changes. Publication
-is authorized only to that branch. Validation is syntax, scoped review and
-one lightweight Nix evaluation when inputs are available; no large suite.
+The original reconstruction on `agent/codex/t320-thin` from origin/main
+`2a8a55451d27a9383ba39dd1022612454951519c` was preparation only. It excluded
+merging, deployment, remote connections, secrets and disk operations.
+Current rollouts follow the [deployment rule](../../../AGENTS.md#deploy-requested-changes-by-default)
+and the preflight checks below.
 
 The eVolver machine descriptor is the thin template. The shared server/CLI
 profiles supply headless tools (including devcontainer), with host Docker.
@@ -145,7 +144,7 @@ and mount routing. Do not replace the allowlist with `*` or open NFS globally.
 
 ## Operator action after review and integration
 
-From the intended on-disk checkout on T320, after the code reaches main:
+From a clean checkout of the reviewed integration revision on T320, run
 
 ```sh
 ./tools/machines/t320-0/switch
@@ -155,7 +154,10 @@ The script checks the local hostname and requires a clean Git checkout.
 Run as ash. It switches to the exact committed revision with sudo, then
 runs `tools/arbor/apps reconcile web` as the operator. See the
 [app guide](../../../apps/README.md) for image requirements and recovery.
-Preparation never runs it. Review backups, runtime image/state availability,
+For a remote rollout, run `tools/machines/deploy t320-0` from a clean checkout
+of the reviewed revision on R640. Reconcile and verify the web apps as ash
+on T320 at the same revision.
+Review backups, runtime image/state availability,
 NFS/annex usage, network wiring, EFI fallback, and laptop access before any
 activation. A configuration evaluation does not validate those live facts.
 

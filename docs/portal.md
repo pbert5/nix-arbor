@@ -82,7 +82,8 @@ personalized content blank. Keep the full web SSO profile enabled.
 
 On a host with the [release wrappers](../apps/README.md) already installed,
 the dashboard and nginx changes fit the existing guarded releases as ash
-without sudo. After approval deploy Homepage first, then nginx from the
+without sudo. Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default)
+and deploy Homepage first, then nginx from the
 same clean revision. The intermediate dashboard has no restricted cards.
 Use `tools/arbor/apps status web` and verify both routes. Changes to MFA,
 identity provisioning or host units require the coordinated host workflow.
