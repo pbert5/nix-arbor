@@ -56,7 +56,12 @@ class Inventory(unittest.TestCase):
         empty[2]["value"][1] = "0"
         empty[1]["value"][1] = "0"
         fresh = sync.sample(empty, self.hosts, 1000)
-        result = sync.merge(self.graph, self.graph, sync.graph(self.design, fresh, self.links))
+        browser = copy.deepcopy(self.graph)
+        for node in browser["nodes"]:
+            node["custom_colors"]["collapsed"] = False
+            node.update(status="unknown", container_mode=False, show_hardware=False,
+                        top_handles=1, bottom_handles=1, show_port_numbers=False)
+        result = sync.merge(browser, self.graph, sync.graph(self.design, fresh, self.links))
         self.assertFalse(result["edges"])
         self.assertFalse(any(n["label"] == "romm" for n in result["nodes"]))
 

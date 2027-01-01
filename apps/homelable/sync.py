@@ -114,7 +114,7 @@ def graph(design, hosts, links):
                 isolated = network == "none"
                 node(key, "generic" if isolated else "switch",
                      "Networking disabled" if isolated else network, x, y, color,
-                     parent_id=parent, width=275, left_handles=1, right_handles=1,
+                     parent_id=parent, width=275, height=110, left_handles=1, right_handles=1,
                      properties=[prop("Engine", engine), prop("Containers", str(sum(network in c["networks"] for c in containers.values())))])
                 for i, name in enumerate(members):
                     facts = containers[name]
@@ -122,7 +122,7 @@ def graph(design, hosts, links):
                     accent = {"running": "#34d399", "stale": "#94a3b8"}.get(state, "#fb923c")
                     container = node([host, engine, "container", name], "docker_container",
                                      name, x + 315 + (i % 4) * 310, y + (0 if small else 55) + (i // 4) * 205,
-                                     accent, parent_id=parent, width=285, left_handles=1,
+                                     accent, parent_id=parent, width=285, height=190, left_handles=1,
                                      properties=[prop("State", state), prop("Engine", engine)] +
                                      [prop(n, ip or ("isolated" if n == "none" else "attached")) for n, ip in sorted(facts["networks"].items())],
                                      services=list(map(service, links[host][engine].get(name, []))))
@@ -156,6 +156,10 @@ def edited(item, base):
                     show_hardware=False, show_port_numbers=False, container_mode=False)
     generated = {"created_at", "updated_at", "design_id", "device_id",
                  "last_seen", "last_scan", "response_time_ms"}
+    # CanvasSerializer writes an explicit false flag even for untouched cards.
+    if item.get("custom_colors") and item["custom_colors"].get("collapsed") is False:
+        item = dict(item, custom_colors={k: v for k, v in item["custom_colors"].items()
+                                         if k != "collapsed"})
     return any(value != base.get(key, defaults.get(key)) for key, value in item.items()
                if key not in generated)
 
