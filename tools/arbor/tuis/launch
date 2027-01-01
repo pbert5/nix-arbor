@@ -27,12 +27,6 @@ fi
 if [[ -x /run/current-system/sw/bin/arbor-$mode ]]; then
   exec "/run/current-system/sw/bin/arbor-$mode" "$@"
 fi
-case $mode in
-  admin-demo|explorer-demo) ;;
-  *)
-    echo "arbor-$mode is unavailable. Install the Arbor terminal tools on this host or select an explicit demo." >&2
-    exit 1 ;;
-esac
 root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 flake_ref=${root//%/%25}
 flake_ref=${flake_ref//\?/%3F}
@@ -43,6 +37,36 @@ export NIX_ARBOR_TOOLS_FLAKE=$flake_ref
 manager=$(nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
   '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-manager.packages.${builtins.currentSystem}.default')
 case $mode in
-  explorer-demo) exec "$manager/bin/arbor-manager" tui --demo "$@" ;;
-  admin-demo) exec "$manager/bin/arbor-manager" tui --admin --demo "$@" ;;
+  explorer)
+    snapshot=$(mktemp)
+    trap 'rm -f -- "$snapshot"' EXIT
+    nix eval --raw --no-write-lock-file --impure --expr '
+      let
+        f = builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE");
+        l = f.inputs.arbor-manager.lib;
+        configurations = builtins.removeAttrs f.nixosConfigurations [ "eVolver-registry-canary" ];
+        nodes = builtins.mapAttrs (_: c: c.config.arbor.machine) configurations;
+      in l.snapshot.exportDeployment { plan = l.plan { inherit nodes; roots = builtins.attrNames nodes; }; }
+    ' > "$snapshot"
+    "$manager/bin/arbor-manager" tui --snapshot "$snapshot" "$@" ;;
+  admin|admin-registry)
+    registry=$(nix build --no-link --print-out-paths --no-write-lock-file --impure --expr \
+      '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-registry.packages.${builtins.currentSystem}.arbor-registry-runtime')
+    adapter=$registry/bin/arbor-registry-manager-adapter
+    if [[ $mode == admin-registry ]]; then
+      sudo_path=$(command -v sudo)
+      "$sudo_path" -v -u arbor-registry
+      wrapper_dir=$(mktemp -d)
+      trap 'rm -rf -- "$wrapper_dir"' EXIT
+      printf '#!/usr/bin/env bash\n(( $# == 0 )) || exit 2\nexec %q -n -u arbor-registry -- %q --config /etc/arbor-registry/config.json\n' \
+        "$sudo_path" "$adapter" > "$wrapper_dir/adapter"
+      chmod 700 "$wrapper_dir/adapter"
+      adapter=$wrapper_dir/adapter
+    fi
+    state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/arbor
+    mkdir -p -- "$state_dir"
+    "$manager/bin/arbor-manager" tui --admin --runtime-executable "$adapter" --overrides "$state_dir/session-overrides.json" "$@" ;;
+  explorer-demo) "$manager/bin/arbor-manager" tui --demo "$@" ;;
+  admin-demo) "$manager/bin/arbor-manager" tui --admin --demo "$@" ;;
+  *) echo "Unknown TUI: $mode" >&2; exit 2 ;;
 esac

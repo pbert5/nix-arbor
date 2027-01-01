@@ -7,3 +7,162 @@ These steps require separate live authorization, an agreed maintenance window, a
 3. **#12 and #13** coordinate r640-0 and eVolver. Freeze writes, stop both service layouts before migrating users, and check state directory owners, socket modes, token continuity, identities and transport pins before resuming. Use the [paired-root checklist](registry-root-pair.md) with two independent approvals and a private mailbox. Verify one agreed digest and no grant, then stop the mailbox. Confirm both management sessions and signed bidirectional convergence. Use one short-lived disposable grant to the approved slot. Confirm service authentication and the signed receipt, then revoke and verify withdrawal, expiry and old-value refusal. Record any missing receipt as unknown.
 4. **#15** rehearses recovery on an isolated target with the original fenced and no duplicate identity online. Reject stale or modified bundles, check latest signing and retirement history, explicitly unseal and reauthenticate, and verify clocks, source versions, service denials, approved access and peer fingerprints before reconnecting. Never reconnect the retired copy.
 5. **Abort and rollback** on loss of management access, unexpected authority or membership, drift, missing custody, failed withdrawal or invalidation, exposure, unreliable time or an unverifiable receipt. Fence affected services and revoke and rotate at the issuer where authorized. Preserve diagnostic metadata only. Restore the matched prior units, permissions, routes and compatible state as described in the recovery procedure. Verify the original access paths, service status and both identities. Record residual exposure and leave the live gate open until an authorized operator verifies the postchecks.
+
+## R640 deployment gate
+
+The R640 profile is present when the selected components expose
+`nixosModules.arborBaoDelivery`. A build using the old pins can still run
+the legacy participant. Verify the exact candidate with the
+[reproduction commands](arbor-offline.md) before any switch. Only R640
+selects local Bao. Its new services never initialize, unseal, enroll a
+peer or grant service access at boot. Ash keeps full wheel sudo and joins
+`arbor-operators`. No other account gains adapter access from this profile.
+
+R640's observed legacy layout **requires an attended migration**.
+Both daemons ran as `arbor-registry`, with runtime directories mode 0755
+and a 0600 token. Both historical and canary state exist. Leave the
+historical directories alone. The changed component also changes eVolver's
+evaluated service contract. Do not activate it as part of this procedure.
+
+From the primary checkout on R640, set `REV` to the reviewed, deployable
+root commit. Confirm the approved pins and clean tree, then run in Bash.
+
+```bash
+set -euo pipefail
+test "$(git rev-parse HEAD)" = "$REV"
+test -z "$(git status --porcelain)"
+tools/r640/switch --expected-head "$REV" --dry-run
+test "$(nix eval --json .#nixosConfigurations.r640-0.config.cluster.baoDelivery.enable)" = true
+tools/arbor/registry/status r640-0
+tools/arbor/registry/inspect r640-0
+tools/arbor/registry/summary r640-0
+systemctl show arbor-registry{,-transport}.service -p User -p Group -p StateDirectory
+sudo stat -c '%n %U:%G %a' /var/lib/arbor-registry{,-transport}-canary-v1 \
+  /run/arbor-registry{,-transport} /run/arbor-registry/socket-token
+test "$(wc -l < /proc/swaps)" = 1
+```
+
+Compare the public identity, realm, generation, transport peer and counts
+with independent records. Inspect any existing Bao or delivery state before
+the change. Confirm a private management session, independent console,
+prior generation, current advisory review and disabled swap. The reviewed
+x86_64 release pins [OpenBao 2.7.4](https://github.com/openbao/openbao/releases/tag/v2.7.4)
+with Raft and mlock disabled. The private network namespace isolates its
+unencrypted loopback API. Never join another service to that namespace.
+
+Freeze writers. With both service layouts accounted for, stop the running
+Registry and transport, verify both are inactive and take a quiescent,
+independently verified encrypted backup under [the recovery procedure](arbor-offline.md).
+Do not proceed on a partial stop, unexpected owners, unverified backup or
+access drift. The attended operator then runs
+`tools/r640/switch --expected-head "$REV"`. The guarded switch may also
+reconcile applications. Check its full output and saved rollback note.
+Recheck status, inspect, summary and stat. Require unchanged identities and
+counts, 0700 state directories, a separate `arbor-registry-transport` owner
+for transport state and daemon, 0750 runtime directories and the default
+0640 token with group `arbor-registry`. Both listen and bootstrap lists must
+remain empty. On failure fence both daemons and follow
+[the ownership reversal steps](registry-root-pair.md). Do not start old
+binaries on migrated state or initialize an identity to fix an error.
+
+## Attended Bao commissioning
+
+Use a private, unrecorded console. Check `sudo arbor-bao-local health`.
+An existing or ambiguous installation requires recovery. Initialize only
+after confirming the local Raft store is genuinely new and health is
+`absent`. Before initialization, establish three independent custodians
+and a separate temporary bootstrap operator. Each generates and keeps an
+age identity on their own trusted device. Verify each public recipient
+over an authenticated independent channel. Neither private keys nor
+unsealed material belong in the checkout, dashboard, logs or backups.
+
+Supply the four **public** age recipients in that order. The following
+command initializes once and puts separately encrypted envelopes in
+root-only tmpfs. Each custodian must be available to receive their
+envelope before reboot. Never retry an interrupted initialization.
+
+```bash
+sudo arbor-bao-init-custody "$SHARE1_PUBLIC" "$SHARE2_PUBLIC" "$SHARE3_PUBLIC" "$BOOTSTRAP_PUBLIC"
+sudo arbor-bao-local health
+```
+
+Expect `sealed`. Transfer each of `share-1.age`, `share-2.age`,
+`share-3.age` and `bootstrap.age` from `/run/arbor-bao-custody/` only to
+its assigned recipient using the agreed private channel. Have each verify
+decryption off-host, for example `age -d -i "$KEY" share-1.age >/dev/null`.
+Do not upload identities to the host. Two custodians each run
+`sudo arbor-bao-local unseal` on the trusted console and enter their own
+share at the hidden prompt. Wait for health `initialized` and the Raft
+leader. For bootstrap only, the temporary custodian runs this in a private
+root Bash session after `sudo -i`, with no session recording or tracing.
+
+```bash
+set +x
+ulimit -c 0
+unset bootstrap_token
+read -r -s -p 'Temporary bootstrap token: ' bootstrap_token
+printf '\n'
+printf '%s' "$bootstrap_token" | arbor-bao-local bootstrap 3<&0 </dev/null
+unset bootstrap_token
+arbor-bao-local health
+```
+
+Require `ready`. The helper checks AppRole operations and revokes the
+bootstrap token. Destroy temporary bootstrap custody after confirming
+success. If interrupted, verify identity and commissioning state with
+custodians before resuming bootstrap. Never reinitialize. Future restarts
+require only two unseal shares. Keep the shares outside the system and
+recovery exports.
+
+## Local proof slot
+
+The independent clock check observes UTC with chronyd in query-only mode
+against [Cloudflare](https://developers.cloudflare.com/time-services/nts/)
+and [Netnod](https://www.netnod.se/netnod-time/how-to-use-nts). Verify
+outbound NTS key exchange and NTP access. The check requires both samples
+within five seconds and runs every five minutes. Failure removes the
+witness and the component rejects one older than 900 seconds. Never touch
+the witness manually. The isolated proof service authenticates a generated
+value delivered by systemd-vaultd against a separate bcrypt verifier in
+tmpfs. Its local issuer restriction permits no remote peer. The global
+issuer hook remains unset. For other credentials, verify actual revocation
+at the issuing service separately.
+
+Run the following disposable proof only when authorized, from a private root
+Bash session, after confirming `arbor-proof` and the proof slot are unused.
+Do not reuse these versions or request IDs on an existing binding.
+
+```bash
+set +x
+set -euo pipefail
+umask 077
+ulimit -c 0
+systemctl start arbor-clock
+test -f /run/arbor-clock/trusted
+read_proof() { arbor-bao-local read arbor-proof "$1" 3>&1 >/dev/null; }
+cd /run/arbor-bao-proof
+for version in 1 2; do
+  previous=$((version-1))
+  arbor-bao-local generate arbor-proof "$previous" "create$version"
+  read_proof "$version" | htpasswd -ciB next proof
+  chgrp arbor-bao-proof next
+  chmod 0640 next
+  mv next htpasswd
+  if (( previous )); then
+    read_proof "$previous" | htpasswd -vi htpasswd proof && exit 1
+    test "${PIPESTATUS[*]}" = "0 3"
+  fi
+  read_proof "$version" | arbor-bao-local deliver arbor-bao-proof "$previous" \
+    "send$version" "$(( $(date +%s) + 300 ))" 3<&0
+  systemctl is-active arbor-bao-proof
+done
+arbor-bao-local disable arbor-bao-proof 2 withdraw
+test "$(systemctl is-active arbor-bao-proof)" = inactive
+test ! -e /run/arbor-bao-local/live-arbor-bao-proof
+unlink htpasswd
+```
+
+Failure leaves state for investigation. Fence the proof service, invalidate
+the verifier and inspect `arbor-bao-local binding arbor-bao-proof` before
+retrying a withdrawal. A successful local proof covers neither remote
+delivery nor a real application issuer.
