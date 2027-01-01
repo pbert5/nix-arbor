@@ -188,8 +188,9 @@ directory.
 
 Build from the same reviewed revision for both hosts and preserve their current
 system generations. Follow the service discovery rollout and T320 migration
-preflight for the underlying services. Activation and tailnet policy changes
-require separate approval.
+preflight for the underlying services. Follow the
+[default deployment rule](../AGENTS.md#deploy-requested-changes-by-default)
+for host activation. Tailnet policy changes still require separate approval.
 
 1. Verify the expected Tailscale addresses with `tailscale ip -4` on each host.
    Check that the new ports are available with `ss -lntup`. The tailnet policy

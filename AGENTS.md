@@ -129,9 +129,17 @@ authority. An open PR or pending human review is not itself a failure.
 When the operator requests a deployable change, that request authorizes
 deployment unless the operator opts out or asks to wait. Deploy the requested
 change as soon as required checks and review pass, without asking again.
-Use the guarded workflow for the affected app or host, then verify the live
-version, health and affected route or behavior. Report what went live and
-any verification limits. If blocked, give the exact blocker and next action.
+Treat rollout and live verification as part of completion. Inventory every
+affected host and app, including separately selected web releases. Use each
+guarded workflow, reconcile the apps after host activation, and compare the
+running version and behavior with the intended revision. A successful build,
+merge or host switch alone does not prove the change is live.
+
+For a full rollout, cover every configured target and pending release on the
+integration branch. Preserve unrelated work in progress. If one target is
+blocked, continue the independent deployments, fix recoverable failures and
+retry. Report the verified results and list each remaining target with the
+exact blocker and next action. Never silently leave a release pending.
 
 Keep deployment scoped to the request. Git pushes, publishing releases,
 destructive migrations, credential or account changes and physical actuation

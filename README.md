@@ -218,7 +218,9 @@ nix build .#nixosConfigurations.desktoptoodle.config.system.build.toplevel
 nix build .#nixosConfigurations.r640-0.config.system.build.toplevel
 ```
 
-Deployment remains standard NixOS tooling; switching is an operator action:
+Follow the [default deployment rule](AGENTS.md#deploy-requested-changes-by-default)
+and the guarded workflows in `tools/machines/` for configured targets.
+The underlying NixOS commands include
 
 ```sh
 nixos-rebuild build --flake .#desktoptoodle

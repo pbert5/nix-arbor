@@ -2,8 +2,8 @@
 
 See [private sign-in](identity.md) for the default HTTPS configuration. The HTTP endpoints below describe the original profile.
 
-**Activation and tailnet administration require separate approval.** Building these
-systems changes neither server nor the Tailscale console. Leave the existing
+Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default)
+for host activation. Tailnet administration requires separate approval. Leave the existing
 resolvers alone until both authorities pass direct tests.
 
 ## Addresses and ownership
@@ -182,7 +182,7 @@ of unrelated origins. Never rewrite Origin, use a wildcard, or bypass the
 relay. Revert that independent change by restoring the prior list and
 recreating the same relay. Preserve the original switch state.
 
-## Staged rollout after approval
+## Staged rollout
 
 Use the same reviewed commit in clean primary checkouts on both hosts.
 Confirm out-of-band recovery, backups, existing SSH sessions and the
