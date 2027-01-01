@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Apply the Notes cards for groups already provisioned in Authentik.
+set -euo pipefail
+[[ $(hostname -s) == r640-0 ]] || { echo 'Run on r640-0' >&2; exit 1; }
+
+exec docker exec -i arbor-authentik-worker ak shell -c 'import sys; exec(sys.stdin.read())' <<'PY'
+from django.db import transaction
+
+from authentik.core.models import Group
+
+
+notes = {
+    "arbor-administrators": (
+        "Organizes Arbor operators. Application access and Authentik administration "
+        "require separate grants."
+    ),
+    "arbor-annex": "Opens the private Git-annex web apps on R640 and T320.",
+    "arbor-family": "Organizes family accounts. Application access requires a separate grant.",
+    "arbor-friends": "Organizes friends' accounts. Application access requires a separate grant.",
+    "arbor-gaming": "Organizes gaming accounts. Application access requires a separate grant.",
+    "arbor-gitea": (
+        "Allows sign-in to Arbor's Git hosting and issue tracker with a verified email address. "
+        "Gitea manages repository, organization, and site permissions."
+    ),
+    "arbor-grafana": (
+        "Opens Grafana for host and service dashboards. Authentik sign-in to Grafana requires "
+        "a verified email address. Grafana administrator access requires separate approval."
+    ),
+    "arbor-homepage": "Opens Arbor Homepage and its R640 alias, including the isolated desktops.",
+    "arbor-hydrus": (
+        "Lets the verified Ash account open the shared Hydrus image-library desktop on R640. "
+        "Members of authentik Admins can also open it through their admin group."
+    ),
+    "arbor-jenkins": (
+        "Allows sign-in to Arbor's manual build service with a verified email address. "
+        "Jenkins manages project and administrator permissions."
+    ),
+    "arbor-media": "Opens Plex, Jellyfin, Audiobookshelf, and Kavita to watch, listen, or read.",
+    "arbor-media-admins": (
+        "Opens the media library and download tools: Sonarr, Radarr, Recyclarr, Lidarr, "
+        "Prowlarr, qBittorrent, SABnzbd, Tautulli, Bazarr, and Tdarr. Separate controls "
+        "govern automatic downloads and other automation."
+    ),
+    "arbor-media-requests": "Opens Seerr to browse and request movies and TV shows.",
+    "arbor-romm": (
+        "Opens RomM, Arbor's game library. Authentik sign-in to RomM requires a verified "
+        "email address. RomM manages library permissions and saves."
+    ),
+    "arbor-warhammer": "Opens the Warhammer launcher, Depot, and Munda.",
+    "arbor-whisparr": (
+        "Opens Whisparr and Private Queue. Requires direct membership. "
+        "Separate controls govern automatic downloads."
+    ),
+    "authentik Admins": (
+        "Grants full Authentik administration. Arbor also uses this group for Homepage "
+        "administration links, administrator desktops, and the shared Hydrus desktop. "
+        "Individual applications can require additional checks."
+    ),
+}
+
+with transaction.atomic():
+    groups = list(Group.objects.select_for_update().filter(name__in=notes).order_by("name"))
+    updated = 0
+    for group in groups:
+        note = notes[group.name]
+        if group.attributes.get("notes") != note:
+            group.attributes["notes"] = note
+            group.save(update_fields=["attributes"])
+            updated += 1
+
+print(f"Authentik group notes: {updated} updated, {len(groups)} managed groups found.")
+PY

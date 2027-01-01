@@ -112,6 +112,11 @@ incomplete identity state from backup before retrying a failed check.
 
 Manage accounts and additional group grants in **Directory → Users**.
 
+To read a group's purpose, open [Directory → Groups](https://auth.arbor.home.arpa/if/admin/identity/groups),
+select the group by name, and look for **Notes**. After provisioning or changing
+groups, run `apps/authentik/group-notes` on R640 as the Docker operator to
+apply the descriptions to the directory.
+
 The [application grants table](identity-enrollment.md#invite-a-person)
 covers both Homepage hosts, the shared Warhammer gateway group and the
 two applications with native clients. The family, friends, gaming and

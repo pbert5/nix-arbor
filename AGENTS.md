@@ -13,6 +13,11 @@ belong in independent flakes and repositories.
   controls for downloads and other automation. Never trust a username header
   supplied by a client.
 
+- When creating or changing an Authentik group, document who it is for, what
+  access it grants, and any additional requirements in plain language in
+  `apps/authentik/group-notes`. After provisioning, run that command and
+  verify the note in Authentik under **Directory → Groups**.
+
 - Preserve the full functionality of the requested tool. Never replace it
   with a read-only viewer, remove features or restrict what authorized users
   can do unless the operator explicitly requests that change. Enforce access
