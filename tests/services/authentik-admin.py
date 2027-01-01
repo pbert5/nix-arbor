@@ -19,7 +19,10 @@ def test_web_admins():
     bootstrap()
     bootstrap()
     gates = list(Application.objects.filter(slug__startswith="arbor-"))
-    assert len(gates) == 8
+    expected = {"arbor-home", "arbor-r640-0"}
+    for batch in ("ARBOR_WEB_APPS", "ARBOR_MEDIA_APPS"):
+        expected.update("arbor-" + name for name in json.loads(environ.get(batch, "{}")))
+    assert {gate.slug for gate in gates} == expected
     origin = "https://auth.arbor.home.arpa"
     req = RequestFactory().get("/", secure=True, HTTP_HOST="auth.arbor.home.arpa")
     req.brand = Brand.objects.get()
@@ -97,9 +100,9 @@ def test_web_admins():
     ash.groups.add(admins)
     home = Group.objects.get(name="arbor-homepage")
     ash.groups.remove(home)
+    assert not asserted(data)
     bootstrap()
-    assert not asserted(data) and not ash.groups.filter(pk=home.pk).exists()
-    ash.groups.add(home)
+    assert ash.groups.filter(pk=home.pk).exists()
     assert asserted(data)
     print("PASS switched or expired session, wrong account and incomplete proof denied, grants stay revoked")
 

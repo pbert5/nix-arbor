@@ -268,6 +268,6 @@ pkgs.runCommand "arbor-identity"
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only
-    python3 ${./identity.py} ${web} web
+    PYTHONPATH=${../../apps/registry-admin} python3 ${./identity.py} ${web} web
     touch "$out"
   ''

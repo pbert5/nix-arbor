@@ -1,4 +1,5 @@
 """Run the rendered HTTPS ingress against disposable outpost and app fixtures."""
+import base64
 import http.client
 import http.server
 import json
@@ -48,7 +49,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response({**dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
             if self.headers["Cookie"] != "missing":
-                self.send_header("X-Authentik-Username", "verified-user")
+                user = "ash" if "/registry-admin/" in self.headers["X-Original-URL"] else "verified-user"
+                self.send_header("X-Authentik-Username", user)
+                token = base64.urlsafe_b64encode(json.dumps(dict(sub="1"*64, sid="2"*64)).encode()).decode()
+                self.send_header("X-Authentik-Jwt", "test." + token + ".fixture")
             self.send_header("X-Authentik-Groups", {
                 **media_groups,
                 "all-apps": "|".join(["arbor-homepage", "authentik Admins", "arbor-grafana", "arbor-annex",
@@ -236,6 +240,46 @@ def test_annex(port, host, cfg):
             assert (repo / "present").read_text() == "present" and not (repo / "missing").exists()
 
 
+def start_registry():
+    import server as registry
+    def local(service, packet, body=b""):
+        assert service == "verify"
+        assert packet == {"username":"ash", "uid":"1"*64, "sid":"2"*64}
+        return True
+    registry.call = local
+    registry.AUDIT = root / "fixture-audit"
+    registry_socket = str(root / "registry-web.sock")
+    endpoint = registry.WebServer(registry_socket, registry.Handler)
+    threading.Thread(target=endpoint.serve_forever, daemon=True).start()
+    return registry_socket
+
+
+def test_registry(port):
+    def send(host, path, cookie, status, body=None):
+        conn = http.client.HTTPSConnection(host, context=context)
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+            conn.sock = context.wrap_socket(raw, server_hostname=host)
+            conn.request("POST" if body else "GET", path, body=body,
+                         headers={"Cookie":cookie, "Origin":"https://arbor.home.arpa",
+                                  "X-Arbor-Token":"forged", "X-Arbor-User":"akadmin",
+                                  "X-Arbor-Groups":"authentik Admins", "X-Arbor-Request":"1",
+                                  "Content-Type":"application/json"})
+            res = conn.getresponse()
+            assert res.status == status, (path, res.status)
+            assert not res.headers.get("X-Arbor-Token")
+            content = res.read()
+            conn.close()
+            return content
+    host = "arbor.home.arpa"
+    send(host, "/registry-admin/", "", 401)
+    send(host, "/registry-admin/", "viewer", 403)
+    send(host, "/registry-admin/", "missing", 403)
+    assert b"Approve with passkey" in send(host, "/registry-admin/", "admin", 200)
+    assert send(host, "/registry-admin/activity", "admin", 200, b"{}") == b"[]"
+    for file in ("verify.html", "verify.js", "style.css"):
+        assert send("auth." + host, "/registry-verify/" + file, "", 200)
+
+
 def test_recovery(port):
     def private(headers):
         assert headers.get_all("Cache-Control") == ["no-store"]
@@ -279,6 +323,9 @@ try:
             assert "19099" in guard
         conf = Path(cfg["nginx"]).read_text()
         assert ("/run/arbor-annex-" in conf) == web
+        assert ("/run/arbor-registry-web.sock" in conf) == (web and not i)
+        if web and not i:
+            conf = conf.replace("/run/arbor-registry-web.sock", start_registry())
         if web:
             for name in cfg["repos"]:
                 conf = conf.replace(f"/run/arbor-annex-{name}.sock", start_annex(name, cfg))
@@ -359,6 +406,7 @@ try:
         if web:
             test_annex(port, host, cfg)
         if not i and web:
+            test_registry(port)
             for name in ("", host):
                 for cookie, expected in [("yes", []), ("missing", []), ("admin", ["Admin"]),
                                          ("annex", ["Annex"]), ("games", ["Games", "RomM"]), ("viewer", ["Grafana"])]:

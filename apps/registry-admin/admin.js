@@ -191,7 +191,7 @@ function renderAction() {
   }
 }
 function render() {
-  if (!overview || working) return;
+  if (!overview || working || dialog.open) return;
   selected = decodeURIComponent(location.hash.slice(1));
   if (!Object.hasOwn(workspaces, selected)) selected = "Records";
   const [hint, actions] = workspaces[selected];
@@ -270,10 +270,10 @@ $("operation").onsubmit = async event => {
     }
     if (!write) return showResult(label, await api(operation === "activity" ? "activity" : "read",{operation,data}));
     const importing = operation === "credentials/import";
-    pending = await api("preview",{operation,data},importing ? $("secret").value : undefined);
+    pending = {...await api("preview",{operation,data},importing ? $("secret").value : undefined), label};
     if (importing) $("secret").readOnly = true;
     $("review-title").textContent = label;
-    $("review").replaceChildren(detail({operation,...data,...pending.preview}));
+    $("review").replaceChildren(detail({operation, parameters:data}), el("h3","Current state and impact"), detail(pending.preview));
 
     $("error").textContent = "";
     dialog.showModal();
@@ -310,15 +310,15 @@ function verify(challenge, label, target) {
 $("apply").onclick = async () => {
   if (working || !pending) return;
   busy(true);
-  const {challenge,preview} = pending;
+  const {challenge,preview,label} = pending;
   try {
     const secret = $("private").hidden ? undefined : $("secret").value;
     if (secret === "") throw Error("Enter the credential for import.");
-    const assertion = await verify(challenge,current[0],preview.nodeId);
+    const assertion = await verify(challenge,label,preview.nodeId);
     $("secret").value = "";
     const result = await api("apply",{challenge,assertion},secret);
     dialog.close();
-    showResult("Result · " + current[0],result);
+    showResult("Result · " + label,result);
   } catch (e) {
     if (dialog.open) $("error").textContent = e.message;
     else $("message").textContent = e.message;

@@ -149,12 +149,14 @@ Test with both an allowed and a denied ordinary user before widening access.
 ## Web administrators
 
 During web SSO provisioning, the existing active internal accounts `ash` and
-`akadmin` receive all five application groups when they belong directly to
+`akadmin` receive all installed gateway groups when they belong directly to
 `authentik Admins`. The bootstrap records each account's UID, UUID and initial
 grants in the `arbor/web-admins` attribute of that group. A fresh household
 account receives only Homepage access until an administrator independently
-approves it. No additional opt-in group is required. A later bootstrap preserves
-manual removals. A replacement account with the same name cannot take over a
+approves it. No additional opt-in group is required. A later bootstrap restores
+missing gateway memberships for these two active administrators. For durable
+revocation, remove the direct administrator role and gateway groups and end
+their sessions. Preserve independent emergency access. A replacement account with the same name cannot take over a
 recorded grant. On an identity mismatch, inspect the original directory entry,
 membership and backups before proceeding. Do not delete the pins to force a retry.
 

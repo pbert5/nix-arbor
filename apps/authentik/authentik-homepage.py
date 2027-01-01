@@ -32,12 +32,14 @@ def bootstrap_web_admins(groups):
         pin = pins.setdefault(name, {"uid": user.uid, "uuid": str(user.uuid), "grants": []})
         if pin["uid"] != user.uid or pin["uuid"] != str(user.uuid):
             raise RuntimeError("Review changed Arbor administrator identity")
-        # Each newly installed gate gets one grant. A later manual removal
-        # must survive reboots, repeated provisioning and application releases.
-        added = set(groups) - set(pin["grants"])
-        if added:
-            user.groups.add(*Group.objects.filter(name__in=added, is_superuser=False))
-            pin["grants"].extend(sorted(added))
+        # Both existing owners retain access to all installed gateways.
+        # Removing the direct administrator role stops future grants.
+        available = set(groups)
+        missing = available - set(user.groups.values_list("name", flat=True))
+        if missing:
+            user.groups.add(*Group.objects.filter(name__in=missing, is_superuser=False))
+        if available - set(pin["grants"]):
+            pin["grants"] = sorted(set(pin["grants"]) | available)
             changed = True
     if changed:
         admins.attributes[key] = pins
@@ -122,7 +124,6 @@ def bootstrap():
         admin = User.objects.select_for_update().get(username="akadmin", type="internal", is_active=True)
         if not admin.groups.filter(name="authentik Admins", is_superuser=True).exists():
             raise RuntimeError("Review built-in administrator identity")
-        admin.groups.add(*Group.objects.filter(name__in=set(groups.values()), is_superuser=False))
         bootstrap_accounts()
         read_claims()
         bootstrap_web_admins(groups.values())

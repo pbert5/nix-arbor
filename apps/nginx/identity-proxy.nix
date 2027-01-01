@@ -67,6 +67,7 @@ let
       extraConfig = ''
         ${headers}
         proxy_set_header X-Original-URL $arbor_original;
+        proxy_set_header X-Arbor-Approval "";
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_buffer_size 32k;
