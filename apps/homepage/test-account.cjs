@@ -9,8 +9,19 @@ async function test(browser) {
   const page = await browser.newPage({ viewport: { width: 375, height: 720 } });
   page.setDefaultTimeout(6000);
   const cards = (...names) => JSON.stringify(names.map(name => ({ name, href: "https://example.org/" })));
-  let headers = {
-    "X-Arbor-User": "<em>Alice</em>",
+  const mediaGroups = [
+    { key: "Media", title: "Media", names: ["Plex", "Jellyfin", "Audiobookshelf", "Kavita"] },
+    { key: "Requests", title: "Requests", names: ["Seerr"] },
+    { key: "MediaAdmin", title: "Media management", names: ["Sonarr", "Radarr", "Lidarr",
+      "Prowlarr", "Bazarr", "qBittorrent", "SABnzbd", "Tautulli", "Tdarr", "Recyclarr"] },
+    { key: "PrivateMedia", title: "Private media", names: ["Whisparr", "Private queue"] },
+  ];
+  const mediaHref = name => "https://" + name.toLowerCase().replaceAll(" ", "") + ".arbor.home.arpa/";
+  const mediaHeaders = Object.fromEntries(mediaGroups.map(({ key, names }) => [
+    "X-Arbor-" + key, JSON.stringify(names.map(name => ({ name, href: mediaHref(name), description: "Open " + name }))),
+  ]));
+  const adminHeaders = {
+    "X-Arbor-User": "akadmin",
     "X-Arbor-Games": cards("Warhammer launcher", "Warhammer Depot", "Munda Manager"),
     "X-Arbor-RomM": cards("RomM"),
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
@@ -20,7 +31,9 @@ async function test(browser) {
       "Service health", "Security controls", "Registry & coordination"),
     // Include one unknown host so a missing mapping on any real card duplicates the fallback.
     "X-Arbor-Admin": cards("Authentik administration", "Manage users", "r640-0", "fixture-host"),
+    ...mediaHeaders,
   };
+  let headers = adminHeaders;
   let logout = 503;
   let session = 200;
   const signouts = [];
@@ -45,8 +58,7 @@ async function test(browser) {
   const summary = menu.locator("summary");
   const portal = page.locator("#arbor-apps");
   await summary.click();
-  assert.equal(await summary.textContent(), "Signed in as <em>Alice</em>");
-  assert.equal(await summary.locator("em").count(), 0);
+  assert.equal(await summary.textContent(), "Signed in as akadmin");
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
   for (const host of ["r640-0", "t320-0"]) {
@@ -58,8 +70,14 @@ async function test(browser) {
   await page.keyboard.press("Escape");
   assert.equal(await menu.evaluate(el => el.open), false);
 
+  for (const { title, names } of mediaGroups) {
+    const grid = portal.locator(`h2[data-name="${title}"] + div`);
+    assert.deepEqual(await grid.locator("a").evaluateAll(links => links.map(link => ({
+      name: link.dataset.name, href: link.href, description: link.querySelector("small").textContent,
+    }))), names.map(name => ({ name, href: mediaHref(name), description: "Open " + name })));
+  }
   await portal.getByText("12 dashboards · 3 data sources").waitFor();
-  for (const [selector, expected] of [["h2", 5], [":scope > div > *", 18]]) {
+  for (const [selector, expected] of [["h2", 9], [":scope > div > *", 35]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
@@ -74,33 +92,45 @@ async function test(browser) {
     .evaluateAll(icons => icons.map(icon => getComputedStyle(icon).maskImage));
   assert.equal(new Set(masks).size, 4);
   assert.ok(masks.every(mask => mask.includes("data:image/svg+xml")));
-  for (const width of [1350, 375]) {
+  const mediaGrid = portal.locator('h2[data-name="Media"] + div');
+  for (const [width, columns] of [[1350, 4], [375, 1]]) {
     await page.setViewportSize({ width, height: 720 });
     assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await mediaGrid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), columns);
   }
-  const firstCard = portal.locator("a").first();
-  await firstCard.focus();
-  assert.notEqual(await firstCard.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+  const plex = portal.locator('[data-name="Plex"]');
+  await plex.focus();
+  assert.notEqual(await plex.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
-  headers = { "X-Arbor-User": "Bob" };
+  // A partial grant exposes only its section, even for the platform administrator.
+  headers = { "X-Arbor-User": "akadmin", "X-Arbor-Requests": mediaHeaders["X-Arbor-Requests"] };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await portal.locator('[data-name="Seerr"]').waitFor();
+  assert.deepEqual(await portal.locator("h2").allTextContents(), ["Requests"]);
+  assert.equal(await portal.locator("a").count(), 1);
+
+  headers = { "X-Arbor-User": "<em>Alice</em>" };
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   assert.equal(await menu.textContent(), "");
   assert.equal(await portal.textContent(), "");
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-  await summary.getByText("Signed in as Bob").waitFor();
+  await summary.getByText("Signed in as <em>Alice</em>").waitFor();
+  assert.equal(await summary.locator("em").count(), 0);
   assert.equal(await menu.getByText("Manage users").count(), 0);
   await portal.getByText(/Welcome to Arbor/).waitFor();
-  assert.equal(await portal.getByText(/Git-annex/).count(), 0);
+  assert.equal(await portal.locator("h2, a").count(), 0);
   headers = undefined;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await portal.getByText(/Session unavailable/).waitFor();
   assert.equal(await menu.isVisible(), false);
 
-  headers = { "X-Arbor-User": "Alice" };
+  headers = adminHeaders;
   await page.reload();
+  await plex.waitFor();
   await summary.click();
   await menu.getByText("Sign out", { exact: true }).click();
   await portal.getByText(/could not be confirmed/).waitFor();
+  assert.equal(await portal.locator("h2, a").count(), 0);
   logout = 302;
   await portal.getByText("Try signing out again").click();
   await portal.getByText(/could not be confirmed/).waitFor();
