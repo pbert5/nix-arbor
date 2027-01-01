@@ -48,12 +48,16 @@ let
       title,
       tags ? [ "arbor" ],
       pages ? { },
+      variables ? [ ],
       ...
     }:
     panels:
     pkgs.writeText "${uid}.json" (
       builtins.toJSON {
         inherit uid title tags;
+        ${if variables == [ ] then null else "templating"} = {
+          list = variables;
+        };
         links =
           map (dashboardLink true) (
             map (entry: {
@@ -194,6 +198,19 @@ let
     100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
   '' host;
   filesystems = ''job="node",fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|autofs"'';
+  storage = import ./storage-dashboard.nix {
+    inherit (grafana) storageMap;
+    inherit
+      lib
+      ui
+      datasource
+      filesystems
+      ;
+  };
+  storageLink = {
+    inherit (storage) title;
+    url = lib.removeSuffix "/" grafana.rootUrl + "/d/" + storage.uid;
+  };
   availableSpace = ui.chart "Available filesystem space" "bytes" ''
     node_filesystem_avail_bytes{${filesystems}}
   '' mount;
@@ -293,6 +310,7 @@ let
 in
 pkgs.linkFarm "arbor-observability-dashboards" (
   {
+    "arbor-disks.json" = dashboard storage storage.panels;
     "hosts.json" = dashboard catalog.hosts [
       (at 0 0 7 5 (snapshot nodeHealth))
       (at 7 0 10 5 (
@@ -313,7 +331,7 @@ pkgs.linkFarm "arbor-observability-dashboards" (
           '' mount
         )
       ))
-      (at 12 11 12 9 availableSpace)
+      (at 12 11 12 9 (availableSpace // { links = [ storageLink ]; }))
       (at 0 20 12 6 (diskRate "Disk reads" "read"))
       (at 12 20 12 6 (diskRate "Disk writes" "written"))
       (at 0 26 12 6 (ui.chart "Five-minute load" "short" ''node_load5{job="node"}'' host))

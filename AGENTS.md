@@ -38,6 +38,16 @@ belong in independent flakes and repositories.
 - Keep changes scoped to the request. Do not silently change architecture or
   port whole subsystems from a reference repository.
 
+## Visualizations
+
+The operator prefers polished graphical renderings alongside the underlying
+data. Prefer compact, nested boxes or top-down pyramid layouts that show
+physical tiers, such as machine → pool or RAID group → drives. Use node
+graphs for relationships that cross tiers when the links add clarity.
+Label connections, use color purposefully, and check the rendered result at
+realistic screen sizes.
+Keep exact values and an accessible way to inspect the details.
+
 ## Codex role selection
 
 Follow the current task's explicit settings and preserve accepted choices on

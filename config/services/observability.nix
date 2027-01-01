@@ -111,6 +111,7 @@ in
           grafana = {
             inherit (grafana) port;
             rootUrl = current.services.grafana.url;
+            storageMap = import ./grafana-storage-map.nix;
             dashboardLinks = lib.mapAttrsToList (host: page: {
               title = "Arbor Homepage (${host})";
               inherit (page) url;
