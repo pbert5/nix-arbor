@@ -44,13 +44,14 @@ bootstrap.__globals__["require_verified_identity"] = guard = MagicMock()
 app.objects.filter.return_value.exists.return_value = False
 oauth.OAuth2Provider.objects.filter.return_value.exists.return_value = False
 mapping = oauth.ScopeMapping.objects
-mapping.filter.return_value.first.side_effect = [None, email, email]
+mapping.filter.return_value.first.side_effect = [None, email, email, email]
 mapping.create.return_value = email
 provider = oauth.OAuth2Provider.objects.get.return_value
 provider.property_mappings.values_list.return_value = [email.pk, mapping.get.return_value.pk]
 def client(**kwargs):
     slug = kwargs["client_id"].removeprefix("arbor-")
-    path = "/api/oauth/openid" if slug == "romm" else "/login/generic_oauth"
+    path = {"romm": "/api/oauth/openid", "grafana": "/login/generic_oauth",
+            "homelable": "/api/v1/auth/oidc/callback"}[slug]
     provider._redirect_uris = [funcs["redirect"](slug, path)]
     return provider
 
@@ -61,6 +62,10 @@ namespace["seed"].assert_called_once_with({"ash": "Ash", "madeline": "Madeline"}
 create.assert_called_once()
 assert guard.call_count == 4
 assert mapping.create.call_args.kwargs["expression"] == 'return {"email_verified": False}'
+bootstrap(homelable=True)
+create.assert_called_with({"homelable": "/api/v1/auth/oidc/callback"}, email)
+assert guard.call_count == 7
+namespace["seed"].assert_called_once()
 provider.signing_key_id = None
 try:
     bootstrap()

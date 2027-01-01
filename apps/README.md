@@ -148,3 +148,8 @@ Run `tools/arbor/test-apps` as a regular user for pin selection tests and
 Both use disposable Git histories and no live Compose commands.
 
 See [Arbor media on T320](media/README.md) for the independent, offline-by-default media release and recovery workflow.
+
+### Homelable on R640
+
+[Container networks and rollout](homelable/README.md) covers the Monitoring
+workspace, private certificate enrollment, engine collectors and map updates.

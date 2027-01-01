@@ -5,11 +5,16 @@ umask 077
 state=$1 host=$2
 shift 2
 renew=$state/renewal
-# Explicit offline media enrollment has a separate staging area. Scheduled
+# Explicit offline application enrollment has a separate staging area. Scheduled
 # renewals keep requiring exactly the names on the installed certificate.
 if (( $# )); then
-  [[ $host == t320-0 ]] || exit 1
-  renew=$state/media-enrollment
+  if [[ $host == r640-0 && $# == 1 && $1 == homelable ]]; then
+    renew=$state/homelable-enrollment
+  elif [[ $host == t320-0 ]]; then
+    renew=$state/media-enrollment
+  else
+    exit 1
+  fi
 fi
 fail() { echo "Arbor TLS renewal: $*" >&2; exit 1; }
 [[ ! -L $renew ]] || fail "Unexpected renewal directory symlink"

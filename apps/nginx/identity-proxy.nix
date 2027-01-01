@@ -57,6 +57,7 @@ let
     proxy_set_header X-Authentik-Username "";
     proxy_set_header X-Authentik-Groups "";
     proxy_set_header X-Arbor-User "";
+    proxy_set_header X-MCP-Service-Key "";
   '';
   # The T320 proxy reaches the embedded outpost through the
   # primary's HTTPS listener, using the original app hostname and SNI.
@@ -130,7 +131,7 @@ let
     // {
       locations = {
         "/" = {
-          proxyPass = upstream;
+          proxyPass = if name == "homelable" then "http://$homelable_target" else upstream;
           proxyWebsockets = proxy.websockets or false;
           recommendedProxySettings = false;
           extraConfig = ''
@@ -140,6 +141,13 @@ let
             proxy_send_timeout ${toString (proxy.timeoutSeconds or 60)}s;
             proxy_buffering off;
             proxy_request_buffering off;
+            ${lib.optionalString (name == "homelable") ''
+              # Homelable skips cookie CSRF validation on bearer requests.
+              proxy_set_header Authorization "";
+              error_log /dev/null;
+              proxy_set_header Accept-Encoding "";
+              sub_filter '</head>' '<style>@media(max-width:1200px){[data-new-user] header{flex-wrap:wrap;gap:3px;padding:6px 14px}[data-new-user] header button{padding-inline:5px}}@media(max-width:640px){[data-new-user]>aside{position:absolute;inset:0 auto 0 0;z-index:20}[data-new-user]>aside+div{margin-left:48px}}</style></head>';
+            ''}
             ${lib.optionalString (name == "romm") "proxy_cookie_flags ~ secure;"}
             ${lib.optionalString gated ''
               auth_request /outpost.goauthentik.io/auth/nginx;
@@ -356,6 +364,12 @@ in
   enable = true;
   enableReload = false;
   commonHttpConfig = ''
+    ${lib.optionalString (central && services ? homelable) ''
+      map $uri $homelable_target {
+        default 127.0.0.1:${toString services.homelable.port};
+        ~^/(api/|docs|redoc|openapi[.]json$|ws/) 127.0.0.1:3084;
+      }
+    ''}
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
     ${lib.optionalString (!central && media ? audiobookshelf) ''

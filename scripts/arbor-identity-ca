@@ -29,7 +29,7 @@ issue() {
   openssl verify -CAfile ca.pem -purpose sslserver -verify_hostname "$host.arbor.home.arpa" "$host/fullchain.pem"
 }
 # R640 also terminates outpost subrequests from the T320 RomM proxy.
-issue r640-0 r640-0 auth launcher depot munda grafana
+issue r640-0 r640-0 auth launcher depot munda grafana homelable
 # Additional T320 DNS labels may be supplied when creating a fresh deployment.
 issue t320-0 romm "${@:2}"
 openssl x509 -in ca.pem -outform DER -out Arbor-Home-CA.cer

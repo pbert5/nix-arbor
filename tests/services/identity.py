@@ -63,7 +63,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("X-Authentik-Groups", {
                 **media_groups, **{role: groups for role, (_, groups) in hydrus_users.items()},
                 "all-apps": "|".join(["arbor-homepage", "authentik Admins", "arbor-grafana", "arbor-annex",
-                                      "arbor-romm", "arbor-warhammer", *media_groups.values()]),
+                                      "arbor-romm", "arbor-warhammer", "arbor-homelable", *media_groups.values()]),
                 "annex": "arbor-homepage|arbor-annex",
                 "admin": "arbor-homepage|authentik Admins",
                 "games": "arbor-warhammer|arbor-homepage|arbor-romm",
@@ -133,7 +133,7 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
         conn.request(method, path, headers={"Accept": accept, "Cookie": cookie,
-                                          "X-Api-Key": "fixture", "X-Api-User": "3",
+                                          "X-MCP-Service-Key": "forged", "X-Api-Key": "fixture", "X-Api-User": "3",
                                           "X-Arbor-Session": "1", "X-Arbor-Uid": "forged",
                                           "X-Arbor-Username": "forged", "X-Arbor-Groups": "forged", "X-Arbor-Subject": "forged",
                                           "X-Desktop-Uid": "forged", "X-Desktop-Grant": "1", "X-Desktop-Admin": "1",
@@ -414,7 +414,7 @@ try:
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
         conf = conf.replace("127.0.0.1:19099", f"127.0.0.1:{depot_https.server_port}")
-        for upstream in (3080, 3081, 3082, 3200, 19095, 19097, 19096, 8095):
+        for upstream in (3080, 3081, 3082, 3083, 3084, 3200, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
         # On the primary, simulate a distinct peer address for local browser requests.
         if not i:
@@ -518,6 +518,14 @@ try:
                         cards = json.loads(headers["X-Arbor-Grafana"])
                         for page in ("registry", "coordination"):
                             assert any(c["href"] == "https://grafana.arbor.home.arpa/arbor/" + page for c in cards)
+                    assert "X-Arbor-Homelable" not in headers
+                if web:
+                    headers = request(port, name, "/", "all-apps", 200, "HEAD")
+                    assert json.loads(headers["X-Arbor-Homelable"])[0]["href"] == "https://homelable.arbor.home.arpa"
+                    for path in ("/", "/api/v1/designs"):
+                        request(port, "homelable", path, "no", 403)
+                        request(port, "homelable", path, "all-apps", 200)
+                        assert "X-MCP-Service-Key" not in calls[-1]
                 sections = {"Media": "media", "Requests": "media-requests",
                             "MediaAdmin": "media-admins", "PrivateMedia": "whisparr"}
                 for role in ("all-apps", "yes", "admin", *media_groups):

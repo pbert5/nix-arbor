@@ -31,7 +31,9 @@ async function test(browser) {
     "X-Arbor-Annex": JSON.stringify(["r640-0", "t320-0"].map(host => ({
       name: "Git-annex · " + host, href: "https://" + host + ".arbor.home.arpa/annex/",
     }))),
-    "X-Arbor-Grafana": cards("Grafana", "Registry", "Coordination", "Host metrics",
+    "X-Arbor-Homelable": JSON.stringify([{ name: "Homelable", href: "https://homelable.arbor.home.arpa" }]),
+    "X-Arbor-Grafana": cards("Disks & storage", "Sign-in and recovery", "Prometheus", "Alertmanager", "Blackbox exporter",
+      "Grafana", "Registry", "Coordination", "Host metrics",
       "Service health", "Security controls", "Registry & coordination"),
     // Include one unknown host so a missing mapping on any real card duplicates the fallback.
     "X-Arbor-Admin": cards("Authentik administration", "Manage users", "Manage Registry", "r640-0", "fixture-host"),
@@ -68,7 +70,7 @@ async function test(browser) {
   await summary.click();
   assert.equal(await workspaces.getByRole("link", { name: "Desktop" }).getAttribute("href"),
     "https://arbor.home.arpa/desktop/");
-  assert.equal(await workspaces.getByRole("link").count(), 2);
+  assert.equal(await workspaces.getByRole("link").count(), 3);
   assert.equal(await summary.textContent(), "Signed in as akadmin");
   await menu.getByText("Manage users").waitFor();
   await portal.getByText("1 active bans").waitFor();
@@ -80,7 +82,19 @@ async function test(browser) {
   assert.ok((await menu.locator("div").boundingBox()).x >= 0);
   await page.keyboard.press("Escape");
   assert.equal(await menu.evaluate(el => el.open), false);
+  const monitoring = workspaces.getByRole("link", { name: "Monitoring" });
+  await monitoring.click();
+  await portal.getByRole("heading", { name: "Monitoring" }).waitFor();
+  assert.equal(await portal.getByRole("link", { name: "Homelable" }).getAttribute("href"),
+    "https://homelable.arbor.home.arpa");
+  for (const width of [1350, 375]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
   await portal.getByText("12 dashboards · 3 data sources").waitFor();
+  await back.click();
+  await monitoring.waitFor();
+  assert.ok(await monitoring.evaluate(el => el === document.activeElement));
   for (const { names } of mediaGroups) {
     for (const name of names) assert.equal(await portal.getByRole("link", { name, exact: false }).count(), 0);
   }
@@ -100,7 +114,7 @@ async function test(browser) {
       assert.ok(purpose.length > 10 && !purpose.startsWith("Open "));
     }
   }
-  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 11], [".arbor-card-grid > *", 40]]) {
+  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 12], [".arbor-card-grid > *", 47]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
@@ -193,6 +207,14 @@ async function test(browser) {
   await mediaHeading.waitFor();
   assert.ok(await helpFor("Jellyfin").evaluate(el => el === document.activeElement));
 
+  for (const key of ["Homelable", "Grafana"]) {
+    headers = { "X-Arbor-User": "operator", ["X-Arbor-" + key]: adminHeaders["X-Arbor-" + key] };
+    await page.goto(origin + "/?grant=" + key + "#monitoring");
+    await portal.getByRole("heading", { name: "Monitoring" }).waitFor();
+    assert.equal(await portal.locator('[data-name="Homelable"]').count(), Number(key === "Homelable"));
+    assert.equal(await portal.locator('[data-name="Grafana"]').count(), Number(key === "Grafana"));
+  }
+
   // Every grant can open the subpage by itself, even without a Desktop card.
   for (const { key, title, names } of mediaGroups) {
     headers = { "X-Arbor-User": "akadmin", ["X-Arbor-" + key]: mediaHeaders["X-Arbor-" + key] };
@@ -219,6 +241,7 @@ async function test(browser) {
   await workspaces.getByRole("link", { name: "Desktop" }).waitFor();
   assert.equal(await portal.getByRole("heading", { level: 1 }).count(), 0);
   assert.equal(await mediaLink.count(), 0);
+  assert.equal(await monitoring.count(), 0);
 
   await page.goto(origin + "/?grant=Desktop#media-guide");
   assert.equal(await guide.count(), 0);

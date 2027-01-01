@@ -118,7 +118,12 @@ in
         python3
       ];
       script = ''
-        exec ${pkgs.bash}/bin/bash ${./identity-bootstrap.sh} /var/lib/arbor-identity ${host} ${seed} ${../../tools/arbor}/trust-ca ${config.services.nginx.user} ${lib.escapeShellArgs mediaHosts}
+        exec ${pkgs.bash}/bin/bash ${./identity-bootstrap.sh} /var/lib/arbor-identity ${host} ${seed} ${../../tools/arbor}/trust-ca ${config.services.nginx.user} ${
+          lib.escapeShellArgs (
+            mediaHosts
+            ++ lib.optional (central && cfg.snapshot.services ? homelable) cfg.snapshot.services.homelable.fqdn
+          )
+        }
       '';
     };
     systemd.services.nginx = {

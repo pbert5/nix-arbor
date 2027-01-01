@@ -167,7 +167,15 @@
 #arbor-apps h2[data-name="Private media"] { --accent: #ffa9d9; }
 #arbor-apps h2[data-name="Image libraries"] { --accent: #8de9b8; }
 #arbor-apps h2[data-name="Git-annex"] { --accent: #98caff; }
-#arbor-apps h2[data-name="Monitoring"] { --accent: #ffda85; }
+#arbor-apps [data-name="Network map"] { --accent: #65eed7; }
+#arbor-apps [data-name="Dashboards"] { --accent: #ffbb82; }
+#arbor-apps [data-name="Homelable"] { --accent: #56ead3; }
+#arbor-apps [data-name="Disks & storage"] { --accent: #82dcff; }
+#arbor-apps [data-name="Sign-in and recovery"] { --accent: #c6afff; }
+#arbor-apps [data-name="Prometheus"] { --accent: #ff9989; }
+#arbor-apps [data-name="Alertmanager"] { --accent: #ffc876; }
+#arbor-apps [data-name="Blackbox exporter"] { --accent: #9be8b6; }
+#arbor-apps [data-name="Monitoring"] { --accent: #ffda85; }
 #arbor-apps h2[data-name="Administration"] { --accent: #d8b4fe; }
 #arbor-apps svg {
   width: 1.4rem;

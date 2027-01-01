@@ -26,6 +26,11 @@ notes = {
         "Opens Grafana for host and service dashboards. Authentik sign-in to Grafana requires "
         "a verified email address. Grafana administrator access requires separate approval."
     ),
+    "arbor-homelable": (
+        "Lets lab operators view and edit shared network maps, inventory and settings, "
+        "including manual scans. Requires MFA and a verified email address. Each linked "
+        "service still requires its own permissions."
+    ),
     "arbor-homepage": "Opens Arbor Homepage and its R640 alias, including the isolated desktops.",
     "arbor-hydrus": (
         "Lets the verified Ash account use Hydrui and the Hydrus desktop on R640 with full access to the shared image library. "

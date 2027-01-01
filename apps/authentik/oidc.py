@@ -3,7 +3,7 @@ from authentik.providers.oauth2.models import OAuth2Provider, ScopeMapping
 from authentik.crypto.models import CertificateKeyPair
 
 
-def bootstrap_accounts():
+def bootstrap_accounts(homelable=False):
     clients = {"romm": "/api/oauth/openid", "grafana": "/login/generic_oauth"}
     mapping_name = "Arbor verified household email"
     email = ScopeMapping.objects.filter(name=mapping_name, scope_name="email").first()
@@ -16,6 +16,14 @@ def bootstrap_accounts():
         email = ScopeMapping.objects.create(
             name=mapping_name, scope_name="email", expression='return {"email_verified": False}')
         create_clients(clients, email)
+
+    if homelable:
+        path = "/api/v1/auth/oidc/callback"
+        if not Application.objects.filter(slug="homelable").exists():
+            if OAuth2Provider.objects.filter(client_id="arbor-homelable").exists():
+                raise RuntimeError("Review incomplete Homelable OIDC configuration")
+            create_clients({"homelable": path}, email)
+        clients["homelable"] = path
 
     scopes = {ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-" + scope).pk
               for scope in ("openid", "profile")}

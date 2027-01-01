@@ -68,12 +68,15 @@ def bootstrap():
         groups[slug] = f"arbor-{group}"
 
     # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
-    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}, "arbor-media.yaml": {}}
+    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}, "arbor-media.yaml": {},
+               "arbor-homelable.yaml": {}}
     for slug, group in groups.items():
         file = {"arbor-homepage": "arbor.yaml", "arbor-annex": "arbor-annex.yaml"}.get(
             group, "arbor-web.yaml")
         if slug.removeprefix("arbor-") in media:
             file = "arbor-media.yaml"
+        if slug == "arbor-homelable":
+            file = "arbor-homelable.yaml"
         batches[file][slug] = group
     for file, batch in batches.items():
         if not batch or Application.objects.filter(slug__in=batch).exists():
@@ -124,7 +127,7 @@ def bootstrap():
         admin = User.objects.select_for_update().get(username="akadmin", type="internal", is_active=True)
         if not admin.groups.filter(name="authentik Admins", is_superuser=True).exists():
             raise RuntimeError("Review built-in administrator identity")
-        bootstrap_accounts()
+        bootstrap_accounts("homelable" in web)
         read_claims()
         bootstrap_web_admins(groups.values())
     outpost.providers.add(*providers)

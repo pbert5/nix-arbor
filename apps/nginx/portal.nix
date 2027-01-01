@@ -117,12 +117,20 @@ let
       group = "arbor-romm";
       cards = app "romm";
     };
+    Homelable = {
+      group = "arbor-homelable";
+      cards = lib.optionals (webSSO && services ? homelable) (app "homelable");
+    };
     Grafana = {
       group = "arbor-grafana";
       cards =
         app "grafana"
         ++ lib.optionals services.grafana.homepage.enable (
           [
+            (dashboard "Disks & storage" "/d/arbor-disks")
+            (dashboard "Prometheus" "/d/arbor-monitor-prometheus")
+            (dashboard "Alertmanager" "/d/arbor-monitor-alertmanager")
+            (dashboard "Blackbox exporter" "/d/arbor-monitor-blackbox")
             (dashboard "Registry" dashboards.registry.pages.registry)
             (dashboard "Coordination" dashboards.registry.pages.coordination)
           ]
@@ -132,6 +140,7 @@ let
               hosts
               dashboards.services
               security
+              identity
               registry
             ]
           )

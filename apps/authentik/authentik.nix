@@ -73,7 +73,7 @@ let
       ]
     }
     export ARBOR_WEB_APPS=${
-      lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex)))
+      lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex // homelable)))
     }
     export ARBOR_MEDIA_APPS=${lib.escapeShellArg (builtins.toJSON media)}
     # The standalone bootstrap also works before a host upgrade mounts this blueprint.
@@ -182,6 +182,10 @@ let
   mediaBlueprint = blueprintFor "arbor-media.yaml" media (lib.unique (
     builtins.attrValues media
   )) false;
+  homelable = {
+    homelable = "homelable";
+  };
+  homelableBlueprint = blueprintFor "arbor-homelable.yaml" homelable [ "homelable" ] false;
   annexBlueprint = blueprintFor "arbor-annex.yaml" annex [ "annex" ] false;
   shared = {
     environment = {
@@ -226,6 +230,7 @@ in
                 shared.volumes
                 ++ [ "${blueprint}:/blueprints/arbor.yaml:ro" ]
                 ++ lib.optionals webSSO [
+                  "${homelableBlueprint}:/blueprints/arbor-homelable.yaml:ro"
                   "${webBlueprint}:/blueprints/arbor-web.yaml:ro"
                   "${annexBlueprint}:/blueprints/arbor-annex.yaml:ro"
                 ]

@@ -19,7 +19,12 @@ let
     inventory =
       if secure then
         import ./identity-inventory.nix {
-          inherit lib inventory homepageOnly;
+          inherit
+            lib
+            inventory
+            homepageOnly
+            webSSO
+            ;
         }
       else
         inventory;
@@ -79,6 +84,7 @@ in
     ./identity.nix
     ./annex.nix
     ./identity-resilience.nix
+    ../../apps/homelable
     ../../apps/authentik/authentik.nix
     ../../apps/web-releases.nix
     ../../apps/homepage/release.nix

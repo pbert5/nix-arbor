@@ -1,0 +1,241 @@
+"""Reconcile one Homelable design using only Arbor's local Prometheus."""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid5, UUID
+
+TITLE = "Arbor · Container networks"
+ENGINES = {"r640-0": ["docker"], "t320-0": ["docker", "podman"]}
+
+
+class LocalOnly(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def request(url, key=None, body=None, method=None):
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["X-MCP-Service-Key"] = key
+    req = Request(url, json.dumps(body).encode() if body else None, headers, method=method)
+    with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=15) as res:
+        return None if res.status == 204 else json.load(res)
+
+
+def sample(result, previous, now):
+    """Missing, stale or truncated scrapes must never look like mass removal."""
+    hosts = {}
+    for host, engines in ENGINES.items():
+        data = {}
+        stale = []
+        for engine in engines:
+            rows = {}
+            stamp = count = None
+            for row in result:
+                labels = row["metric"]
+                if (labels["instance"], labels["engine"]) != (host, engine):
+                    continue
+                value = float(row["value"][1])
+                match labels["__name__"]:
+                    case "arbor_container_sample_seconds":
+                        stamp = value
+                    case "arbor_container_count":
+                        count = value
+                    case "arbor_container_attachment":
+                        item = rows.setdefault(labels["container"], dict(state=labels["state"], networks={}))
+                        item["networks"][labels["network"]] = labels.get("address", "")
+            if stamp is None or not -30 <= now - stamp <= 180 or len(rows) != count:
+                stale.append(engine)
+                rows = previous.get(host, {}).get("data", {}).get(engine, {})
+            data[engine] = rows
+        hosts[host] = dict(data=data, stale=stale)
+    return hosts
+
+
+def service(entry):
+    url = urlsplit(entry["host"])
+    if url.scheme != "https" or not (url.netloc == "arbor.home.arpa" or url.netloc.endswith(".arbor.home.arpa")):
+        raise ValueError("Expected an Arbor HTTPS ingress")
+    return dict(service_name=entry["service_name"], protocol="tcp",
+                host="https://" + url.netloc, path=url.path or "/")
+
+
+def graph(design, hosts, links):
+    nodes, edges = [], []
+
+    def uid(*parts):
+        return str(uuid5(UUID(design), json.dumps(parts)))
+
+    def node(key, kind, name, x, y, color, **fields):
+        item = dict(id=uid(*key), type=kind, label=name, pos_x=x, pos_y=y,
+                    custom_colors=dict(border=color, icon=color, show_services=True),
+                    check_method="none", **fields)
+        nodes.append(item)
+        return item
+
+    for index, (host, record) in enumerate(sorted(hosts.items())):
+        color = ["#38bdf8", "#c084fc"][index]
+        title = host.upper()
+        if record["stale"]:
+            title += "   ·   stale " + ", ".join(record["stale"])
+        zone = node([host], "groupRect", title, index * 1510, 0, color, width=1460)
+        zone["custom_colors"].update(background=["#10243a", "#251c39"][index],
+                                      text_color=color, border_width=3, text_size=24)
+        parent = zone["id"]
+        node([host, "services"], "server", "Host services", 35, 75, color,
+             parent_id=parent, services=list(map(service, links[host]["host"])), width=275)
+        y = 300
+        for engine, containers in record["data"].items():
+            # Each container appears once, beside its first network. Dashed
+            # edges show additional memberships within this engine and host.
+            nets = sorted({n for c in containers.values() for n in c["networks"]})
+            for network in nets:
+                key = [host, engine, "network", network]
+                node(key, "switch", network, 35, y, color, parent_id=parent, width=275,
+                     left_handles=1, right_handles=1,
+                     properties=[prop("Engine", engine)])
+                members = sorted(k for k, c in containers.items() if min(c["networks"]) == network)
+                for i, name in enumerate(members):
+                    facts = containers[name]
+                    state = "stale" if engine in record["stale"] else facts["state"]
+                    accent = {"running": "#34d399", "stale": "#94a3b8"}.get(state, "#fb923c")
+                    container = node([host, engine, "container", name], "docker_container",
+                                     name, 390 + (i % 3) * 355, y + 65 + (i // 3) * 225,
+                                     accent, parent_id=parent, width=310, left_handles=1,
+                                     properties=[prop("State", state), prop("Engine", engine)] +
+                                     [prop(n, ip or "attached") for n, ip in sorted(facts["networks"].items())],
+                                     services=list(map(service, links[host][engine].get(name, []))))
+                    for net, ip in sorted(facts["networks"].items()):
+                        source = uid(host, engine, "network", net)
+                        target = container["id"]
+                        edges.append(dict(id=uid(source, target), source=source, target=target,
+                                          type="ethernet", source_handle="right", target_handle="top",
+                                          label=None if net == network else net, custom_color=color,
+                                          line_style="solid" if net == network else "dashed"))
+                y += max(1, (len(members) + 2) // 3) * 225 + 95
+        zone["height"] = y + 25
+    return dict(nodes=nodes, edges=edges)
+
+
+def prop(key, value):
+    return dict(key=key, value=value, icon=None, visible=True)
+
+
+def merge(current, before, desired):
+    """Three-way merge. Keep manual elements, moves, notes and style overrides."""
+    result = dict(current)
+    old_edges = {edge["id"]: edge for edge in before.get("edges", [])}
+    protected = set()
+    for edge in current["edges"]:
+        base = old_edges.get(edge["id"])
+        if not base or edge.get("waypoints") or any(edge.get(k) != v for k, v in base.items()):
+            protected.update((edge["source"], edge["target"]))
+    for kind in ("edges", "nodes"):
+        old = {n["id"]: n for n in before.get(kind, [])}
+        new = {n["id"]: n for n in desired[kind]}
+        items = []
+        for item in current[kind]:
+            ident = item["id"]
+            base = old.get(ident)
+            want = new.pop(ident, None)
+            if base is None:
+                items.append(item)
+                continue
+            if want is None:
+                # Keep an annotated or manually connected node even after removal.
+                if ident in protected or any(item.get(k) for k in (
+                        "notes", "description", "ip", "hostname", "mac", "custom_icon", "waypoints",
+                        "port_labels", "cpu_count", "ram_gb", "disk_gb", "os")) or any(
+                        item.get(k) != v for k, v in base.items()):
+                    items.append(item)
+                continue
+            updated = dict(item)
+            for k, value in want.items():
+                if item.get(k) == base.get(k):
+                    updated[k] = value
+                elif k == "custom_colors":
+                    # A browser save adds its own collapse flag.
+                    colors = dict(item[k] or {})
+                    for name, color in value.items():
+                        if colors.get(name) == base[k].get(name):
+                            colors[name] = color
+                    updated[k] = colors
+                elif k == "properties":
+                    # Keep manually added metadata and visibility preferences.
+                    prior = {p["key"]: p for p in base[k]}
+                    present = {p["key"]: p for p in item[k]}
+                    updated[k] = [dict(p, visible=present.get(p["key"], p).get("visible", True))
+                                  for p in value]
+                    updated[k] += [p for p in item[k] if p["key"] not in prior
+                                   and p["key"] not in {v["key"] for v in value}]
+            items.append(updated)
+        items.extend(new.values())
+        result[kind] = items
+    return result
+
+
+def sync(state, api, hosts, links):
+    design = state["design"]
+    path = "/canvas?design_id=" + design
+    current = api(path)
+    desired = graph(design, hosts, links)
+    updated = merge(current, state.get("graph", {}), desired)
+    if updated != current:
+        # Upstream 4.0 has no ETag. Retry next cycle if an editor saved meanwhile.
+        if api(path) != current:
+            raise RuntimeError("Canvas changed during refresh")
+        original = {node["id"]: node for node in current["nodes"]}
+        for node in updated["nodes"]:
+            if node.get("device_id"):
+                node["changed_facts"] = [field for field in ("properties", "services")
+                                         if original[node["id"]][field] != node[field]]
+        api("/canvas/save", dict(updated, design_id=design))
+    return dict(design=design, hosts=hosts, graph=desired)
+
+
+def save(file, state):
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state))
+    tmp.replace(file)
+
+
+def main():
+    file = Path(os.environ["STATE_DIRECTORY"]) / "map.json"
+    key = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "writer").read_text().strip()
+    if len(key) != 64:
+        raise RuntimeError("Invalid writer credential")
+
+    def api(path, body=None, method=None):
+        return request("http://127.0.0.1:3084/api/v1" + path, key, body, method)
+
+    designs = api("/designs")
+    if file.exists():
+        state = json.loads(file.read_text())
+        if not any(d["id"] == state["design"] and d["design_type"] == "network" for d in designs):
+            raise RuntimeError("Review missing managed design")
+    else:
+        if any(d["name"] == TITLE for d in designs):
+            raise RuntimeError("Refusing to adopt an existing design by name")
+        state = dict(design=api("/designs", dict(name=TITLE))["id"])
+        save(file, state)
+        # The upstream first-run canvas shows demo devices until saved.
+        # Open our map first on a fresh install, leaving other orders alone.
+        if len(designs) == 1 and designs[0]["name"] == "Network Topology" and not any(
+                designs[0][k] for k in ("node_count", "group_count", "text_count")):
+            api("/designs/order", dict(ids=[state["design"], designs[0]["id"]]), "PUT")
+    query = '{job="node",__name__=~"arbor_container_(attachment|count|sample_seconds)"}'
+    try:
+        response = request(f"http://127.0.0.1:{sys.argv[2]}/api/v1/query?" + urlencode({"query": query}))
+        samples = response["data"]["result"]
+    except (OSError, ValueError, KeyError):
+        samples = []
+    hosts = sample(samples, state.get("hosts", {}), time.time())
+    save(file, sync(state, api, hosts, json.loads(Path(sys.argv[1]).read_text())))
+
+
+if __name__ == "__main__":
+    main()

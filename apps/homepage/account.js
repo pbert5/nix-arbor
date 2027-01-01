@@ -31,6 +31,14 @@
     ["Hydrui", "M3 4h18v16H3z M3 8h18 M9 8v12 M12 16l3-4 4 4 M6 6h.2"],
     ["Hydrus Network", "M3 5h11l7 7-9 9-9-9z M7 9a1 1 0 1 0 2 0 1 1 0 1 0-2 0 M12 12l4 4 M10 14l3 3"],
     ["Git-annex", "M6 8v8m0 0c0-6 12-2 12-8 M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0"],
+    ["Network map", "M3 3h6v6H3z M15 15h6v6h-6z M6 9v9h9 M15 6h3v3"],
+    ["Homelable", "M3 11l9-8 9 8v10h-7v-6h-4v6H3z M7 11h2m6 0h2"],
+    ["Dashboards", "M3 3h18v18H3z M3 11h18M11 11v10 M6 7h5"],
+    ["Disks & storage", "M3 14l4-10h10l4 10v6H3z M3 14h18m-5 3h2"],
+    ["Sign-in and recovery", "M4 11h16v10H4z M7 11V7a5 5 0 0 1 10 0v4 M12 15v2"],
+    ["Prometheus", "M6 17c-6-6 3-9 2-14l5 8 4-7c0 4 7 8 1 13z M8 21h8"],
+    ["Alertmanager", "M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20h4 M12 6v4m0 3h.2"],
+    ["Blackbox exporter", "M3 4h18v16H3z M7 9l3 3-3 3m6 0h4"],
     ["Monitoring", "M2 12h5l3-9 4 18 3-9h5"],
     ["Administration", "M3 7h4m5 0h9M3 17h9m5 0h4 M7 4h5v6H7z M12 14h5v6h-5z"],
 
@@ -211,6 +219,8 @@
   portal.id = "arbor-apps";
   const home = element("div");
   const media = element("div");
+  const monitoring = element("div");
+  const monitoringHash = "#monitoring";
   const mediaHash = "#media-management";
   account.append(summary, actions);
   header.append(account);
@@ -237,6 +247,7 @@
     portal.replaceChildren();
     home.replaceChildren();
     media.replaceChildren();
+    monitoring.replaceChildren();
     guide.replaceChildren();
   }
 
@@ -288,13 +299,17 @@
     const showGuide = guide.isConnected && (route === guideHash || !!entry);
     const showMedia = media.isConnected && (route === mediaHash ||
       (!showGuide && route.startsWith(guideHash + "/")));
-    home.hidden = showMedia || showGuide;
+    const showMonitoring = monitoring.isConnected && route === monitoringHash;
+    home.hidden = showMedia || showGuide || showMonitoring;
+    monitoring.hidden = !showMonitoring;
     media.hidden = !showMedia;
     guide.hidden = !showGuide;
     if (previous !== undefined || entry) {
       const trigger = Array.from(media.querySelectorAll(".arbor-help")).find(el => el.hash === previous);
-      const target = showGuide ? entry || guide.querySelector("h1")
-        : showMedia ? trigger || media.querySelector("h1") : home.querySelector('[href="#media-management"]');
+      const target = showMonitoring ? monitoring.querySelector("h1")
+        : showGuide ? entry || guide.querySelector("h1")
+        : showMedia ? trigger || media.querySelector("h1") : home.querySelector(previous === monitoringHash
+          ? '[href="#monitoring"]' : '[href="#media-management"]');
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: entry?.tagName === "ARTICLE" || target === trigger ? "center" : "start" });
     }
@@ -328,7 +343,22 @@
       media.append(back, heading, guideBanner());
       buildGuide(mediaGroups);
     }
+    const map = JSON.parse(read("Homelable") || "[]");
+    const dashboards = JSON.parse(read("Grafana") || "[]");
     let apps = 0;
+    if (map.length || dashboards.length) {
+      const description = [map.length && "Container networks", dashboards.length && "Grafana dashboards"]
+        .filter(Boolean).join(" · ");
+      workspaces.push({ name: "Monitoring", href: monitoringHash, description });
+      const back = link("Back to Homepage", "#");
+      back.className = "arbor-back";
+      const heading = element("h1", "Monitoring");
+      heading.tabIndex = -1;
+      decorate(heading, "Monitoring");
+      monitoring.append(back, heading);
+      addGroup(monitoring, "Homelable", "Network map", map);
+      addGroup(monitoring, "Grafana", "Dashboards", dashboards);
+    }
     function addGroup(view, key, title, entries) {
       if (!entries.length) return;
       const grid = element("div");
@@ -368,13 +398,14 @@
       }
     }
     for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"], ["Desktop", "Workspaces"],
-      ["Annex", "Git-annex"], ["Grafana", "Monitoring"], ["Admin", "Administration"]]) {
+      ["Annex", "Git-annex"], ["Admin", "Administration"]]) {
       addGroup(home, key, title, key === "Desktop" ? workspaces : JSON.parse(read(key) || "[]"));
     }
     for (const [key, title, entries] of mediaGroups) addGroup(media, key, title, entries);
     if (!apps) home.append(element("p",
       "Welcome to Arbor. Review your security settings and save recovery codes. Ask your administrator for app access, then sign in again."));
     portal.append(home);
+    if (monitoring.childElementCount) portal.append(monitoring);
     if (mediaGroups.length) portal.append(media, guide);
     showView();
     actions.append(element("p", "Sign out of individual apps first. Their sessions may stay open. On shared devices, use a fresh private window or browser profile for the next user."));

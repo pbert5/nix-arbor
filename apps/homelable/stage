@@ -1,0 +1,26 @@
+set -euo pipefail
+umask 077
+cd /var/lib/arbor-homelable
+tmp=$(mktemp .backend.XXXXXXXX)
+trap 'rm -f "$tmp"' EXIT
+docker exec arbor-authentik-worker ak shell -c '
+from authentik.providers.oauth2.models import OAuth2Provider
+provider = OAuth2Provider.objects.get(name="Arbor OIDC homelable", client_id="arbor-homelable")
+print("OIDC_CLIENT_SECRET=" + provider.client_secret)
+' | sed -n '/^OIDC_CLIENT_SECRET=/p' > "$tmp"
+awk 'END { exit !(NR == 1 && length($0) >= 51 && $0 !~ /[[:space:]]/) }' "$tmp"
+if test -e backend.env; then
+  head -1 backend.env | cmp -s - "$tmp" || { echo 'Review changed OIDC credential.' >&2; exit 1; }
+else
+  for name in SECRET_KEY MCP_SERVICE_KEY; do
+    value=$(openssl rand -hex 32)
+    printf '%s=%s\n' "$name" "$value" >> "$tmp"
+  done
+  mv "$tmp" backend.env
+fi
+sed -n 's/^MCP_SERVICE_KEY=//p' backend.env > "$tmp"
+awk 'END { exit !(NR == 1 && length($0) == 64) }' "$tmp"
+mv "$tmp" writer
+# Trust public roots and the private issuer for Authlib's HTTPX client.
+cat /etc/ssl/certs/ca-certificates.crt /var/lib/arbor-identity/ca.pem > ca-bundle.pem
+chmod 644 ca-bundle.pem

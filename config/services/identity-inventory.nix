@@ -3,6 +3,7 @@
   lib,
   inventory,
   homepageOnly ? false,
+  webSSO ? false,
 }:
 let
   auth = {
@@ -30,6 +31,21 @@ lib.recursiveUpdate inventory (
     infrastructure.depotLegacy = inventory.services.depot.port;
     services = {
       inherit auth;
+      ${if webSSO then "homelable" else null} = {
+        enable = true;
+        host = "r640-0";
+        port = 3083;
+        networks = [ "tailscale" ];
+        dns.enable = true;
+        proxy.enable = true;
+        proxy.websockets = true;
+        homepage = {
+          enable = true;
+          name = "Homelable";
+          icon = "mdi-lan";
+          description = "Explore container networks and edit lab diagrams";
+        };
+      };
       romm.direct = false;
       depot = {
         direct = false;
