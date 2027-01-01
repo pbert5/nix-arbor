@@ -106,9 +106,11 @@ pkgs.runCommand "arbor-services"
       bind.dnsutils
       nginx
       homepage-dashboard
+      nodejs
     ];
   }
   ''
+    node ${./treemap.cjs} ${../../config/services/storage/treemap.js}
     python3 ${./integration.py} ${fixtures} ${../../config/services/homepage-grafana-widget.py} ${../../config/services/homepage-crowdsec-widget.py}
     touch "$out"
   ''

@@ -4,6 +4,7 @@
   datasource,
   filesystems,
   storageMap,
+  storageTreemap,
 }:
 let
   inherit (ui) host chart;
@@ -303,18 +304,30 @@ let
     };
   latency =
     op: count: history "Average ${op} latency" "s" "${rate "${op}_time_seconds"} / (${count} > 0)";
+  # Attach rounded GB labels only to the instant overview. Each count is
+  # one, so the joins preserve the percentage that drives the tile colors.
+  gbLabel = name: expr: ''
+    count_values by (instance, device, mountpoint) ("${name}", round((${expr}) / 1e7) / 100)
+  '';
+  overview = ''
+    sort_desc(
+      topk(6, ${pressure} and ${writable})
+      * on(instance, device, mountpoint) group_left(usedGB) ${gbLabel "usedGB" used}
+      * on(instance, device, mountpoint) group_left(totalGB) ${gbLabel "totalGB" size}
+    )
+  '';
   # One panel per selected machine. Each tile is a mount, with a fixed
   # footprint because dataset capacities can overlap.
   tiles =
     lib.recursiveUpdate
-      (ui.value "$machine · writable mounts" "percent" "sort_desc(topk(6, ${pressure} and ${writable}))"
-        "{{mountpoint}}"
+      (ui.value "$machine · writable mounts · used / total GB" "percent" overview
+        "{{mountpoint}} · {{usedGB}} / {{totalGB}} GB"
       )
       {
         repeat = "machine";
         repeatDirection = "h";
         maxPerRow = 2;
-        description = "Six fullest writable mounts on this machine. Tiles show space used or reserved. Amber starts at 80%, red at 90%.";
+        description = "Six fullest writable mounts on this machine. GB shows used / total. The percentage also includes reserved space. Amber starts at 80%, red at 90%.";
         fieldConfig.defaults = {
           decimals = 1;
           color.mode = "thresholds";
@@ -343,8 +356,8 @@ let
           colorMode = "background";
           justifyMode = "center";
           text = {
-            titleSize = 0;
-            valueSize = 0;
+            titleSize = 12;
+            valueSize = 28;
           };
         };
       };
@@ -385,6 +398,7 @@ in
 {
   uid = "arbor-disks";
   title = "Disks & storage";
+  pages = lib.optionalAttrs (storageTreemap != null) { treemap = storageTreemap; };
   variables = [
     (variable "machine" "Machine" ''label_values(up{job="node"}, instance)'')
     (variable "drive" "Drive · I/O" "label_values(node_disk_info{${drives}}, device)")

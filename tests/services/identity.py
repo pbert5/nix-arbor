@@ -53,7 +53,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert not self.headers.get("X-Arbor-Window")
             assert "auth=" not in self.headers["X-Original-URL"]
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({**dict.fromkeys(hydrus_users, 200), **dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({**dict.fromkeys(hydrus_users, 200), **dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "storage": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
             if self.headers["Cookie"] != "missing":
                 user = "ash" if "/registry-admin/" in self.headers["X-Original-URL"] else hydrus_users.get(self.headers["Cookie"], ("verified-user",))[0]
@@ -68,6 +68,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "admin": "arbor-homepage|authentik Admins",
                 "games": "arbor-warhammer|arbor-homepage|arbor-romm",
                 "viewer": "arbor-homepage|arbor-grafana",
+                "storage": "arbor-grafana",
                 "missing": "arbor-grafana|arbor-annex|authentik Admins",
             }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins|arbor-whisparr-extra"))
         elif getattr(self.server, "media_broker", False):
@@ -92,6 +93,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             scheme = "https" if self.server is depot_https else "http"
             expected = scheme + "://" + self.headers["Host"]
             self.send_response(200 if self.headers["Origin"] == expected else 403)
+        elif self.path == "/api/dashboards/uid/arbor-disks":
+            self.send_response({"storage": 200, "viewer": 403}.get(self.headers["Cookie"], 401))
         elif self.path == "/api/dashboards/uid/arbor-registry":
             # Homepage's outpost cookie alone must never grant dashboard access.
             self.send_response({"viewer": 200, "denied": 403}.get(self.headers["Cookie"], 401))
@@ -155,7 +158,8 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
         elif name == "auth" and path.startswith("/trust/") and expected == 200:
             assert b"Trust Arbor on this device" in response.read()
         elif expected == 302 and name == "grafana" and path.startswith("/arbor/"):
-            assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
+            uid = "arbor-disks" if path == "/arbor/treemap" else "arbor-registry"
+            assert response.headers["Location"].endswith("/login?redirectTo=/d/" + uid)
         elif expected == 302 and name == "plex" and cookie == "media":
             assert response.headers["Location"] == "https://plex.arbor.home.arpa/web/index.html"
         elif expected == 302:
@@ -522,6 +526,18 @@ try:
                     assert "no-store" in request(port, name, url + "?override=1", role, 200)["Cache-Control"]
                     assert len(calls) == before + 1 and "Cookie" not in calls[-1]
         if not i and not staged:
+            request(port, "grafana", "/arbor/treemap-access", "storage", 404)
+            request(port, "grafana", "/arbor/treemap", "yes", 302)
+            request(port, "grafana", "/arbor/treemap.js", "yes", 401)
+            for path in ["/arbor/treemap", "/arbor/treemap.js"]:
+                request(port, "grafana", path, "viewer", 403)
+                headers = request(port, "grafana", path, "storage", 200)
+                assert "no-store" in headers["Cache-Control"]
+                if web:
+                    request(port, "grafana", path, "no", 403)
+            if web:
+                for suffix in ("page", "js"):
+                    request(port, "grafana", "/arbor/internal/treemap/" + suffix, "storage", 404)
             for path in ["/arbor/registry", "/arbor/coordination"]:
                 request(port, "grafana", path, "yes", 302)
                 request(port, "grafana", path, "denied", 403)

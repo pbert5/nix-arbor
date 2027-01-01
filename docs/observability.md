@@ -55,9 +55,20 @@ historical counts while their reports are healthy.
 
 Open [Disks & storage](https://grafana.arbor.home.arpa/d/arbor-disks) from
 **Host metrics** under **Arbor dashboards**. The tiles show the six fullest
-writable mounts per machine. Click a pool or drive on the physical map to
+writable mounts per machine, with used and total GB next to the percentage.
+Click a pool or drive on the physical map to
 filter the live I/O views. **Drive** and **Mount** are independent because
 several devices can back one filesystem and multiple datasets can share a pool.
+
+Choose **Open treemap** for the [storage treemap](https://grafana.arbor.home.arpa/arbor/treemap).
+Each machine has its own scale. Block area represents used bytes. Filter
+by machine or pool, then select a block or a row to inspect used, total,
+available and reserved space in decimal GB. Small and empty mounts stay in
+the list. The map uses live filesystem and mounted ZFS dataset metrics,
+refreshes every minute and never scans files or directories. It keeps the
+shortest mount path for aliases of the same device and filesystem type.
+The page uses the Disks & storage dashboard permissions and the viewer’s
+Grafana session. Deploy its nginx release before the Grafana link on R640.
 
 - **Full** includes reserved space. **Available** measures space left for
   ordinary writes. Never add ZFS dataset sizes or available bytes together.

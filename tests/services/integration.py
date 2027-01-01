@@ -101,7 +101,12 @@ def check_dashboards():
     assert layout["options"]["mode"] == "html"
     for host in ("r640-0", "t320-0"):
         assert f'/d/arbor-disks/disks-storage?var-machine={host}&amp;var-drive=' in layout["options"]["content"]
-    assert any(panel.get("repeat") == "machine" for panel in storage["panels"])
+    tiles, = [panel for panel in storage["panels"] if panel.get("repeat") == "machine"]
+    for name in ("usedGB", "totalGB"):
+        assert "{{" + name + "}}" in tiles["targets"][0]["legendFormat"]
+        assert 'group_left(' + name + ')' in tiles["targets"][0]["expr"]
+    treemap, = [link for link in storage["links"] if link["title"] == "Open treemap"]
+    assert treemap["url"] == grafana["url"] + "/arbor/treemap" and treemap["targetBlank"]
     controls = {"arbor-ingress-guard", "auditd", "clamav-staging-scan", "clamav-update",
                 "crowdsec", "fail2ban-sshd", "host-firewall", "lynis", "node-exporter-ingress-guard",
                 "ssh-key-only", "tailscale", "vulnix"}
@@ -253,7 +258,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.wfile.write(chunk * 31)
 
     def do_GET(self):
-        if self.server.name == "grafana" and self.path == "/api/dashboards/uid/arbor-registry":
+        if self.server.name == "grafana" and self.path in (
+                "/api/dashboards/uid/arbor-registry", "/api/dashboards/uid/arbor-disks"):
             assert "Authorization" not in self.headers
             cookie = self.headers.get("Cookie")
             self.send_response({"session=viewer": 200, "session=denied": 403}.get(cookie, 401))
@@ -409,20 +415,22 @@ def check_http():
             if host == grafana["host"]:
                 fqdn = grafana["fqdn"]
                 assert get(port, fqdn, "/arbor/access", Cookie="session=viewer")[0] == 404
-                for page in pages.values():
+                assert get(port, fqdn, "/arbor/treemap-access", Cookie="session=viewer")[0] == 404
+                for page in [*pages.values(), "/arbor/treemap"]:
+                    uid, js = ("arbor-disks", "treemap.js") if page == "/arbor/treemap" else ("arbor-registry", "status.js")
                     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
                     conn.request("GET", page, headers={"Host": fqdn, "Authorization": "spoof"})
                     login = conn.getresponse()
                     assert login.status == 302
-                    assert login.getheader("Location").endswith("/login?redirectTo=/d/arbor-registry")
+                    assert login.getheader("Location").endswith("/login?redirectTo=/d/" + uid)
                     conn.close()
                     assert get(port, fqdn, page, Cookie="session=denied")[0] == 403
                     assert get(port, fqdn, page, "127.0.0.2", Cookie="session=viewer")[0] == 403
                     status, data = get(port, fqdn, page, Cookie="session=viewer")
-                    assert status == 200 and b"/d/arbor-registry" in data and b"/arbor/status.js" in data
-                assert get(port, fqdn, "/arbor/status.js")[0] == 401
-                status, script = get(port, fqdn, "/arbor/status.js", Cookie="session=viewer")
-                assert status == 200 and b"/api/datasources/proxy/uid/arbor-prometheus/" in script
+                    assert status == 200 and f"/d/{uid}".encode() in data and f"/arbor/{js}".encode() in data
+                    assert get(port, fqdn, "/arbor/" + js)[0] == 401
+                    status, script = get(port, fqdn, "/arbor/" + js, Cookie="session=viewer")
+                    assert status == 200 and b"/api/datasources/proxy/uid/arbor-prometheus/" in script
         else:
             assert get(port, snapshot["zone"])[0] == 404
         for name, service in snapshot["services"].items():
