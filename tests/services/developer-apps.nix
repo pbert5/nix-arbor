@@ -74,4 +74,7 @@ assert
     jenkins = "http://127.0.0.1:9481/securityRealm/finishLogin";
   };
 assert portsClosed firewall && lib.all portsClosed (lib.attrValues firewall.interfaces);
-pkgs.runCommand "arbor-developer-apps" { } "touch $out"
+pkgs.runCommand "arbor-developer-apps" { } ''
+  ${pkgs.python3}/bin/python3 -I ${./developer-gitea.py} ${../../apps/gitea/stage-oidc.py}
+  touch "$out"
+''

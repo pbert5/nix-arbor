@@ -69,3 +69,16 @@ if (!(realm instanceof OicSecurityRealm)
         || jenkins.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.READ)) {
     throw new IllegalStateException('Review the Arbor Jenkins OIDC realm and owner binding')
 }
+
+// Upgrade only the previous unconfigured group claim, after validating
+// the existing subject, private realm and project permissions above.
+def adminRole = PermissionEntry.group('arbor-developer-admin')
+if (!realm.getGroupsFieldName() && !authorization.hasExplicitPermission(adminRole, Jenkins.ADMINISTER)) {
+    realm.setGroupsFieldName('arbor_developer_roles')
+    authorization.add(Jenkins.ADMINISTER, adminRole)
+    jenkins.save()
+}
+if (realm.getGroupsFieldName() != 'arbor_developer_roles'
+        || !authorization.hasExplicitPermission(adminRole, Jenkins.ADMINISTER)) {
+    throw new IllegalStateException('Review the Arbor Jenkins administrator role')
+}
