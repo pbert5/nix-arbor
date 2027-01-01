@@ -9,7 +9,14 @@ let
   user = "arbor-registry-web";
   registry = config.cluster.registry.runtime;
   python = pkgs.python3.withPackages (p: [ p.pynacl ]);
-  runtime = "${registry.runtimePackage.src}";
+  runtime = pkgs.applyPatches {
+    src = registry.runtimePackage.src;
+    patches = [ ./runtime.patch ];
+    patchFlags = [
+      "-p1"
+      "--fuzz=0"
+    ];
+  };
   app = ./.;
   base = {
     NoNewPrivileges = true;
@@ -54,7 +61,7 @@ in
         '')
       ];
       systemd.services.arbor-registry = {
-        environment.PYTHONPATH = runtime;
+        environment.PYTHONPATH = "${runtime}";
         serviceConfig.ExecStart = lib.mkForce "${python}/bin/python3 -B ${app}/admin_daemon.py --config=/etc/arbor-registry/config.json";
       };
     })
@@ -105,7 +112,7 @@ in
           "arbor-registry-broker@" =
             (helper "arbor-registry" "${python}/bin/python3 -B ${app}/broker.py")
             // {
-              environment.PYTHONPATH = runtime;
+              environment.PYTHONPATH = "${runtime}";
             };
         };
       }
