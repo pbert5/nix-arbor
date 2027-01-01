@@ -162,6 +162,11 @@ in
       description = "Optional IPv4 DNS servers used only by Blackbox Exporter.";
     };
     grafana = {
+      storageTreemap = mkOption {
+        type = types.nullOr (types.strMatching "/[a-zA-Z0-9/_-]+");
+        default = null;
+        description = "Optional path to a protected treemap on the Grafana origin.";
+      };
       storageMap = mkOption {
         type = types.lines;
         default = "";

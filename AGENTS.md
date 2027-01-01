@@ -49,9 +49,13 @@ The operator prefers polished graphical renderings alongside the underlying
 data. Prefer compact, nested boxes or top-down pyramid layouts that show
 physical tiers, such as machine → pool or RAID group → drives. Use node
 graphs for relationships that cross tiers when the links add clarity.
-Label connections, use color purposefully, and check the rendered result at
-realistic screen sizes.
-Keep exact values and an accessible way to inspect the details.
+Use [Grafana’s physical storage map](config/services/grafana-storage-map.nix)
+as the preferred model for physical layouts. Give each machine a distinct
+outline, group related hardware inside it, and make individual device cards
+selectable for live details. Use area-weighted treemaps for comparing space
+consumption. Show used and total sizes alongside percentages. Keep exact
+values accessible, label connections, use color purposefully, and check the
+rendered result on desktop and narrow screens.
 
 ## Codex role selection
 
