@@ -57,7 +57,10 @@ in
       ReadWritePaths = [ "/fast/GameLibrary" ];
       NoNewPrivileges = true;
     };
-    path = [ pkgs.coreutils pkgs.util-linux ];
+    path = [
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
     script = ''
       set -euo pipefail
       cd -P /fast/GameLibrary
