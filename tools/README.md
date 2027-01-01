@@ -66,30 +66,21 @@ tools/machines/deploy evolver r640-0
 
 `--check` evaluates the selected activation derivations without contacting
 the machines. The live command verifies hosts and deploys the named machines
-without asking for confirmation. The pinned deploy-rs builds remote targets
-in parallel and activates them in order with rollback enabled. The hosts
-need working root SSH and remote Nix builds. The root SSH preflight uses keys
-already available to the invoking SSH client and fails before activation if
-authentication fails. eVolver uses `root-evolver` and T320 uses `root@t320-0`
-with R640's deployment key. The first T320 rollout needs to install that key
-through the existing local switch. Desktop uses a separate
-`t320-0-desktop` alias that this command does not select. Before including
-T320, complete the [T320 operator checks](../config/machines/t320-0/README.md#operator-action-after-review-and-integration).
-Deploy T320 only once the legacy NFS export and annex listener are no longer needed.
+without asking for confirmation. Each machine is deployed from the same
+committed revision. Remote switches use deploy-rs with rollback enabled.
+The command attempts every selected machine and reports any failures at the
+end. A root SSH failure stops that machine's deployment. eVolver uses
+`root-evolver` and T320 uses `root@t320-0` with R640's deployment key.
+For a first T320 rollout, see the
+[T320 operator checks](../config/machines/t320-0/README.md#operator-action-after-review-and-integration).
 
-Including `r640-0` requires clean tracked files. The whole batch uses the
-current commit. From another machine, R640’s primary checkout must match
-that commit and allow the caller's key for `root@r640-0` activation. From
-R640 itself, run in the primary checkout. The script checks the local
-hostname and storage and builds R640 locally before starting remote
-deployments. After the remote machines succeed, the local switch saves
-rollback details and activates R640 in one sudo call if needed. Remote
-machines may already be active if the local switch fails.
-When deploying R640 and T320 together from R640 with private Homepage
-enabled, the [identity bootstrap](../docs/identity.md) reverses that order.
-It stages the T320 TLS files, switches R640 locally and checks the
-sign-in redirect before activating the remote machines. If a remote fails,
-R640 may already be active. Desktop recovery and canary configurations are excluded.
+R640 needs clean tracked files. From another machine, R640's primary checkout
+must match the selected commit and allow the caller's deployment key. On R640
+itself the switch checks local storage, saves rollback details and activates
+using sudo. When both R640 and T320 are selected, R640 goes first because T320
+uses its sign-in service. If sign-in is unavailable, T320 reports the
+dependency and still attempts its switch. From R640, the command stages
+T320's enrolled TLS files if needed and authorizes its media release.
 
 ## Machine rebuilds
 

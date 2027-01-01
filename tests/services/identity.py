@@ -413,6 +413,8 @@ try:
                 .replace("/var/lib/arbor-identity/", str(root / "pki" / host) + "/")
                 .replace("/run/arbor-identity/depot.conf", str(root / "depot.conf"))
                 .replace("127.0.0.1:9000", f"127.0.0.1:{auth.server_port}"))
+        homelable_tls = root / "homelable-tls"
+        conf = conf.replace("/run/arbor-homelable-tls", str(homelable_tls))
         conf = conf.replace("127.0.0.1:19099", f"127.0.0.1:{depot_https.server_port}")
         for upstream in (3080, 3081, 3082, 3083, 3084, 3200, 19095, 19097, 19096, 8095):
             conf = conf.replace(f"127.0.0.1:{upstream}", f"127.0.0.1:{app.server_port}")
@@ -442,6 +444,15 @@ try:
             connection.close()
         request(port, "home", "/?a=1", "", 308)
         if not i:
+            if web:
+                try:
+                    request(port, "homelable", "/", "", 302)
+                except ssl.SSLError:
+                    pass
+                else:
+                    raise AssertionError("Homelable accepted TLS before enrollment")
+                homelable_tls.mkdir()
+                (homelable_tls / "fullchain.pem").symlink_to(root / "pki/r640-0/fullchain.pem")
             request(port, "auth", "/trust/", "", 200)
             test_recovery(port)
             request(port, "", "/", "yes", 200, method="HEAD")

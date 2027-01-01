@@ -33,6 +33,7 @@ let
   };
   addr = hosts.${host};
   root = "/var/lib/arbor-identity";
+  homelableTLS = "/run/arbor-homelable-tls";
   tls = {
     extraConfig = "allow 100.64.0.0/10; deny all;";
     onlySSL = true;
@@ -128,6 +129,14 @@ let
         );
     in
     tls
+    // lib.optionalAttrs (name == "homelable") {
+      # Resolve the certificate at handshake time so pending enrollment
+      # affects just this hostname, including when nginx starts from scratch.
+      sslCertificate = "${homelableTLS}/$arbor_homelable_certificate";
+      extraConfig = tls.extraConfig + ''
+        if (!-f ${homelableTLS}/fullchain.pem) { return 503; }
+      '';
+    }
     // {
       locations = {
         "/" = {
@@ -365,6 +374,9 @@ in
   enableReload = false;
   commonHttpConfig = ''
     ${lib.optionalString (central && services ? homelable) ''
+      map $ssl_server_name $arbor_homelable_certificate {
+        default fullchain.pem;
+      }
       map $uri $homelable_target {
         default 127.0.0.1:${toString services.homelable.port};
         ~^/(api/|docs|redoc|openapi[.]json$|ws/) 127.0.0.1:3084;

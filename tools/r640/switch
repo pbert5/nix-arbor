@@ -7,7 +7,7 @@ Usage: ./tools/r640/switch [--expected-head COMMIT] [--check | --dry-run]
 
   --expected-head COMMIT
               Require this full Git HEAD and use it as the flake revision.
-  --check     Validate checkout, host, flake output, mounted storage, and required TLS enrollment.
+  --check     Validate checkout, host, flake output, and mounted storage.
   --dry-run   Run the same checks and build the exact r640-0 system closure.
   no option   Save rollback details and activate r640-0 with one sudo call if needed.
 
@@ -78,36 +78,7 @@ command -v zpool >/dev/null || fail 'zpool is unavailable'
 zpool list -H mypool >/dev/null 2>&1 || fail 'ZFS pool mypool is unavailable; refusing a host switch'
 [[ -d /mypool/docker_data && -d /mypool/nix-build ]] || fail 'expected /mypool/docker_data and /mypool/nix-build are not present'
 
-preflight=PASS
-identity_dir=/var/lib/arbor-identity
-enrollment=$(nix eval --json "$flake_source#nixosConfigurations.r640-0" --apply '
-  system:
-  let services = system.config.arbor.services.snapshot.services or {};
-  in if services ? homelable then {
-    inherit (services.homelable) fqdn;
-    openssl = system.pkgs.openssl.bin.outPath;
-  } else null')
-if [[ $enrollment != null ]]; then
-  fqdn=$(jq -er '.fqdn | strings | select(length > 0)' <<<"$enrollment")
-  openssl=$(jq -er '.openssl | strings | select(length > 0)' <<<"$enrollment")/bin/openssl
-  if [[ ! -x $openssl ]]; then
-    problem="pinned OpenSSL unavailable for $fqdn. Run --dry-run to build it"
-  elif [[ ! -r $identity_dir/fullchain.pem || ! -r $identity_dir/ca.pem ]] ||
-       ! "$openssl" verify -CAfile "$identity_dir/ca.pem" -no-CApath -no-CAstore \
-         -purpose sslserver -verify_hostname "$fqdn" "$identity_dir/fullchain.pem"; then
-    problem="TLS enrollment missing or invalid for $fqdn under $identity_dir. Follow apps/homelable/README.md"
-  else
-    problem=
-  fi
-  if [[ -n $problem ]]; then
-    [[ $mode == dry-run ]] || fail "activation blocked: $problem"
-    preflight='BLOCKED (build only)'
-    printf 'r640 switch: WARNING: activation blocked: %s\n' "$problem" >&2
-  fi
-fi
-
-printf 'Preflight %s: host=%s branch=%s head=%s\n' \
-  "$preflight" "$host" "$branch" "${head:0:7}"
+printf 'Preflight PASS: host=%s branch=%s head=%s\n' "$host" "$branch" "${head:0:7}"
 printf 'Flake target: %s\n' "$flake_ref"
 printf 'NixOS Codex package: %s\n' "$expected_codex_version"
 printf 'NixOS codex-switch package: %s\n' "$expected_codex_switch_version"
@@ -176,21 +147,27 @@ fi
   unit=arbor-authentik-homepage.service
   before=$(systemctl show --value -p ExecMainStartTimestampMonotonic "$unit" 2>/dev/null || true)
   nixos-rebuild switch --flake "$3"
+  if [[ -f /run/current-system/etc/systemd/system/arbor-homelable-tls.service ]]; then
+    if ! systemctl start arbor-homelable-tls.service ||
+       [[ ! -s /run/arbor-homelable-tls/fullchain.pem ]]; then
+      echo "Homelable HTTPS pending. See journalctl -u arbor-homelable-tls.service." >&2
+    fi
+  fi
   if [[ -f /run/current-system/etc/systemd/system/arbor-bao-bootstrap.service ]]; then
-    systemctl is-active --quiet arbor-bao-bootstrap.service &&
-      /run/current-system/sw/bin/arbor-bao-local health | jq -e ".state == \"ready\"" >/dev/null || {
-        echo "R640 switched but OpenBao is not ready. Check arbor-bao-bootstrap.service before deploying apps." >&2
-        exit 1
-      }
-    echo "OpenBao ready."
+    if systemctl is-active --quiet arbor-bao-bootstrap.service &&
+       /run/current-system/sw/bin/arbor-bao-local health | jq -e ".state == \"ready\"" >/dev/null; then
+      echo "OpenBao ready."
+    else
+      echo "R640 switched. OpenBao is pending. See arbor-bao-bootstrap.service." >&2
+    fi
   fi
   if [[ -f /run/current-system/etc/systemd/system/$unit ]]; then
     after=$(systemctl show --value -p ExecMainStartTimestampMonotonic "$unit")
     if [[ $before == "$after" || -z $after || $after == 0 ]]; then
-      systemctl restart "$unit"
+      systemctl restart "$unit" || echo "R640 switched. Homepage sign-in is pending. See $unit." >&2
     fi
     if [[ -x /run/current-system/sw/bin/arbor-enroll ]]; then
-      /run/current-system/sw/bin/arbor-enroll --status
+      /run/current-system/sw/bin/arbor-enroll --status || echo "Unable to read enrollment status." >&2
     fi
   fi
 ' bash "$rollback_file" "$rollback_details" "$flake_ref"
@@ -208,13 +185,17 @@ after_codex_switch=$(readlink -f "$system_codex_switch")
   fail "activated codex-switch resolves to $after_codex_switch, expected $expected_codex_switch_path/bin/codex-switch"
 printf 'codex-switch after: %s (%s)\n' "$after_codex_switch" "$expected_codex_switch_version"
 printf 'Rollback details: %s\n' "$rollback_file"
+reconcile_status=0
 if (( EUID == 0 )); then
   echo "System activated as root. Run tools/arbor/apps reconcile web and tools/arbor/apps reconcile as ash." >&2
 elif [[ $(git -C "$repo_root" rev-parse HEAD) != "$head" ]]; then
   fail "system activated but Arbor HEAD changed. Skipping app reconciliation."
 else
   if [[ -z $checkout_status ]]; then
-    "$repo_root/tools/arbor/apps" reconcile web || fail "system activated, web app reconciliation incomplete"
+    if ! "$repo_root/tools/arbor/apps" reconcile web; then
+      echo "System activated. Web app reconciliation incomplete." >&2
+      reconcile_status=1
+    fi
   else
     echo "Local Arbor edits present. Skipping web app reconciliation." >&2
   fi
@@ -225,4 +206,5 @@ else
     "$repo_root/tools/arbor/apps" reconcile || fail "system activated, app reconciliation incomplete. Inspect tools/arbor/apps status."
   fi
 fi
+(( reconcile_status == 0 )) || fail "system activated, web app reconciliation incomplete"
 printf 'Switch completed. Recovery command: %s\n' "$recovery_command"

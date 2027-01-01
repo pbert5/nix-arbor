@@ -6,7 +6,7 @@ usage() {
 Usage: tools/machines/deploy [--check] MACHINE [MACHINE ...]
 Machines: evolver, r640-0, t320-0 (space separated)
   --check   Evaluate the selected deployment profiles locally without SSH.
-  Default   Verify and deploy the named machines without confirmation.
+  Default   Deploy each named machine and summarize the results.
 
 Example: tools/machines/deploy evolver r640-0
 USAGE
@@ -21,7 +21,6 @@ esac
 
 cd -- "$(dirname -- "$0")/../.."
 declare -A selected=()
-targets=()
 names=()
 profiles=()
 for machine in "$@"; do
@@ -43,85 +42,83 @@ if $check; then
   exec nix path-info --derivation "${profiles[@]}"
 fi
 
-if [[ -v selected[t320-0] ]]; then
-  printf "T320 requires the legacy NFS export and annex listener to be retired. See config/machines/t320-0/README.md.\n" >&2
-fi
+revision=$(git rev-parse --verify HEAD)
+flake="git+file://$PWD?rev=$revision"
+controller=$(hostname -s)
 
-local_r640=false
-needs_homepage=false
-flake=.
-if [[ -v selected[r640-0] ]]; then
-  revision=$(git rev-parse --verify HEAD)
-  if ! git diff --quiet "$revision" --; then
-    printf 'Commit tracked changes before deploying to r640-0.\n' >&2
-    exit 1
-  fi
-  origin=$(hostname -s)
-  if [[ $origin == r640-0 ]]; then
-    local_r640=true
-    tools/machines/r640-0/check --expected-head "$revision"
-  else
-    tools/machines/r640-0/remote-check
-  fi
-  [[ $(git rev-parse --verify HEAD) == "$revision" ]] || exit 1
-  flake="git+file://$PWD?rev=$revision"
-fi
-
-for name in "${names[@]}"; do
+deploy_machine() {
+  local name=$1 destination host identity media url
+  printf '\nDeploying %s at %s\n' "$name" "${revision:0:12}"
   case $name in
     r640-0)
-      if $local_r640; then continue; fi
+      if ! git diff --quiet "$revision" --; then
+        printf 'Commit tracked changes before deploying to r640-0.\n' >&2
+        return 1
+      fi
+      if [[ $controller == r640-0 ]]; then
+        tools/machines/r640-0/switch --expected-head "$revision"
+        return $?
+      fi
+      tools/machines/r640-0/remote-check || return
       destination=root@r640-0 ;;
     eVolver) destination=root@root-evolver ;;
     t320-0) destination=root@t320-0 ;;
   esac
-  host=$(ssh -o BatchMode=yes "$destination" hostname -s) || {
-    status=$?
+
+  if ! host=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$destination" hostname -s); then
     printf 'Root SSH preflight failed for %s. Check the deployment key and SSH host configuration.\n' "$destination" >&2
-    exit "$status"
-  }
-  [[ $host == "$name" ]] || { printf 'Expected %s, found %s\n' "$name" "$host" >&2; exit 1; }
-  if [[ $name == t320-0 && $(hostname -s) == r640-0 ]]; then
-    needs_homepage=$(nix eval --json "$flake#nixosConfigurations.t320-0.config.arbor.services.identity.enable")
-    if $needs_homepage; then tools/machines/t320-0/stage-https; fi
+    return 1
   fi
-  if [[ $name == t320-0 ]] && [[ $(nix eval --json "$flake#nixosConfigurations.t320-0.config.arbor.services.identity.mediaAccess") == true ]]; then
-    media_revision=${revision:-$(git rev-parse HEAD)}
-    apps/media/authorize-switch "$media_revision"
-    targets+=("git+file://$PWD?rev=$media_revision#$name")
+  if [[ $host != "$name" ]]; then
+    printf 'Expected %s, found %s\n' "$name" "$host" >&2
+    return 1
+  fi
+  if [[ $name == t320-0 ]]; then
+    identity=$(nix eval --json "$flake#nixosConfigurations.t320-0.config.arbor.services.identity.enable") || return
+    if [[ $identity == true && $controller == r640-0 ]]; then
+      tools/machines/t320-0/stage-https || return
+      url=$(curl --noproxy '*' --cacert /var/lib/arbor-identity/ca.pem \
+        --resolve arbor.home.arpa:443:100.110.27.100 --max-time 5 -s -o /dev/null \
+        -w '%{redirect_url}' 'https://arbor.home.arpa/outpost.goauthentik.io/start?rd=https://arbor.home.arpa/') || url=
+      if [[ $url != https://auth.arbor.home.arpa/* ]]; then
+        printf 'Warning: R640 sign-in is unavailable. T320 web sign-in depends on it.\n' >&2
+      fi
+    fi
+    media=$(nix eval --json "$flake#nixosConfigurations.t320-0.config.arbor.services.identity.mediaAccess") || return
+    if [[ $media == true ]]; then
+      apps/media/authorize-switch "$revision" || return
+    fi
+  fi
+  [[ $(git rev-parse --verify HEAD) == "$revision" ]] || {
+    printf 'Checkout HEAD changed during deployment.\n' >&2
+    return 1
+  }
+  nix run "$flake#deploy-rs" -- --targets "$flake#$name"
+}
+
+# Attempt the shared sign-in host before T320 when both are selected.
+if [[ -v selected[r640-0] && -v selected[t320-0] ]]; then
+  ordered=(r640-0)
+  for name in "${names[@]}"; do
+    [[ $name == r640-0 ]] || ordered+=("$name")
+  done
+  names=("${ordered[@]}")
+fi
+
+completed=()
+failed=()
+for name in "${names[@]}"; do
+  if deploy_machine "$name"; then
+    completed+=("$name")
   else
-    targets+=("$flake#$name")
+    status=$?
+    printf '%s deployment reported a failure (exit %s).\n' "$name" "$status" >&2
+    failed+=("$name")
   fi
 done
-
-# RomM web SSO depends on the R640 embedded outpost. On
-# first activation do not switch T320 before R640 can handle sign-in.
-if $local_r640 && $needs_homepage; then
-  tools/machines/r640-0/switch --expected-head "$revision"
-  echo "Waiting for the Homepage sign-in redirect before deploying T320..."
-  ready=false
-  for ((attempt=0; attempt<120; attempt++)); do
-    url=$(curl --noproxy '*' --cacert /var/lib/arbor-identity/ca.pem \
-      --resolve arbor.home.arpa:443:100.110.27.100 --max-time 5 -s -o /dev/null \
-      -w '%{redirect_url}' 'https://arbor.home.arpa/outpost.goauthentik.io/start?rd=https://arbor.home.arpa/' || true)
-    if [[ $url == https://auth.arbor.home.arpa/* ]]; then ready=true; break; fi
-    sleep 5
-  done
-  if ! $ready; then
-    echo "R640 switched but sign-in is unavailable. Check arbor-authentik-homepage.service. Remote machines remain unchanged." >&2
-    exit 1
-  fi
-  exec nix run .#deploy-rs -- --targets "${targets[@]}"
+printf '\nDeployment results\n'
+if (( ${#completed[@]} )); then printf '  Completed: %s\n' "${completed[*]}"; fi
+if (( ${#failed[@]} )); then
+  printf '  Failed:    %s\n' "${failed[*]}" >&2
+  exit 1
 fi
-
-if ! $local_r640; then
-  exec nix run .#deploy-rs -- --targets "${targets[@]}"
-fi
-
-# deploy-rs uses SSH even for activation of locally built profiles.
-if (( ${#targets[@]} )); then
-  printf 'Remote deployments can finish even if the separate local R640 switch fails.\n' >&2
-  nix build --no-link "$flake#nixosConfigurations.r640-0.config.system.build.toplevel"
-  nix run .#deploy-rs -- --targets "${targets[@]}"
-fi
-exec tools/machines/r640-0/switch --expected-head "$revision"

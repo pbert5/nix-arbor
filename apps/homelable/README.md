@@ -46,19 +46,17 @@ The existing nginx, Homepage, Grafana and Authentik web bundles still use
 runs without capabilities as UID 65532 and uses the host network to reach
 the private issuer. No Docker socket is mounted.
 
-Before switching an existing R640, check the public leaf for
-`homelable.arbor.home.arpa`. If missing, run the following on R640 from
-the reviewed checkout with OpenSSL and the normal renewal tools available.
-
-```sh
-sudo bash config/services/identity-renew.sh /var/lib/arbor-identity r640-0 homelable
-```
+The R640 switch starts `arbor-homelable-tls.service`. If the installed
+Arbor certificate already covers `homelable.arbor.home.arpa`, the service
+enables Homelable HTTPS. Otherwise it prepares an offline signing request
+under `/var/lib/arbor-identity/homelable-enrollment`. The host switch and
+other HTTPS sites continue while Homelable waits for enrollment.
 
 Use the [offline signer](../../docs/identity-recovery.md#renew-leaf-certificates)
-with `/var/lib/arbor-identity/homelable-enrollment` for this request. Retain
-all installed names and add only Homelable. Stage the signed leaf in that
-directory as root-owned `signed.pem`, mode 0600. Repeat the command and verify
-the new name. Do not regenerate the CA. Bootstrap checks the SAN before ingress.
+with the generated files. Retain all installed names and add Homelable. Stage
+the signed leaf as root-owned `signed.pem`, mode 0600, in the enrollment
+directory. The timer checks for it every five minutes. Run
+`sudo systemctl start arbor-homelable-tls.service` to apply it immediately.
 
 Run the normal guarded switches from the same clean commit on each host,
 `tools/r640/switch` and `tools/machines/t320-0/switch`. Verify
