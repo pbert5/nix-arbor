@@ -60,8 +60,8 @@ def test_native_claims():
     person = User.objects.get(pk=person.pk)
     assert person.is_superuser
     policy = ExpressionPolicy.objects.get(name="Arbor native sign-in requires a verified email")
-    policy.expression = policy.expression.replace(
-        "request.user.username.casefold() != 'akadmin'", "not request.user.is_superuser")
+    policy.expression = policy.expression.removeprefix(ADMIN_EXPRESSION).replace(
+        "(request.user.username.casefold() != 'akadmin' or managed)", "not request.user.is_superuser")
     policy.save(update_fields=["expression"])
     for slug in ("romm", "grafana"):
         assert not access(Application.objects.get(slug=slug), person).passing

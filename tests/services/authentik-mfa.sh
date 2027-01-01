@@ -15,6 +15,7 @@ done < <(jq -r '.[] | select(contains(":/blueprints/"))' <<<"$volumes")
 lab="arbor-mfa-test-$$-$RANDOM"
 docker network create --internal "$lab" >/dev/null
 cleanup() {
+  if [[ -n ${server:-} ]]; then docker stop -t 5 "$server" >/dev/null; fi
   if [[ -n ${worker:-} ]]; then docker stop -t 5 "$worker" >/dev/null; fi
   if [[ -n ${db:-} ]]; then docker stop -t 5 "$db" >/dev/null; fi
   docker network rm "$lab" >/dev/null
@@ -27,11 +28,11 @@ test_secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 export AUTHENTIK_SECRET_KEY AUTHENTIK_BOOTSTRAP_PASSWORD
 AUTHENTIK_SECRET_KEY=$(test_secret)
 AUTHENTIK_BOOTSTRAP_PASSWORD=$(test_secret)
-worker=$(docker run --pull=never --rm -d --network "$lab" --name "$lab" \
-  -e AUTHENTIK_SECRET_KEY -e AUTHENTIK_BOOTSTRAP_PASSWORD \
+shared=(--pull=never --rm -d --network "$lab" -e AUTHENTIK_SECRET_KEY \
   -e AUTHENTIK_WEB__BASE_URL=https://auth.arbor.home.arpa \
   -e AUTHENTIK_POSTGRESQL__HOST="$lab-db" -e AUTHENTIK_POSTGRESQL__PASSWORD=example \
-  -e AUTHENTIK_POSTGRESQL__USER=authentik -e AUTHENTIK_POSTGRESQL__NAME=authentik \
+  -e AUTHENTIK_POSTGRESQL__USER=authentik -e AUTHENTIK_POSTGRESQL__NAME=authentik)
+worker=$(docker run "${shared[@]}" --name "$lab" -e AUTHENTIK_BOOTSTRAP_PASSWORD \
   -e AUTHENTIK_WORKER__PROCESSES=1 "${mounts[@]}" "$(cat apps/authentik/image)" worker)
 # The stock source guards can finish importing after the brand appears.
 for ((trial=0; trial<120; trial++)); do
@@ -53,7 +54,23 @@ done
   echo 'environ["ARBOR_WEB_APPS"] = json.dumps({**json.loads(environ["ARBOR_WEB_APPS"]), "t320-0": "annex"})'
   echo 'bootstrap()'
   echo 'bootstrap()'
-  cat tests/services/authentik-{claims,mfa}.py
+  cat apps/authentik/check-admin.py
+  cat tests/services/authentik-{claims,mfa,admin}.py
 } | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \
   -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
   "$worker" ak shell 2>&1 | sed -n '/^PASS /p; /^  File "<string>"/p; /^AssertionError/p'
+
+# Exercise the pinned forward-auth headers and the actual stdin contract.
+server=$(docker run "${shared[@]}" --name "$lab-server" -e AUTHENTIK_WEB__WORKERS=1 \
+  "$(cat apps/authentik/image)" server)
+for ((trial=0; trial<60; trial++)); do
+  [[ $(docker inspect -f '{{.State.Health.Status}}' "$server") == healthy ]] && break
+  sleep 3
+done
+(( trial < 60 )) || { echo "Timed out starting test outpost" >&2; exit 1; }
+result=$(docker exec -i -e LAB="$lab" "$worker" ak shell <tests/services/authentik-outpost.py \
+  2>/dev/null | sed -n 's/^OUTPOST=//p' | \
+  docker exec -i "$worker" ak shell -c "$(cat apps/authentik/check-admin.py)" 2>/dev/null | \
+  sed -n '/^ARBOR_ADMIN=/p')
+[[ $result == ARBOR_ADMIN=yes ]] || { echo "Test outpost session was denied" >&2; exit 1; }
+echo 'PASS real outpost returns the exact subject and session verified by the worker'

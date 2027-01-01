@@ -135,6 +135,9 @@ groups to select additional links.
 group controls the administration links and CrowdSec counts. The similarly
 named `arbor-administrators` cohort grants neither. An app's gateway still
 checks each request. A visible card cannot establish account ownership.
+The two existing [web administrators](identity-enrollment.md#web-administrators)
+receive direct application grants once. Keep their native client ownership
+checks and independent recovery methods in place.
 
 Before switching, sign out of individual apps and close their tabs.
 Use **Switch account** for a different Arbor login or **Sign out** to end
@@ -170,7 +173,10 @@ Run `tests/services/authentik-mfa.sh` with the pinned images cached to check
 the actual Authentik policies for all eight gateway applications and both
 OIDC clients. It uses disposable containers and synthetic accounts. It checks
 single-group grants, unrelated groups, inherited access and its removal.
-The test does not exercise live browser callbacks or application-local roles.
+It also checks the embedded outpost's session and subject, authenticated
+passkey enrollment and removal, switched or revoked sessions and verified
+Grafana administrator claims. It does not exercise live browser callbacks
+or application-local roles.
 
 After an authorized switch, use separate browser sessions with ordinary
 allowed and denied users for each app. Check direct URLs and APIs as well

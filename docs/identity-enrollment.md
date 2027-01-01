@@ -137,6 +137,7 @@ flow and close its private session first.
 | `arbor-warhammer` | Depot, launcher and Munda gateway |
 | `arbor-grafana` | Grafana gateway and native client |
 | `arbor-romm` | RomM gateway and native client |
+| `arbor-annex` | Private git-annex gateways on R640 and T320 |
 
 Use `arbor-family`, `arbor-friends`, `arbor-gaming` and
 `arbor-administrators` as empty cohorts. They have no default grants or
@@ -144,6 +145,34 @@ administrative roles. To share an approved application with a cohort, assign
 the application group as a **parent** of the cohort. Check effective
 memberships first. Keep application groups free of roles and further parents.
 Test with both an allowed and a denied ordinary user before widening access.
+
+## Web administrators
+
+During web SSO provisioning, the existing active internal accounts `ash` and
+`akadmin` receive all five application groups when they belong directly to
+`authentik Admins`. The bootstrap records each account's UID, UUID and initial
+grants in the `arbor/web-admins` attribute of that group. A fresh household
+account receives only Homepage access until an administrator independently
+approves it. No additional opt-in group is required. A later bootstrap preserves
+manual removals. A replacement account with the same name cannot take over a
+recorded grant. On an identity mismatch, inspect the original directory entry,
+membership and backups before proceeding. Do not delete the pins to force a retry.
+
+Open [Manage users](https://auth.arbor.home.arpa/if/admin/identity/users)
+to inspect an account's authenticators, sessions, group grants and recovery
+options. The owner registers replacement devices in
+[My Account](https://auth.arbor.home.arpa/if/user/settings) and tests each
+in a fresh browser. For a lost passkey, remove its Authentik registration and
+revoke the affected sessions separately. If uncertain, revoke all sessions
+for the account and check each app's local sessions. Keep a second working
+administrator and a separate recovery method available throughout.
+
+Registry administration checks the current Authentik session and the pinned
+account's direct administrator and Homepage grants. Account switching, expiry,
+deactivation or removal of either grant denies the next verification. A
+passkey challenge requires a verified assertion from a confirmed device for
+that same account on `https://auth.arbor.home.arpa`. The caller must bind the
+one-use challenge to the operation and current session.
 
 ## First enrollment for an existing personal administrator
 
@@ -177,6 +206,11 @@ the exact current address for the immutable Authentik UID, shared by **both**
 native clients. It checks for duplicates within Authentik. It cannot verify
 ownership or collisions in external applications. Check both before granting
 either application. A changed address or reused username receives no email claim.
+The same checks apply to both pinned web administrators. Never approve a
+placeholder or another person's address for `akadmin`. Until independently
+verified, use the application's local sign-in behind its gateway. Only the
+verified pinned administrators with direct Grafana access receive a true
+`arbor_web_admin` claim. Confirm local roles and existing data separately.
 Run `apps/authentik/account revoke-email USERNAME` before reassigning an
 address or deleting the account. Remove memberships and revoke sessions too.
 
@@ -193,7 +227,7 @@ address or deleting the account. Remove memberships and revoke sessions too.
   devices. In a supervised private session, invalidate the existing password
   with an unshared random value, reactivate the account, issue a new link and
   supervise enrollment. Never disable MFA globally.
-* Keep `akadmin` independent of all application cohorts. Retain its password,
+* Keep `akadmin` independent of household recovery. Retain its password,
   independent factors and offline recovery material securely. For emergency
   access only, the trusted R640 Docker operator can run
   `docker exec -it arbor-authentik-worker ak create_recovery_key 10 akadmin`.

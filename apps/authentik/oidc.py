@@ -29,10 +29,15 @@ def bootstrap_accounts():
             client_type="confidential", grant_types=["authorization_code"],
             authorization_flow__slug="default-provider-authorization-implicit-consent",
             invalidation_flow__slug="default-provider-invalidation-flow")
+        expected = scopes | {email.pk}
+        if app.slug == "grafana":
+            role = grafana_role()
+            provider.property_mappings.add(role)
+            expected.add(role.pk)
         if (provider._redirect_uris != [redirect(slug, path)] or not provider.signing_key_id
                 or not provider.include_claims_in_id_token
                 or not provider.client_secret
-                or set(provider.property_mappings.values_list("pk", flat=True)) != scopes | {email.pk}):
+                or set(provider.property_mappings.values_list("pk", flat=True)) != expected):
             raise RuntimeError("Review Arbor OIDC redirect, signing key and email scope")
         require_verified_identity(app)
 
@@ -63,13 +68,35 @@ def create_clients(clients, email):
         PolicyBinding.objects.create(target=app, group=group, order=0)
 
 
+ADMIN_EXPRESSION = """user = request.user
+admins = user.groups.filter(name="authentik Admins", is_superuser=True).first()
+pin = admins and admins.attributes.get("arbor/web-admins", {}).get(user.username)
+managed = (user.is_active and user.type == "internal" and user.username in ("ash", "akadmin")
+           and pin and pin["uid"] == user.uid and pin["uuid"] == str(user.uuid))
+"""
+
+
+def grafana_role():
+    # The existing profile still supplies names and groups. Only the exact
+    # verified principals with a current grant receive the privilege claim.
+    expression = ADMIN_EXPRESSION + """from authentik.providers.oauth2.models import ScopeMapping
+mapping = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
+claim = mapping.evaluate(user, request)
+return {"arbor_web_admin": bool(managed and user.groups.filter(name="arbor-grafana").exists()
+        and user.email and claim.get("email_verified") is True and claim.get("email") == user.email)}"""
+    role, _ = ScopeMapping.objects.get_or_create(
+        name="Arbor Grafana administration",
+        defaults={"scope_name": "profile", "expression": expression})
+    if role.scope_name != "profile" or role.expression != expression:
+        raise RuntimeError("Review Grafana administrator mapping")
+    return role
+
+
 def require_verified_identity(app):
-    # Only native clients need an approved email. Keep forward auth and the
-    # local password login available to the emergency administrator.
     # Evaluate the actual mapping so approval and revocation take effect
     # without a second list of addresses or another system switch.
     name = "Arbor native sign-in requires a verified email"
-    expression = """from authentik.providers.oauth2.models import ScopeMapping
+    previous = """from authentik.providers.oauth2.models import ScopeMapping
 mapping = ScopeMapping.objects.get(name="Arbor verified household email", scope_name="email")
 claim = mapping.evaluate(request.user, request.http_request)
 if (request.user.is_active and request.user.username.casefold() != 'akadmin' and request.user.email
@@ -79,12 +106,12 @@ ak_message("This app needs a verified personal account. Open the app in a privat
            "and sign in with your personal Arbor account. If you need setup or email "
            "verification, contact your Arbor administrator.")
 return False"""
+    guard = "request.user.username.casefold() != 'akadmin'"
+    expression = ADMIN_EXPRESSION + previous.replace(guard, f"({guard} or managed)")
     policy, _ = ExpressionPolicy.objects.get_or_create(name=name, defaults={"expression": expression})
     # An already approved personal account may also administer Authentik.
     # Upgrade only the exact previous policy, preserving all external edits.
-    previous = expression.replace("request.user.username.casefold() != 'akadmin'",
-                                  "not request.user.is_superuser")
-    if policy.expression == previous:
+    if policy.expression in (previous, previous.replace(guard, "not request.user.is_superuser")):
         policy.expression = expression
         policy.save(update_fields=["expression"])
     if policy.expression != expression:
