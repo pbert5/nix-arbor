@@ -154,8 +154,9 @@ The script checks the local hostname and requires a clean Git checkout.
 Run as ash. It switches to the exact committed revision with sudo, then
 runs `tools/arbor/apps reconcile web` as the operator. See the
 [app guide](../../../apps/README.md) for image requirements and recovery.
-For a remote rollout, run `tools/machines/deploy t320-0` from R640, then
-reconcile and verify the web apps as ash on T320 at the same revision.
+For a remote rollout, run `tools/machines/deploy t320-0` from a clean checkout
+of the reviewed revision on R640. Reconcile and verify the web apps as ash
+on T320 at the same revision.
 Review backups, runtime image/state availability,
 NFS/annex usage, network wiring, EFI fallback, and laptop access before any
 activation. A configuration evaluation does not validate those live facts.
