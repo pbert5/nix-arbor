@@ -137,4 +137,7 @@ if gateway_ready=no tools/arbor/apps reconcile web > "$tmp/report" 2>&1; then ex
 grep -Fq 'web reconcile incomplete for homelable' "$tmp/report"
 tools/arbor/apps status web > "$tmp/report"
 grep -Fq 'Homelable sign-in ready at https://home.arbor.home.arpa:3443/' "$tmp/report"
+rm "$tmp/etc/arbor/services/inventory.json"
+if tools/arbor/apps status web > "$tmp/report" 2>&1; then exit 1; fi
+grep -Fq 'Cannot determine the local gateway address' "$tmp/report"
 echo 'Web release preflight, activation, idempotence and downgrade checks passed'

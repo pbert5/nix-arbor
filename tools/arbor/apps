@@ -51,10 +51,12 @@ case $target in
     # web releases have settled, independently of the shared nginx probe.
     if [[ $action == reconcile || $action == status ]]; then
       inventory=/etc/arbor/services/inventory.json
-      if [[ -r $inventory ]] && jq -e --arg host "$(hostname -s)" \
-          '.services.homelable.host == $host' "$inventory" >/dev/null; then
-        origin=$(jq -er '.services.homelable.url' "$inventory")
-        address=$(jq -er '.hosts[.services.homelable.host]' "$inventory")
+      host=$(hostname -s)
+      if ! address=$(jq -er --arg host "$host" '.hosts[$host] | select(type == "string" and length > 0)' "$inventory"); then
+        echo "Cannot determine the local gateway address from $inventory" >&2
+        incomplete+=(inventory)
+      elif jq -e --arg host "$host" '.services.homelable.host == $host' "$inventory" >/dev/null; then
+        origin=$(jq -er '.services.homelable.url' "$inventory") || fail "missing Homelable URL in $inventory"
         if response=$(curl --noproxy '*' --max-time 5 -sS --cacert /var/lib/arbor-identity/ca.pem \
              --connect-to "::$address:" -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/") &&
            [[ $response == "302 $origin/outpost.goauthentik.io/start?"* ]]; then
