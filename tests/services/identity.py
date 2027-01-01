@@ -65,6 +65,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "viewer": "arbor-homepage|arbor-grafana",
                 "missing": "arbor-grafana|arbor-annex|authentik Admins",
             }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins|arbor-whisparr-extra"))
+        elif getattr(self.server, "media_broker", False):
+            assert self.headers["X-Arbor-Uid"] == "verified", self.headers["X-Arbor-Uid"]
+            assert self.headers["X-Arbor-Username"] == "verified-user"
+            assert not self.headers.get("Cookie")
+            app = self.headers["X-Arbor-App"]
+            assert "arbor-" + media[app] in self.headers["X-Arbor-Groups"].split("|")
+            self.send_response(200)
+            if app in ("recyclarr", "tautulli", "seerr"):
+                assert self.headers["X-Arbor-Session"] == "internal"
+                self.send_header("X-Arbor-Backend-Cookie", "native=" + app)
+            else:
+                assert self.headers["X-Arbor-Session"] == "1"
+                self.send_header("X-Fixture-App", app)
         elif self.path.startswith("/desktop/"):
             calls.append(self.headers)
             self.send_response(200)
@@ -111,7 +124,9 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
-        conn.request(method, path, headers={"Accept": accept, "Cookie": cookie, "X-Arbor-Subject": "forged",
+        conn.request(method, path, headers={"Accept": accept, "Cookie": cookie,
+                                          "X-Arbor-Session": "1", "X-Arbor-Uid": "forged",
+                                          "X-Arbor-Username": "forged", "X-Arbor-Groups": "forged", "X-Arbor-Subject": "forged",
                                           "X-Desktop-Uid": "forged", "X-Desktop-Grant": "1", "X-Desktop-Admin": "1",
                                           **({"Origin": origin} if origin else {}),
                                           **({"Upgrade": "websocket"} if path.endswith("/websockify") else {}),
@@ -306,6 +321,11 @@ try:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             conf = conf.replace("/run/arbor-hydrus/desktop.sock", sock)
         if i and web:
+            sock = str(root / "issuer.sock")
+            server = socketserver.UnixStreamServer(sock, Handler)
+            server.media_broker = True
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            conf = conf.replace("/run/arbor-media-identity.sock", sock)
             for name in media:
                 sock = str(root / f"{name}.sock")
                 server = socketserver.UnixStreamServer(sock, Handler)
@@ -482,8 +502,16 @@ try:
                 for denied in {"admin", "yes", "no", "error", *media_groups} - {grant}:
                     request(port, name, "/", denied, 500 if denied == "error" else 403)
                 assert len(calls) == before
-                request(port, name, "/api/services", grant, 200, "POST")
+                response = request(port, name, "/api/services", grant, 200, "POST")
+                assert "X-Arbor-Backend-Cookie" not in response
                 assert len(calls) == before + 1
+                if name in ("tautulli", "recyclarr", "seerr"):
+                    assert calls[-1]["Cookie"] == "native=" + name
+                    request(port, name, "/_arbor/credentials", grant, 404)
+                if name in ("jellyfin", "kavita", "audiobookshelf"):
+                    request(port, name, "/_arbor/session", "admin", 403)
+                    headers = request(port, name, "/_arbor/session", grant, 200)
+                    assert headers["X-Fixture-App"] == name
                 assert calls[-1]["Host"] == name + ".arbor.home.arpa"
                 assert not calls[-1].get("X-Authentik-Groups")
         for name in ([] if i else ["", host]) + apps:
