@@ -1,7 +1,6 @@
 """Run with python3 -B apps/media/bootstrap/admin_test.py."""
 import json
 import os
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,18 +35,33 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(admin._loopback(offline, False), offline.replace("=false", "=true"))
             self.assertEqual(offline.replace(key + "=false\n", ""), initial)
 
-    def test_tdarr_existing_users(self):
-        db = self.base / "tdarr-server/Tdarr/DB2/SQL/database.db"
-        db.parent.mkdir(parents=True)
-        with sqlite3.connect(db) as conn:
-            conn.execute("CREATE TABLE usersjsondb(id INTEGER)")
-            original = '{"auth":true,"seededApiKey":"keep"}'
-            offline = admin._tdarr(original, True)
-            self.assertEqual(admin._tdarr(offline, True), offline)
-            self.assertEqual(json.loads(admin._tdarr(offline, False)), json.loads(original))
-            conn.execute("INSERT INTO usersjsondb VALUES (1)")
+    def test_tdarr_native_auth(self):
+        original = '{"auth":false,"seededApiKey":"keep"}'
+        native = admin._tdarr_auth(original)
+        self.assertEqual(admin._tdarr_auth(native), native)
+        self.assertEqual(json.loads(native), {"auth": True, "seededApiKey": "keep"})
+
+    @patch("admin.request")
+    def test_tdarr_existing_users(self, request):
+        self.enterContext(patch.object(admin.common, "STATE", self.base))
+        request.return_value = (401, {"setupAdmin": False}, {})
         with self.assertRaises(RuntimeError):
-            admin._tdarr(original, True)
+            admin._provision_tdarr()
+        request.assert_called_once_with("tdarr", "GET", admin.TDARR_VERIFY)
+        self.assertFalse((self.base / "tdarr-admin").exists())
+
+    @patch("admin.request")
+    def test_tdarr_registration_and_login(self, request):
+        self.enterContext(patch.object(admin.common, "STATE", self.base))
+        request.side_effect = [
+            (401, {"setupAdmin": True}, {}), (201, {}, {}),
+            (200, {"token": "one"}, {}), (200, {"roles": ["admin"], "localAuth": True}, {}),
+            (200, {"token": "two"}, {}), (200, {"roles": [], "localAuth": True}, {}),
+        ]
+        admin._provision_tdarr()
+        self.assertEqual(request.call_args_list[1].args[3], request.call_args_list[2].args[3])
+        with self.assertRaises(RuntimeError):
+            admin.tdarr_session()
 
     @patch("admin.subprocess.run")
     def test_unchanged_config_and_symlinks(self, stop):

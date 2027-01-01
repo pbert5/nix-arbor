@@ -3,7 +3,6 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import stat
 import subprocess
 import threading
@@ -12,6 +11,7 @@ import xml.etree.ElementTree as ET
 from http.cookies import SimpleCookie
 from pathlib import Path
 
+import common
 from common import request
 
 STATE = Path("/fast/arbor-media")
@@ -86,28 +86,48 @@ def _loopback(conf, isolated):
     return "".join(lines)
 
 
-def _tdarr(conf, isolated):
-    settings = {} if conf is None else json.loads(conf)
-    if not isolated:
-        if settings.get("auth") is not False:
-            return conf
-        settings["auth"] = True
-        return json.dumps(settings, indent=2) + "\n"
-    if settings.get("auth") is False:
+def _tdarr_auth(conf):
+    # The pinned image defaults to native login. Keep its full account,
+    # API key and SSO management features available to the operator.
+    if conf is None:
+        return None
+    settings = json.loads(conf)
+    if settings.get("auth") is not False:
         return conf
-    db = STATE / "tdarr-server/Tdarr/DB2"
-    legacy = db / "UsersJSONDB"
-    sql = db / "SQL/database.db"
-    if legacy.resolve() != legacy or sql.resolve() != sql:
-        raise RuntimeError("unexpected Tdarr database path")
-    if legacy.exists() and any(legacy.iterdir()):
-        raise RuntimeError("Tdarr already has local accounts")
-    if sql.exists():
-        with sqlite3.connect(sql.as_uri() + "?mode=ro", uri=True) as conn:
-            if conn.execute("SELECT 1 FROM usersjsondb LIMIT 1").fetchone():
-                raise RuntimeError("Tdarr already has local accounts")
-    settings["auth"] = False
+    settings["auth"] = True
     return json.dumps(settings, indent=2) + "\n"
+
+
+TDARR_VERIFY = "/api/v2/auth/verify-token"
+
+
+def _tdarr_credentials():
+    return {"username": "arboradmin", "password": common.secret("tdarr-admin")}
+
+
+def _provision_tdarr():
+    status, result, _ = request("tdarr", "GET", TDARR_VERIFY)
+    if status not in (401, 403):
+        raise RuntimeError("Tdarr native authentication required")
+    if result.get("setupAdmin") is True:
+        status, _, _ = request("tdarr", "POST", "/api/v2/public/auth/register", _tdarr_credentials())
+        if status != 201:
+            raise RuntimeError("Tdarr initial registration failed")
+    tdarr_session()
+
+
+def tdarr_session():
+    """Issue a native token only for the gated shared operator account."""
+    if not (common.STATE / "tdarr-admin").is_file():
+        raise RuntimeError("missing Tdarr operator credential")
+    status, result, _ = request("tdarr", "POST", "/api/v2/public/auth/login", _tdarr_credentials())
+    if status != 200:
+        raise RuntimeError("Tdarr native operator login failed")
+    token = result["token"]
+    identity = _get("tdarr", TDARR_VERIFY, {"Authorization": "Bearer " + token})
+    if identity.get("localAuth") is not True or "admin" not in identity["roles"]:
+        raise RuntimeError("Tdarr operator lacks admin privileges")
+    return {"accessToken": token}
 
 
 def _read(directory, name):
@@ -174,7 +194,7 @@ def prepare():
         _edit(app, "config.xml", lambda xml: _manager_auth(app, app in isolated, xml))
     for app in QUEUES:
         _edit(app, "qBittorrent/qBittorrent.conf", lambda conf: _loopback(conf, app in isolated))
-    _edit("tdarr", "Tdarr_Server_Config.json", lambda conf: _tdarr(conf, "tdarr" in isolated))
+    _edit("tdarr", "Tdarr_Server_Config.json", _tdarr_auth)
 
 
 def _get(app, path, headers=None):
@@ -257,5 +277,4 @@ def provision():
         _get("sabnzbd", "/?skip_wizard=1")
     if "bazarr" in isolated:
         _get("bazarr", "/")
-    if "tdarr" in isolated:
-        _get("tdarr", "/api/v2/auth/verify-token")
+    _provision_tdarr()
