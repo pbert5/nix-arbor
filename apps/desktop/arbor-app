@@ -76,11 +76,9 @@ cp apps/desktop/{Dockerfile,start} "$tmp/xfce/"
 git -C apps/pins/xpra-html5 archive HEAD html5 | tar -x -C "$tmp/xfce"
 chmod -R a+rX "$tmp/xfce"
 cp -R "$tmp/xfce/html5" "$tmp/clients/xpra"
-# Render remote application titles literally in the pinned Xpra client.
-window="$tmp/clients/xpra/js/Window.js"
-grep -Fq '.html(this.title)' "$window" || fail 'review Xpra title rendering on update'
-sed -i 's/\.html(this\.title)/.text(this.title)/g' "$window"
-grep -Fq '.text(this.title)' "$window" || fail 'missing literal Xpra title renderer'
+# Bind Xpra to the selected profile and render guest text as text.
+patch_file=$PWD/apps/desktop/xpra.patch
+patch -d "$tmp/clients/xpra" --batch --fuzz=0 -p1 < "$patch_file"
 for client in xpra selkies; do
   [[ -s "$tmp/clients/$client/index.html" ]] || fail "missing $client client"
 done
@@ -116,10 +114,6 @@ done
 if [[ $action == build ]]; then exit; fi
 clean
 mkdir -p "$state/$head" "$(dirname "$unit")"
-if [[ -f $unit ]] && systemctl --user is-active --quiet arbor-desktop.service; then
-  curl --max-time 10 --unix-socket "$socket" -fsS -X POST http://localhost/drain ||
-    fail 'wait for active desktops to close before releasing'
-fi
 cp -R "$tmp/clients" "$state/$head/"
 install -m 700 "$tmp/relay/desktop" "$state/$head/desktop"
 cat >"$tmp/service" <<UNIT
@@ -138,6 +132,10 @@ NoNewPrivileges=true
 WantedBy=default.target
 UNIT
 if [[ -f $unit ]]; then cp "$unit" "$tmp/before"; fi
+if [[ -f $unit ]] && systemctl --user is-active --quiet arbor-desktop.service; then
+  curl --max-time 10 --unix-socket "$socket" -fsS -X POST http://localhost/drain ||
+    fail 'wait for active desktops to close before releasing'
+fi
 install -m 600 "$tmp/service" "$unit"
 activate() {
   systemctl --user daemon-reload && systemctl --user enable arbor-desktop.service &&
