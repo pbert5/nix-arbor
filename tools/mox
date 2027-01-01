@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: mox [COMMAND]
+
+  mox                         Attach to or create the main session
+  mox open [SESSION]          Attach to or create a session (default: main)
+  mox list                    List sessions
+  mox clients                 List attached clients and their terminals
+  mox detach [TERMINAL]       Detach this client from inside tmux, or name a terminal
+  mox refresh                 Redraw attached clients
+  mox reload                  Reload your current tmux configuration
+  mox reset                   Reload configuration and redraw, keeping panes running
+  mox -h, mox --help          Show this help
+EOF
+}
+
+invalid_usage() {
+  usage >&2
+  exit 2
+}
+
+reload_config() {
+  local config default_xdg="$HOME/.config" xdg_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+  local configs=() candidates=("$HOME/.tmux.conf" "$xdg_home/tmux/tmux.conf")
+  if [[ $xdg_home != "$default_xdg" ]]; then
+    candidates+=("$default_xdg/tmux/tmux.conf")
+  fi
+  for config in "${candidates[@]}"; do
+    if [[ -f $config && -r $config ]]; then
+      configs+=("$config")
+    fi
+  done
+  if (( ${#configs[@]} == 0 )); then
+    printf 'mox: no readable tmux configuration found in ~/.tmux.conf or the XDG config directories\n' >&2
+    return 1
+  fi
+  tmux source-file "${configs[@]}"
+}
+
+refresh_clients() {
+  local clients client result=0
+  clients=$(tmux list-clients -F '#{client_name}')
+  while IFS= read -r client; do
+    if [[ -n $client ]]; then
+      tmux refresh-client -t "$client" || result=1
+    fi
+  done <<< "$clients"
+  return "$result"
+}
+
+case ${1-open} in
+  open)
+    (( $# <= 2 )) || invalid_usage
+    exec tmux new-session -A -s "${2-main}"
+    ;;
+  list)
+    (( $# == 1 )) || invalid_usage
+    exec tmux list-sessions
+    ;;
+  clients)
+    (( $# == 1 )) || invalid_usage
+    exec tmux list-clients
+    ;;
+  detach)
+    (( $# <= 2 )) || invalid_usage
+    if (( $# == 2 )); then
+      [[ -n $2 ]] || invalid_usage
+      exec tmux detach-client -t "$2"
+    fi
+    if [[ -z ${TMUX:-} ]]; then
+      printf 'mox: run mox clients, then specify the client terminal to detach\n' >&2
+      exit 2
+    fi
+    exec tmux detach-client
+    ;;
+  refresh)
+    (( $# == 1 )) || invalid_usage
+    refresh_clients
+    ;;
+  reload)
+    (( $# == 1 )) || invalid_usage
+    reload_config
+    ;;
+  reset)
+    (( $# == 1 )) || invalid_usage
+    reload_config
+    refresh_clients
+    ;;
+  -h|--help|help)
+    (( $# == 1 )) || invalid_usage
+    usage
+    ;;
+  *) invalid_usage ;;
+esac

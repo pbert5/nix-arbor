@@ -98,6 +98,21 @@ bootstrap and authenticate as `ash`, for example
 on `tailscale0` only. Keep `tmux` available above Mosh when processes or shell
 work should persist independently of the client connection.
 
+### Manage tmux with `mox`
+
+In Ash's shell on `r640-0`, run `mox` to attach to or create the `main`
+session. Run `mox -h` for the full command list.
+
+- `mox reset` reloads the tmux configuration and redraws attached terminals.
+  Running programs and panes stay open. Changes to Zsh startup files take
+  effect when you open a fresh shell.
+- `mox refresh` redraws the terminals when the display looks wrong.
+- `mox list` shows sessions. `mox open work` opens a named session.
+- `mox clients` shows the attached terminals. Run `mox detach /dev/pts/12`
+  with the terminal you want to disconnect. Its session keeps running.
+
+You can also run `./tools/mox -h` directly from the checkout.
+
 ## T320 static access
 
 The `t320-0` alias selects historical Tailscale endpoint `100.97.17.20` and
