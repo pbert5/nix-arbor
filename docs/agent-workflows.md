@@ -215,14 +215,17 @@ the merged base. For Nix Arbor this normally includes `nix flake check` and
 the focused component checks. A successful `git merge` exit code alone is not
 completion.
 
-Protected/default branches, releases, deployments, destructive migrations,
-publishing, and physical actuation remain human boundaries unless explicitly
-authorized. An early draft PR is the normal durable handoff. Do not merge when
+Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default).
+Deploy requested changes as soon as required checks and review pass unless
+the operator opts out or asks to wait. Verify the live result.
+
+Changes to protected or default branches, publishing (including releases),
+destructive migrations and physical actuation still require explicit authorization.
+An early draft PR is the normal durable handoff. Do not merge when
 validation fails, the task is incomplete, conflicts remain,
 another agent is changing the same integration area, review was explicitly
-requested first, production/deployment approval is required, the base is
-unclear, or the merge could discard newer work. In those cases commit a
-handoff and report the reason.
+requested first, the base is unclear, or the merge could discard newer work.
+In those cases commit a handoff and report the reason.
 
 Resolve conflicts semantically: inspect both sides and preserve independent
 entries. Never select whole-file `ours` or `theirs` merely to make a conflict
