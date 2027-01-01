@@ -205,7 +205,7 @@ def _get(app, path, headers=None):
     return data
 
 
-def _manager(app, version, folder):
+def _manager_headers(app):
     directory = os.open(STATE / app, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         key = ET.fromstring(_read(directory, "config.xml")).findtext("ApiKey")
@@ -213,7 +213,11 @@ def _manager(app, version, folder):
         os.close(directory)
     if not key:
         raise RuntimeError(f"{app}: missing API key")
-    headers = {"X-Api-Key": key}
+    return {"X-Api-Key": key}
+
+
+def _manager(app, version, folder):
+    headers = _manager_headers(app)
     api = f"/api/{version}/"
     if _get(app, api + "config/host", headers)["authenticationMethod"] != "external":
         raise RuntimeError(f"{app}: expected external authentication")
