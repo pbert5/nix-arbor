@@ -49,6 +49,13 @@ class Sort(unittest.TestCase):
             self.assertEqual((self.dst / dest).read_text(), name)
             self.assertFalse((self.src / name).exists())
 
+    def test_subtitle_after_video(self):
+        (self.src / "inbox/The.Fly.mkv").write_text("video")
+        self.assertEqual(self.run_sort(), 1)
+        (self.src / "inbox/The.Fly.en.srt").write_text("subs")
+        self.assertEqual(self.run_sort(), 1)
+        self.assertEqual((self.dst / "movies/The.Fly/The.Fly.en.srt").read_text(), "subs")
+
     def test_no_overwrite_and_no_partial_uploads(self):
         for name in ("inbox/movie.mp4.part", "inbox/.tmp.mp4", "inbox/test.sh",
                      "tv/unknown.mkv", "inbox/.hidden/movie.mp4", "inbox/x.partial/x.mp4"):

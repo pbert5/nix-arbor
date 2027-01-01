@@ -28,7 +28,23 @@ RENAME_NOREPLACE = 1
 SETTLE = 90
 
 
-def route(kind, parts, video_stems=()):
+def has_video(library, kind, stem):
+    # A sidecar may finish a minute later than its movie. Look only inside
+    # that title's destination, never perform a full library search.
+    if library is None or not stem or stem.startswith("."):
+        return False
+    path = route(kind, (stem + ".mp4",))
+    if path:
+        try:
+            with directory(library, path[:-1]) as target:
+                return any(name.rpartition(".")[0] == stem and name.rpartition(".")[2].lower() in VIDEO
+                           for name in os.listdir(target))
+        except FileNotFoundError:
+            pass
+    return False
+
+
+def route(kind, parts, video_stems=(), library=None):
     *folders, name = parts
     stem, _, ext = name.rpartition(".")
     ext = ext.lower()
@@ -48,7 +64,7 @@ def route(kind, parts, video_stems=()):
     if ext in SUBS and not folders:
         # Match the longest real sibling title before removing language or
         # accessibility suffixes. "The.Fly.en.srt" belongs to "The.Fly".
-        while stem not in video_stems:
+        while stem not in video_stems and not has_video(library, kind, stem):
             stem, separator, _ = stem.rpartition(".")
             if not separator:
                 return
@@ -132,7 +148,7 @@ def scan(source, library, kind, cutoff, counts, folders=()):
                 with directory(source, [name]) as child:
                     scan(child, library, kind, cutoff, counts, parts)
                 continue
-            dest = route(kind, parts, video_stems)
+            dest = route(kind, parts, video_stems, library)
             if not (dest and stat.S_ISREG(item.st_mode) and item.st_size and item.st_nlink == 1
                     and max(item.st_ctime, item.st_mtime) <= cutoff):
                 continue

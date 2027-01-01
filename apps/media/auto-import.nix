@@ -72,7 +72,7 @@ in
                   Group = if private then "34761" else "users";
                   # Keep both sides of renameat2 on one mount. No host or app sockets.
                   ReadWritePaths = [ (if public then "${root}/public" else root) ];
-                  RestrictAddressFamilies = "none";
+                  SystemCallFilter = [ "~@network-io" ];
                   InaccessiblePaths = [ "/run" ];
                 }
                 // lib.optionalAttrs private {
@@ -97,7 +97,7 @@ in
                 User = "ash";
                 ExecStart = "${pkgs.python3}/bin/python3 -B ${./bootstrap}/prepare_drop.py";
                 ReadWritePaths = [ "${settings.data}/drop/private" ];
-                RestrictAddressFamilies = "none";
+                SystemCallFilter = [ "~@network-io" ];
                 InaccessiblePaths = [ "/run" ];
               };
             };
