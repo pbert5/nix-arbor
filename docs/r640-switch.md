@@ -1,8 +1,10 @@
 # R640 NixOS switch operator
 
 `./tools/r640/switch` activates only the `r640-0` output from this exact
-checkout. The script is intended for an operator on host `r640-0`; the Codex
-implementation workflow must not invoke a full activation.
+checkout. Run it on `r640-0` using the operator's normal SSH and sudo access.
+Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default).
+After activation, check the selected releases with `tools/arbor/apps status web`
+and `tools/arbor/apps status`, then verify the affected routes.
 
 Before any mode continues, the script requires the canonical primary checkout
 at `/home/ash/documents/nix-arbor`, the matching NixOS hostname, the expected

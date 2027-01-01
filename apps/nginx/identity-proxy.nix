@@ -7,6 +7,7 @@
   homepageOnly ? false,
   webSSO ? false,
   registryAdmin ? false,
+  media ? { },
 }:
 let
   inherit (snapshot)
@@ -23,6 +24,7 @@ let
       snapshot
       dashboards
       registryAdmin
+      media
       webSSO
       central
       pkgs
@@ -188,6 +190,49 @@ let
       )
       // lib.optionalAttrs (name == "depot") { "/api/depot-lan-access".return = 404; };
     };
+  mediaNames = map (name: "${name}.${zone}") (builtins.attrNames media);
+  mediaSite =
+    name: _:
+    lib.nameValuePair "${name}.${zone}" (
+      tls
+      // {
+        locations = protected // {
+          "/".extraConfig = ''
+            client_max_body_size 0;
+            auth_request /outpost.goauthentik.io/auth/nginx;
+            error_page 401 = @arbor_login;
+            auth_request_set $arbor_cookie $upstream_http_set_cookie;
+            auth_request_set $arbor_groups $upstream_http_x_authentik_groups;
+            # try_files runs after auth_request. Only an exact outpost group can
+            # select the socket, even when Authentik permits a superuser.
+            root /dev/null;
+            try_files /absent $arbor_media_${name};
+          '';
+          "@arbor_denied".return = 403;
+          "@media" = {
+            proxyPass = "http://unix:/run/arbor-media/${name}.sock";
+            proxyWebsockets = true;
+            recommendedProxySettings = false;
+            extraConfig = ''
+              internal;
+              ${lib.optionalString (name == "plex") ''
+                # Plex serves its authenticated API at / and the bundled UI here.
+                if ($arbor_plex_accept ~* text/html) { return 302 https://plex.${zone}/web/index.html; }
+              ''}
+              ${headers}
+              add_header Set-Cookie $arbor_cookie always;
+              add_header Cache-Control "private, no-store" always;
+              proxy_hide_header Cache-Control;
+              client_max_body_size 0;
+              proxy_read_timeout 3600s;
+              proxy_send_timeout 3600s;
+              proxy_buffering off;
+              proxy_request_buffering off;
+            '';
+          };
+        };
+      }
+    );
   home = site "home" "http://127.0.0.1:${toString infrastructure.homepage}" { };
   apps = lib.filterAttrs (
     name: s: s.host == host && s.proxy.enable && (!homepageOnly || name == "auth")
@@ -206,6 +251,24 @@ in
   commonHttpConfig = ''
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
+    ${lib.optionalString (!central && media ? plex) ''
+      map "$request_method:$request_uri" $arbor_plex_accept {
+        default "";
+        "GET:/" $http_accept;
+        "GET:/web" $http_accept;
+        "GET:/web/" $http_accept;
+      }
+    ''}
+    ${lib.optionalString (!central) (
+      lib.concatStrings (
+        lib.mapAttrsToList (name: group: ''
+          map $arbor_groups $arbor_media_${name} {
+            default @arbor_denied;
+            "~(^|[|])arbor-${group}([|]|$)" @media;
+          }
+        '') media
+      )
+    )}
     # Native webapp URLs carry a per-process token. Keep the query out
     # of both the local and relayed outpost headers.
     map $request_uri $arbor_forward_url {
@@ -230,6 +293,7 @@ in
         services.auth.fqdn
       ]
     )
+    // lib.optionalAttrs (!central) (lib.mapAttrs' mediaSite media)
     // lib.mapAttrs' (name: s: lib.nameValuePair s.proxyHost (site name s.upstreamUrl s.proxy)) apps
     // {
       "_" = tls // {
@@ -278,7 +342,8 @@ in
         serverAliases = [
           "${host}.${zone}"
         ]
-        ++ lib.mapAttrsToList (_: s: s.proxyHost) (removeAttrs apps [ "auth" ]);
+        ++ lib.mapAttrsToList (_: s: s.proxyHost) (removeAttrs apps [ "auth" ])
+        ++ lib.optionals (!central) mediaNames;
         locations."/".return = redirect "$host";
       };
     }
@@ -314,7 +379,7 @@ in
       "t320-0.${zone}" = tls // {
         # T320 verifies this relay's certificate with the T320 SNI,
         # while the HTTP Host header selects the correct outpost application.
-        serverAliases = lib.optional webSSO services.romm.fqdn;
+        serverAliases = lib.optional webSSO services.romm.fqdn ++ mediaNames;
         locations = outpost // {
           "/".return = 404;
         };

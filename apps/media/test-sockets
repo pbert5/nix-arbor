@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Probe each real UI over an ephemeral, root-only socket before publishing SSO.
+set -euo pipefail
+[[ $EUID == 0 && $(hostname -s) == t320-0 ]]
+work=$(mktemp -d /run/media-socket-test.XXXXXXXX)
+trap 'rm -f "$work/probe"; rmdir "$work"' EXIT
+while read -r app port; do
+  pid=$(docker inspect -f '{{.State.Pid}}' "arbor-media-$app-1")
+  [[ $pid -gt 1 ]]
+  SYSTEMD_LOG_LEVEL=warning timeout 8 systemd-socket-activate -l "$work/probe" \
+    /run/current-system/sw/bin/nsenter --no-fork -t "$pid" -n -- \
+    /run/current-system/sw/bin/setpriv --reuid=nobody --regid=nogroup --clear-groups \
+    /run/current-system/systemd/lib/systemd/systemd-socket-proxyd --exit-idle-time=100ms "127.0.0.1:$port" &
+  helper=$!
+  for _ in {1..40}; do [[ ! -S "$work/probe" ]] || break; sleep 0.025; done
+  code=$(curl -H "Host: $app.arbor.home.arpa" -H 'X-Forwarded-Proto: https' \
+    -H "X-Forwarded-Host: $app.arbor.home.arpa" -H 'X-Forwarded-Port: 443' \
+    -H 'X-Forwarded-For: 100.100.20.6' -H 'X-Real-IP: 100.100.20.6' --unix-socket "$work/probe" --noproxy '*' -sS -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$port/")
+  echo "$app HTTP $code"
+  [[ $code =~ ^([23][0-9][0-9]|401)$ ]]
+  wait "$helper"
+  rm -f "$work/probe"
+done < <(jq -r 'to_entries[]|[.key,.value]|@tsv' ports.json)

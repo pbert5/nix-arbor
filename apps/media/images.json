@@ -1,0 +1,20 @@
+{
+  "plex": "docker.io/plexinc/pms-docker@sha256:c2b5bba392ad52194c6bda5ae150d3867a8ab876566a170b8526e275fed9bf98",
+  "seerr": "ghcr.io/seerr-team/seerr@sha256:ccddd8e5c5b026790b447f4c97937751083227584c793864db218b460def7959",
+  "sonarr": "docker.io/linuxserver/sonarr@sha256:edf01b3173778d3c5ab75b40ad6952d752d08f1bcb12baeb3517a2de0c33cb37",
+  "radarr": "docker.io/linuxserver/radarr@sha256:3b3f67be4ea9fb709e31e00994e793cf1ae920f4ff694c50e982375333783ce1",
+  "prowlarr": "docker.io/linuxserver/prowlarr@sha256:7595617201df9f5569a3085c699fdd5614688af256f0cee839c50f6c0be4661f",
+  "bazarr": "docker.io/linuxserver/bazarr@sha256:91facbdfb3c9d7c2a85bea5d3c1e6240ffc28e2779f5bcb175ce0c0dc90a9a56",
+  "qbittorrent": "docker.io/linuxserver/qbittorrent@sha256:1fbbbba151debf66111e2070296e2585f3abee72f1023e7d6e4e153833523ee6",
+  "tautulli": "docker.io/linuxserver/tautulli@sha256:861e8e1f6d6ca4f1f0acbedb5a53b36e49a5abfe61b8bf7c35a5d792c1702f48",
+  "lidarr": "docker.io/linuxserver/lidarr@sha256:b7e9ef4198336cd5b57f95482822adf9970a810583cbe780e0a04c55ee635d03",
+  "sabnzbd": "docker.io/linuxserver/sabnzbd@sha256:51e2cac37306f875e946899701eef73bfa5c5018b6a156ae62eb0df5d65748cb",
+  "jellyfin": "docker.io/linuxserver/jellyfin@sha256:50c0682cc287ec853f7f9e590478fe22b183ff3edcec96c13aa450006c18d663",
+  "whisparr": "ghcr.io/hotio/whisparr@sha256:db591ba4f2447bd6466fc98e800a71e02bf3bdd08fde520666ea9a8b52c60058",
+  "recyclarr": "ghcr.io/recyclarr/recyclarr@sha256:a0145e3d6d716ee0d0852f878038acdf1e74b624bfbcd29dd43dd7c22d9de3a7",
+  "kometa": "docker.io/kometateam/kometa@sha256:cc6cca9c7915a638ef1efc10b1f569d9ee8eeb49873d98f3c86d1d15320d6754",
+  "tdarr": "ghcr.io/haveagitgat/tdarr@sha256:b596047a0847fc755295a3218cc6fca79c1aa7f4dad090026bd3e2b2141bb9be",
+  "gluetun": "docker.io/qmcgaw/gluetun@sha256:cb39fca2160a0c19314345dd7fb820196513ff3a59ba75ee57c21716c65a09de",
+  "audiobookshelf": "ghcr.io/advplyr/audiobookshelf@sha256:e6a5a2e465f65b0aad71d098ef495531aa17ed17d48e09605f084de8f573c835",
+  "kavita": "docker.io/jvmilazz0/kavita@sha256:ad47966ea8e07c8df295d3541f19531753531bc5ee647318b0561f6c0472d787"
+}

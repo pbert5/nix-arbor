@@ -14,7 +14,7 @@ let
 in
 {
   auth = {
-    "= /registry-verify/" = static ../registry-admin/verify.html "text/html";
+    "= /registry-verify/verify.html" = static ../registry-admin/verify.html "text/html";
     "= /registry-verify/verify.js" = static ../registry-admin/verify.js "text/javascript";
     "= /registry-verify/style.css" = static ../registry-admin/style.css "text/css";
   };

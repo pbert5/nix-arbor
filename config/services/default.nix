@@ -10,10 +10,12 @@ let
   secure = cfg.identity.enable;
   homepageOnly = secure && cfg.identity.homepageOnly;
   webSSO = secure && !homepageOnly && cfg.identity.webSSO;
+  media = lib.optionalAttrs (webSSO && cfg.identity.mediaAccess) (import ../../apps/media/grants.nix);
   inventory = import ./inventory.nix;
   snapshot = import ./snapshot.nix {
     inherit lib;
     inherit secure homepageOnly;
+    mediaNames = builtins.attrNames media;
     inventory =
       if secure then
         import ./identity-inventory.nix {
@@ -163,6 +165,7 @@ in
             host
             homepageOnly
             webSSO
+            media
             ;
         }
       else

@@ -8,7 +8,7 @@ from django.db import transaction
 
 from authentik.admin.models import SystemSettings
 from authentik.blueprints.v1.importer import Importer
-from authentik.core.models import Application, Group
+from authentik.core.models import Application, Group, User
 from authentik.outposts.apps import MANAGED_OUTPOST
 from authentik.outposts.models import Outpost
 from authentik.policies.models import PolicyBinding
@@ -57,6 +57,8 @@ def bootstrap():
         raise RuntimeError("Check the embedded outpost's Authentik host")
     providers = []
     web = json.loads(environ.get("ARBOR_WEB_APPS") or "{}")
+    media = json.loads(environ.get("ARBOR_MEDIA_APPS") or "{}")
+    web.update(media)
     groups = {slug: "arbor-homepage" for slug in names}
     for name, group in web.items():
         slug = f"arbor-{name}"
@@ -64,12 +66,12 @@ def bootstrap():
         groups[slug] = f"arbor-{group}"
 
     # Apply only absent batches. Never reapply the Homepage blueprint during an upgrade.
-    # Existing deployments already have the web batch. Install the new
-    # T320 provider independently without replaying existing grants.
-    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}}
+    batches = {"arbor.yaml": {}, "arbor-web.yaml": {}, "arbor-annex.yaml": {}, "arbor-media.yaml": {}}
     for slug, group in groups.items():
         file = {"arbor-homepage": "arbor.yaml", "arbor-annex": "arbor-annex.yaml"}.get(
             group, "arbor-web.yaml")
+        if slug.removeprefix("arbor-") in media:
+            file = "arbor-media.yaml"
         batches[file][slug] = group
     for file, batch in batches.items():
         if not batch or Application.objects.filter(slug__in=batch).exists():
@@ -78,28 +80,49 @@ def bootstrap():
             name__in=batch
         ).exists():
             raise RuntimeError("Existing Arbor objects require operator review")
-        importer = Importer.from_string((Path("/blueprints") / file).read_text())
+        inline = environ.get("ARBOR_MEDIA_BLUEPRINT") if file == "arbor-media.yaml" else None
+        importer = Importer.from_string(inline or (Path("/blueprints") / file).read_text())
         if not importer.validate()[0] or not importer.apply():
             raise RuntimeError(f"{file} failed. Check default flows and run a dry run.")
     for slug, host in names.items():
         app = Application.objects.get(slug=slug, policy_engine_mode="all")
-        PolicyBinding.objects.get(target=app, group__name=groups[slug], enabled=True,
-                                  negate=False, dry_run=False, failure_result=False, expiring=False,
-                                  group__is_superuser=False)
         providers.append(ProxyProvider.objects.get(
             pk=app.provider_id, name=slug, external_host=f"https://{host}",
             mode="forward_single", skip_path_regex="", intercept_header_auth=False,
         ))
+        expected = groups[slug]
+        constraints = dict(enabled=True, negate=False, dry_run=False, failure_result=False,
+                           expiring=False, group__is_superuser=False)
+        if (slug == "arbor-t320-0" and expected == "arbor-annex"
+                and not Group.objects.filter(name=expected).exists()):
+            # Before Homepage moved to R640, this exact proxy belonged to
+            # Homepage. Never carry its membership over to the annex webapp.
+            binding = PolicyBinding.objects.select_for_update().get(target=app)
+            if (app.name != "Arbor t320-0" or not PolicyBinding.objects.filter(
+                    pk=binding.pk, group__name="arbor-homepage", order=0,
+                    user__isnull=True, policy__isnull=True, **constraints).exists()):
+                raise RuntimeError("Review unexpected legacy T320 access policy")
+            binding.group = Group.objects.create(name=expected)
+            binding.save(update_fields=["group"])
+        PolicyBinding.objects.get(target=app, group__name=expected, **constraints)
     if web:
         if any(group.roles.exists() or group.parents.exists()
                for group in Group.objects.filter(name__in=set(groups.values()))):
             raise RuntimeError("Review nested or privileged application groups")
+        if media and Group.objects.filter(parents__name="arbor-whisparr").exists():
+            raise RuntimeError("Whisparr requires direct membership in its dedicated group")
         configure_recovery(*configure_passkeys())
         for group in ("family", "friends", "gaming", "administrators"):
             cohort, _ = Group.objects.get_or_create(name="arbor-" + group)
             if (cohort.is_superuser or cohort.roles.exists()
                     or cohort.parents.exclude(name__in=set(groups.values())).exists()):
                 raise RuntimeError("Review elevated Arbor access groups")
+        # Preserve the built-in administrator recovery grant. Validate the
+        # pinned identity inside this transaction before any changes commit.
+        admin = User.objects.select_for_update().get(username="akadmin", type="internal", is_active=True)
+        if not admin.groups.filter(name="authentik Admins", is_superuser=True).exists():
+            raise RuntimeError("Review built-in administrator identity")
+        admin.groups.add(*Group.objects.filter(name__in=set(groups.values()), is_superuser=False))
         bootstrap_accounts()
         read_claims()
         bootstrap_web_admins(groups.values())

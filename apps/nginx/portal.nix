@@ -5,6 +5,7 @@
   snapshot,
   dashboards,
   webSSO,
+  media ? { },
   central,
   registryAdmin ? false,
   pkgs,
@@ -25,6 +26,21 @@ let
     inherit name;
     href = services.grafana.url + path;
   };
+  sections = import ../media/cards.nix;
+  mediaGrants = lib.mapAttrs (
+    _: entries:
+    let
+      group = lib.unique (map (id: media.${id}) (builtins.attrNames entries));
+    in
+    assert builtins.length group == 1;
+    {
+      group = "arbor-${builtins.head group}";
+      cards = lib.mapAttrsToList (id: name: {
+        inherit name;
+        href = "https://${id}.${snapshot.zone}/";
+      }) entries;
+    }
+  ) sections;
   grants = {
     Admin = {
       group = "authentik Admins";
@@ -49,6 +65,7 @@ let
       }) snapshot.homepages;
     };
   }
+  // lib.optionalAttrs (webSSO && media != { }) mediaGrants
   // lib.optionalAttrs webSSO {
     Annex = {
       group = "arbor-annex";

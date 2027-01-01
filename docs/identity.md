@@ -5,7 +5,8 @@
 For a fresh install, first read the [administrator setup](authentik.md#first-install)
 and [native client prerequisites](authentik.md#application-sign-in).
 Keep RomM OIDC disabled on T320 until the backup, account checks and
-root-only client file are ready. For an approved rollout, run
+root-only client file are ready. Follow the
+[default deployment rule](../AGENTS.md#deploy-requested-changes-by-default) and run
 `tools/machines/deploy r640-0 t320-0` from the primary R640 checkout.
 The normal switch starts HTTPS and Authentik automatically. The first
 switch needs the existing private CA's public certificate and the two host
@@ -34,7 +35,8 @@ and resets. Each person sets up MFA before their first session. For a lost
 administrator or R640 outage, use the [recovery runbook](identity-recovery.md).
 
 The default `arbor.services.identity.webSSO` profile puts Authentik in front of
-Homepage, the Git-annex webapps, RomM, Grafana, Depot, Launcher and Munda. The switch provisions
+Homepage, the Git-annex webapps, RomM, Grafana, Depot, Launcher, Munda
+and the [media stack](../apps/media/README.md#private-https-and-sign-in). The switch provisions
 providers and restricts each application to its group. Assign users explicitly
 to `arbor-homepage`, `arbor-annex`, `arbor-romm`, `arbor-grafana` and/or `arbor-warhammer`.
 Grafana and RomM also support native Arbor sign-in with a verified address.
@@ -51,8 +53,12 @@ and direct access. Treat rollback as reopening access.
 ## Git-annex webapps
 
 Switch R640 first to provision the T320 Authentik provider, then T320.
-Give only trusted operators `arbor-annex`. The group starts empty and
-administrator status alone grants no access. Members also need
+On hosts that previously served Homepage from T320, the bootstrap moves
+the original T320 proxy binding to a new `arbor-annex` group. It preserves
+Homepage membership and stops on conflicting group or policy state.
+Give only trusted operators `arbor-annex`. The built-in `akadmin` receives
+this group and all other gateway groups during provisioning. No other
+administrators receive automatic membership. Members also need
 `arbor-homepage` to use Homepage and its R640 host alias. The cards open
 [R640](https://r640-0.arbor.home.arpa/annex/) and
 [T320](https://t320-0.arbor.home.arpa/annex/). Sign in again after a
@@ -170,7 +176,7 @@ policies. Keep direct upstream ports closed and test unauthorized API calls.
 
 Build the R640 system first so the Authentik blueprints are in the Nix store.
 Run `tests/services/authentik-mfa.sh` with the pinned images cached to check
-the actual Authentik policies for all eight gateway applications and both
+the actual Authentik policies for all configured gateway applications and both
 OIDC clients. It uses disposable containers and synthetic accounts. It checks
 single-group grants, unrelated groups, inherited access and its removal.
 It also checks the embedded outpost's session and subject, authenticated

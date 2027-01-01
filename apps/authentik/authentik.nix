@@ -10,6 +10,9 @@ let
   zone = config.arbor.services.snapshot.zone;
   homepageOnly = config.arbor.services.identity.homepageOnly or false;
   webSSO = !homepageOnly && config.arbor.services.identity.webSSO;
+  media = lib.optionalAttrs (webSSO && config.arbor.services.identity.mediaAccess) (
+    import ../media/grants.nix
+  );
   homepage = {
     home = "homepage";
     r640-0 = "homepage";
@@ -72,6 +75,9 @@ let
     export ARBOR_WEB_APPS=${
       lib.escapeShellArg (builtins.toJSON (lib.optionalAttrs webSSO (webApps // annex)))
     }
+    export ARBOR_MEDIA_APPS=${lib.escapeShellArg (builtins.toJSON media)}
+    # The standalone bootstrap also works before a host upgrade mounts this blueprint.
+    ${lib.optionalString (media != { }) "export ARBOR_MEDIA_BLUEPRINT=$(cat ${mediaBlueprint})"}
     export ARBOR_USERS=${
       lib.escapeShellArg (
         builtins.toJSON (lib.mapAttrs' (_: user: lib.nameValuePair user.name user.description) users)
@@ -173,6 +179,9 @@ let
   webBlueprint = blueprintFor "arbor-web.yaml" webApps (lib.unique (
     builtins.attrValues webApps
   )) false;
+  mediaBlueprint = blueprintFor "arbor-media.yaml" media (lib.unique (
+    builtins.attrValues media
+  )) false;
   annexBlueprint = blueprintFor "arbor-annex.yaml" annex [ "annex" ] false;
   shared = {
     environment = {
@@ -219,7 +228,8 @@ in
                 ++ lib.optionals webSSO [
                   "${webBlueprint}:/blueprints/arbor-web.yaml:ro"
                   "${annexBlueprint}:/blueprints/arbor-annex.yaml:ro"
-                ];
+                ]
+                ++ lib.optional (media != { }) "${mediaBlueprint}:/blueprints/arbor-media.yaml:ro";
             };
             arbor-authentik-server = shared // {
               image = "arbor-authentik-server:managed";

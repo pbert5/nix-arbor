@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Received from the exact Git tree by arbor-app, under the host release lock.
+set -euo pipefail
+[[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
+current=absent
+previous=../current
+if [[ -e ../pending ]]; then previous=../pending; fi
+if [[ -e $previous ]]; then current=$(cat "$previous/revision"); fi
+[[ $current == "$1" ]] || { echo "Selection changed, retry deployment" >&2; exit 1; }
+compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
+data=$(jq -er .data settings.json)
+state=$(jq -er .state settings.json)
+[[ $data == /big/arbor-media && $state == /fast/arbor-media ]]
+for pool in big fast; do
+  [[ $(findmnt -rn -M "/$pool" -t zfs -o SOURCE) == "$pool" ]] ||
+    { echo "Missing $pool ZFS mount" >&2; exit 1; }
+done
+if jq -e '.r640Library' settings.json >/dev/null; then
+  mountpoint -q /mnt/arbor-r640-media ||
+    { echo 'Missing dedicated R640 library mount on T320' >&2; exit 1; }
+fi
+# Docker leaves an empty settings.yml mount point. An operator-supplied
+# settings file takes precedence over the offline default on redeploy.
+if [[ -d recyclarr-guides ]]; then
+  chmod -R a+rX recyclarr-guides recyclarr-offline.yml
+  if [[ -s $state/recyclarr/settings.yml || -e $state/recyclarr/settings.yaml ]]; then
+    jq 'del(.services.recyclarr.volumes[] | select(.target == "/config/settings.yml"))' \
+      compose.json >compose.local.json
+    mv compose.local.json compose.json
+  fi
+fi
+"${compose[@]}" config -q
+if [[ $current == absent ]]; then
+  [[ -z $(docker ps -aq --filter label=com.docker.compose.project=arbor-media) ]] ||
+    { echo "Existing unmanaged media project" >&2; exit 1; }
+fi
+# A first install may be waiting for separate credential authorization.
+# Bring up independent services, leave the release visibly pending.
+targets=()
+if [[ ! -e ../recyclarr-secrets && ! -e ../current ]]; then
+  echo 'Recyclarr pending initial credentials' >&2
+  mapfile -t targets < <(jq -r '.services | keys[] | select(. != "recyclarr")' compose.json)
+else
+  for file in ../recyclarr-secrets/{api,password}; do
+    [[ -s $file && -f $file && ! -L $file && $(stat -c %u:%a "$file") == 34760:400 ]] ||
+      { echo "Initialize or restore protected Recyclarr secrets" >&2; exit 1; }
+  done
+fi
+for vpn in gluetun gluetun-private; do
+  if jq -e --arg name "$vpn" '.services | has($name)' compose.json >/dev/null; then
+    file=/etc/arbor-media/$vpn.conf
+    [[ -s $file && -f $file && ! -L $file && $(stat -c %u:%a "$file") == 0:600 && -c /dev/net/tun ]] ||
+      { echo "Missing tunnel or root-only $file" >&2; exit 1; }
+  fi
+done
+# Image acquisition belongs solely to the host. Preload Gluetun even offline.
+while read -r image; do
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
+done < <(jq -r '.[]' images.json)
+for base in "$state" "$data"; do
+  [[ ! -L $base ]]
+  install -d -m 0700 "$base"
+done
+# Only create roots, never recursively change ownership of existing libraries.
+while IFS=$'\t' read -r app src; do
+  [[ $src == "$state/"* || $src == "$data/"* ]] || continue
+  [[ $(realpath -m "$src") == "$src" ]]
+  uid=34760
+  if [[ $app == whisparr || $app == privatequeue ]]; then uid=34761; fi
+  if [[ ! -d $src ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$src"; fi
+done < <(jq -r '.services|to_entries[]|.key as $app|.value.volumes[]|[$app,.source]|@tsv' compose.json | sort -t$'\t' -k2)
+for dir in "$data/public/library"/{movies,tv,music,books,audiobooks,podcasts} "$data/private"/{library,downloads}; do
+  uid=34760
+  if [[ $dir == "$data/private/"* ]]; then uid=34761; fi
+  [[ $(realpath -m "$dir") == "$dir" ]]
+  if [[ ! -d $dir ]]; then install -d -o "$uid" -g "$uid" -m 0770 "$dir"; fi
+done
+# Kometa fetches its template online if missing. Seed only a fresh config.
+if [[ ! -e $state/kometa/config.yml && ! -L $state/kometa/config.yml ]]; then
+  install -m 0600 -o 34760 -g 34760 kometa.yml "$state/kometa/config.yml"
+fi
+# Tear down old shared namespaces before a mode change. Never remove volumes.
+if [[ $current != absent ]] && ! cmp -s <(jq -c '[.downloads,.privateDownloads]' settings.json) \
+    <(jq -c '[.downloads,.privateDownloads]' "$previous/settings.json"); then
+  docker compose --env-file /dev/null -p arbor-media -f "$previous/compose.json" down
+fi
+ln -s "${PWD##*/}" ../next.$$
+mv -Tf ../next.$$ ../pending
+"${compose[@]}" up -d --no-build --pull never "${targets[@]}"
+if (( ${#targets[@]} )); then
+  echo 'Finish Recyclarr initialization, then redeploy for full verification' >&2
+  exit 1
+fi
+for _ in {1..24}; do
+  if bash verify verify >checks.log 2>&1; then
+    mv -Tf ../pending ../current
+    cat checks.log
+    exit 0
+  fi
+  sleep 5
+done
+cat checks.log >&2
+exit 1

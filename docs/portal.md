@@ -58,6 +58,9 @@ superusers may bypass provider policies and cannot serve as denial fixtures.
 | Depot, launcher and Munda | Login required | `arbor-warhammer` shows all three, local rules still apply | No cards, all three gateways deny data | Cards require the same group, verify app-local permissions |
 | Grafana, Registry and Coordination | Login required | `arbor-grafana` shows dashboards and aggregate counts, verify native Viewer login | No links, stats 403, direct gateway denied | Same card grant, check actual Grafana role |
 | Git-annex on R640 and T320 | Login required | `arbor-annex` shows both full webapps | No cards or webapp access | Same explicit group required |
+| Media and Requests | Login required | `arbor-media` shows the four libraries and `arbor-media-requests` shows Seerr independently | No corresponding cards or gateways | `akadmin` receives both groups |
+| Media administration | Login required | `arbor-media-admins` shows ten tools | No cards or gateway access | `akadmin` receives this group |
+| Private media | Login required | `arbor-whisparr` alone shows Whisparr and its separate queue | Household and media admin groups grant no private access | `akadmin` receives this separate grant |
 | RomM on T320 | Login required | `arbor-romm` shows library link, verify correct user, saves and role after login | No card, gateway denied | Same card grant, check native role separately |
 | Authentik administration, Hosts and CrowdSec | No cards, widget API 401 | Ordinary users have no admin tools | No links, alerts and bans 403 even for `arbor-administrators` alone | Exact `authentik Admins` membership shows tools and aggregate counts |
 
@@ -79,7 +82,8 @@ personalized content blank. Keep the full web SSO profile enabled.
 
 On a host with the [release wrappers](../apps/README.md) already installed,
 the dashboard and nginx changes fit the existing guarded releases as ash
-without sudo. After approval deploy Homepage first, then nginx from the
+without sudo. Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default)
+and deploy Homepage first, then nginx from the
 same clean revision. The intermediate dashboard has no restricted cards.
 Use `tools/arbor/apps status web` and verify both routes. Changes to MFA,
 identity provisioning or host units require the coordinated host workflow.

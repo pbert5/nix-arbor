@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -16,6 +17,8 @@ hosts = json.loads(Path(sys.argv[1]).read_text())
 root = Path.cwd()
 staged = "homepage-only" in sys.argv
 web = "web" in sys.argv
+media = hosts["t320-0"].get("media", {})
+media_groups = {group: "arbor-" + group for group in set(media.values())}
 calls = []
 recovery_requests = []
 canary = "fixture-secret-never-log"
@@ -42,17 +45,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert self.path == "/outpost.goauthentik.io/auth/nginx", self.path
             assert "auth=" not in self.headers["X-Original-URL"]
             assert self.headers["X-Original-URL"].startswith("https://" + self.headers["Host"] + "/")
-            self.send_response({"annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
+            self.send_response({**dict.fromkeys(media_groups, 200), "all-apps": 200, "annex": 200, "admin": 200, "games": 200, "missing": 200, "yes": 200, "viewer": 200, "denied": 200, "no": 403, "error": 500}.get(self.headers["Cookie"], 401))
             self.send_header("X-Authentik-Uid", "verified")
             if self.headers["Cookie"] != "missing":
                 self.send_header("X-Authentik-Username", "verified-user")
             self.send_header("X-Authentik-Groups", {
+                **media_groups,
+                "all-apps": "|".join(["arbor-homepage", "authentik Admins", "arbor-grafana", "arbor-annex",
+                                      "arbor-romm", "arbor-warhammer", *media_groups.values()]),
                 "annex": "arbor-homepage|arbor-annex",
                 "admin": "arbor-homepage|authentik Admins",
                 "games": "arbor-warhammer|arbor-homepage|arbor-romm",
                 "viewer": "arbor-homepage|arbor-grafana",
                 "missing": "arbor-grafana|arbor-annex|authentik Admins",
-            }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins"))
+            }.get(self.headers["Cookie"], "arbor-homepage|arbor-administrators|arbor-annex-extra|arbor-grafana-extra|xauthentik Admins|arbor-whisparr-extra"))
         elif self.path.startswith("/api/profiles/") and self.command == "POST":
             # Warhammer derives the API scheme from the listener, even if
             # the outer gateway sets X-Forwarded-Proto on both ports.
@@ -90,15 +96,15 @@ context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None):
+def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None, accept="*/*"):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
-        conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
+        conn.request(method, path, headers={"Accept": accept, "Cookie": cookie, "X-Arbor-Subject": "forged",
                                           **({"Origin": origin} if origin else {}),
                                           "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
-                                          "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins", "X-Arbor-Proxy-Key": "forged"})
+                                          "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins|arbor-whisparr", "X-Arbor-Proxy-Key": "forged"})
         response = conn.getresponse()
         assert response.status == expected, (port, host, urlsplit(path).path, response.status)
         if name in ("", "r640-0") and expected == 200 and cookie != "missing" and not path.startswith(("/api/arbor/", "/annex/")):
@@ -117,6 +123,8 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
             assert b"Trust Arbor on this device" in response.read()
         elif expected == 302 and name == "grafana" and path.startswith("/arbor/"):
             assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
+        elif expected == 302 and name == "plex" and cookie == "media":
+            assert response.headers["Location"] == "https://plex.arbor.home.arpa/web/index.html"
         elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
@@ -274,6 +282,14 @@ try:
         if web:
             for name in cfg["repos"]:
                 conf = conf.replace(f"/run/arbor-annex-{name}.sock", start_annex(name, cfg))
+        if i and web:
+            for name in media:
+                sock = str(root / f"{name}.sock")
+                server = socketserver.UnixStreamServer(sock, Handler)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                conf = conf.replace(f"/run/arbor-media/{name}.sock", sock)
+        else:
+            assert "/run/arbor-media/" not in conf
         assert ("127.0.0.1:3080" in conf) == (i == 0)
         if i and not staged:
             assert "proxy_cookie_flags ~ secure;" in conf
@@ -356,6 +372,15 @@ try:
                         cards = json.loads(headers["X-Arbor-Grafana"])
                         for page in ("registry", "coordination"):
                             assert any(c["href"] == "https://grafana.arbor.home.arpa/arbor/" + page for c in cards)
+                sections = {"Media": "media", "Requests": "media-requests",
+                            "MediaAdmin": "media-admins", "PrivateMedia": "whisparr"}
+                for role in ("all-apps", "yes", "admin", *media_groups):
+                    headers = request(port, name, "/", role, 200, "HEAD")
+                    for key, group in sections.items():
+                        cards = json.loads(headers.get("X-Arbor-" + key, "[]"))
+                        expected = {f"https://{k}.arbor.home.arpa/" for k, g in media.items()
+                                    if g == group and role in ("all-apps", group)}
+                        assert {card["href"] for card in cards} == expected, (key, role, cards)
                 for widget, role in [("stats", "viewer"), ("alerts", "admin"), ("bans", "admin")]:
                     url = "/api/arbor/" + widget
                     before = len(calls)
@@ -385,6 +410,29 @@ try:
         if i:
             request(port, "", "/", "yes", 404)
             request(port, host, "/?a=1", "", 308)
+        if i and web:
+            assert {name for name, group in media.items() if group == "whisparr"} == {"whisparr", "privatequeue"}
+            assert media["recyclarr"] == "media-admins"
+            before = len(calls)
+            for path in ("/", "/web", "/web/"):
+                for role, code in [("", 302), ("admin", 403), ("media", 302)]:
+                    request(port, "plex", path, role, code, accept="text/html,application/xhtml+xml")
+            assert len(calls) == before
+            request(port, "plex", "/", "media", 200, accept="application/xml")
+            for path in ("/web/index.html", "/:/timeline", "/?query=1"):
+                request(port, "plex", path, "media", 200, accept="text/html")
+            assert len(calls) == before + 4
+            for name, grant in media.items():
+                before = len(calls)
+                request(port, name, "/", "", 302)
+                request(port, name, "/api/services", "", 401)
+                for denied in {"admin", "yes", "no", "error", *media_groups} - {grant}:
+                    request(port, name, "/", denied, 500 if denied == "error" else 403)
+                assert len(calls) == before
+                request(port, name, "/api/services", grant, 200, "POST")
+                assert len(calls) == before + 1
+                assert calls[-1]["Host"] == name + ".arbor.home.arpa"
+                assert not calls[-1].get("X-Authentik-Groups")
         for name in ([] if i else ["", host]) + apps:
             before = len(calls)
             request(port, name, "/", "", 302)

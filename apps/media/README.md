@@ -1,0 +1,146 @@
+# Arbor media on T320
+
+Run commands from the Arbor root on R640. Docker Compose runs on T320 over
+host-key-checked SSH. The media release does not change T320's Git checkout,
+run a host switch, publish a TCP port, claim Plex, or create user memberships.
+
+```sh
+apps/media/arbor-app build
+apps/media/arbor-app status
+apps/media/arbor-app deploy
+apps/media/arbor-app verify
+```
+
+Build renders the working tree locally. Deploy archives a clean Git commit,
+checks ancestry against the pending or current release, locks the dedicated
+project, checks both ZFS mounts and caches the exact linux/amd64 manifests
+in [images.json](images.json). The host pulls images. App processes have
+no network beyond their own loopback by default, including Plex, Jellyfin
+and metadata tools. Offline errors from update checks are expected.
+
+The first installation needs new Recyclarr credentials or a restore.
+After separate credential authorization, initialize once with
+`ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 'bash -s' < apps/media/init-recyclarr`.
+This generates an API key and a password for the local Recyclarr admin.
+It refuses to overwrite existing files. Without them, the other services
+start independently and deployment reports a pending release. Rerun deploy
+after initialization. Status and verify inspect pending releases first.
+The release host builds the [pinned TRaSH definitions](recyclarr-guides.nix)
+and stages them read-only with [offline settings](recyclarr-offline.yml).
+Recyclarr starts without fetching updates or contacting the managers.
+
+A release is selected under /var/lib/arbor-media/current only after the
+image, process, networking and HTTP checks succeed. A failed upgrade may
+leave running containers changed. Inspect status, commit a forward fix or
+revert, and deploy again. Never remove persistent data to retry an upgrade.
+Reapply the selected Git revision after a reboot if Docker started before
+the ZFS pools became available. Bind mounts refuse to create missing sources.
+
+## What Git rebuilds
+
+[compose.nix](compose.nix) defines every image, process, device, volume and
+network. [settings.nix](settings.nix) selects networking. [ports.nix](ports.nix)
+and [grants.nix](grants.nix) define the browser endpoints and group assignments.
+The release creates these new paths without importing any existing game
+or Jellyfin directories.
+
+| Storage | Purpose |
+| --- | --- |
+| /big/arbor-media/public | Household library and downloads, mounted together as /data in the managers |
+| /big/arbor-media/private | Separate Whisparr library and downloads, UID/GID 34761 |
+| /fast/arbor-media | Per-application databases, settings and caches |
+| /var/lib/arbor-media | Release records and protected Recyclarr credentials |
+
+T320 is the initial store. Leave `r640Library = false` until a dedicated
+R640 household media filesystem is provisioned and mounted on T320 at
+`/mnt/arbor-r640-media`. Verify its source and permissions with `findmnt`
+before enabling it in settings.nix. Deploy checks that it is a mount point.
+Plex, Jellyfin, Audiobookshelf, Kavita, Sonarr, Radarr, Lidarr, Bazarr and
+Tdarr then see it at `/data/r640`. Those services require redeployment
+after the filesystem is mounted on reboot. No private or queue container
+receives this mount.
+
+The two qBittorrent instances see different host directories at
+/data/downloads. SABnzbd also uses the household download directory.
+[queue-init.sh](queue-init.sh) converts image defaults to persistent paths
+and adds the precise SABnzbd hostname. [kometa.yml](kometa.yml) seeds the
+scheduler only on a fresh install. No indexers, media acquisitions,
+Plex claims, library scans or provider tokens are configured by this release.
+Application changes made in web UIs are runtime state. Keep new portable,
+non-secret defaults in Git and back up mutable state before upgrades.
+
+For a consistent encrypted backup of an already verified release, install
+age locally and run `apps/media/backup-state RECIPIENTS /secure/path/media.age`
+with a trusted age recipients file. This briefly stops the project, streams
+the app state over SSH, and restarts it with the same network dependencies.
+Run verify afterwards. Keep the library, VPN profiles and identity backups
+separate. The archive excludes transcode scratch space. Never commit secrets
+or decrypted archives.
+
+To recover on clean replacement storage, decrypt with age into a protected
+staging directory, inspect the saved media-revision file, then restore fast/arbor-media
+and var/lib/arbor-media/recyclarr-secrets as root with numeric ownership preserved.
+Restore the two library trees separately. Check out the recorded commit or
+a reviewed successor with both network switches off. Deploy and verify before
+restoring access. A fresh install without the archive starts with empty
+databases and does not recover accounts, tokens, watch history or UI edits.
+
+## Private HTTPS and sign-in
+
+[Access](access.nix) is enabled for the expanded Arbor CA certificate.
+For a new site without these names, set access to false in Git and install
+the T320 module first. Run `sudo arbor-media-certificate` there to
+stage a request under /var/lib/arbor-identity/media-enrollment. Follow the
+[offline signer procedure](../../docs/identity-recovery.md#renew-leaf-certificates)
+using this directory, preserving the current names and adding exactly the
+labels from ports.nix under arbor.home.arpa. Return signed.pem as root mode
+0600 to that same directory and rerun `sudo arbor-media-certificate`.
+The command verifies the existing CA, key, expanded names and expiration.
+The normal renewal timer still requires unchanged names.
+
+Run `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 'cd /var/lib/arbor-media/current && bash -s' < apps/media/test-sockets`
+to test actual backend responses with their routed Host headers. A Plex
+401 requires native sign-in. Enable access in Git and apply the normal
+guarded R640 and T320 switches from the same revision, R640 first.
+The [Homepage](https://arbor.home.arpa/) and Authentik link to each
+https://NAME.arbor.home.arpa gateway. Provisioning gives the existing
+built-in `akadmin` account every application group. Other users need explicit
+grants, including `arbor-homepage` for the dashboard. Sign out and back in
+after changing grants.
+Verify login redirects, denied users, authorized POSTs and logout before
+granting household access. Use a trusted operator for first-run setup.
+
+| Explicit Authentik group | Browser services |
+| --- | --- |
+| arbor-media | Plex, Jellyfin, Kavita, Audiobookshelf |
+| arbor-media-requests | Seerr |
+| arbor-media-admins | Sonarr, Radarr, Prowlarr, Bazarr, Lidarr, Recyclarr, qBittorrent, SABnzbd, Tautulli, Tdarr |
+| arbor-whisparr | Whisparr and privatequeue only |
+
+These gates use Authentik forward auth. Existing app logins still apply.
+Kometa is a scheduler. Plex native clients require Plex authentication and
+a separately planned reachable playback endpoint. None is published here.
+
+## VPN activation is a separate operation
+
+Keep both booleans false until the VPN has been selected and tested.
+The old Gluetun namespace pattern is implemented with two independent
+domains. There is no direct internet setting. With separate approval,
+provision root-owned mode 0600 custom WireGuard profiles using distinct
+keys and numeric endpoints on T320.
+
+| Switch | Required file | Scope |
+| --- | --- | --- |
+| downloads | /etc/arbor-media/gluetun.conf | Household apps and clients |
+| privateDownloads | /etc/arbor-media/gluetun-private.conf | Whisparr and privatequeue |
+
+Changing settings and deploying recreates network namespaces. Online apps
+share only their own domain's Gluetun namespace. Only the gateway receives
+NET_ADMIN and /dev/net/tun. Compose waits for gateway health. Docker's
+autonomous restart is off in VPN mode, so rerun deploy after a reboot.
+The shared loopback in each domain lets apps use one another's ports
+from ports.nix with application API keys. Keep app authentication enabled.
+Before adding sources, test tunnel exit IP, DNS, IPv6 and loss of tunnel
+using controlled endpoints. Verify that neither direct nor cross-domain
+connections succeed during failure. Return both switches to false and
+redeploy to restore isolation. Never enable the other domain as a fallback.

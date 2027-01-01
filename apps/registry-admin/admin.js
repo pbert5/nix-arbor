@@ -281,7 +281,7 @@ $("operation").onsubmit = async event => {
   finally { busy(false); }
 };
 function verify(challenge, label, target) {
-  const popup = window.open(auth + "/registry-verify/", "_blank", "popup,width=480,height=440");
+  const popup = window.open(auth + "/registry-verify/verify.html", "_blank", "popup,width=480,height=440");
   if (!popup) throw Error("Allow the Authentik verification window and try again.");
   return new Promise((resolve,reject) => {
     const stop = () => {

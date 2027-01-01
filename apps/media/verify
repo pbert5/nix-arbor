@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+echo "T320 media $(cat revision)"
+compose=(docker compose --env-file /dev/null -p arbor-media -f compose.json)
+if [[ $1 == status ]]; then
+  printf 'SERVICE\tSTATE\tHEALTH\tNETWORK\n'
+  "${compose[@]}" ps -a --format '{{.Service}}\t{{.State}}\t{{.Health}}\t{{.Networks}}'
+  exit
+fi
+check() {
+  local app=$1 mode=$2 cid pid expected port ns
+  cid=$("${compose[@]}" ps -q "$app")
+  [[ -n $cid ]] || { echo "$app is not running"; return 1; }
+  pid=$(docker inspect -f '{{.State.Pid}}' "$cid")
+  [[ $pid -gt 1 ]] || return 1
+  expected=$(jq -r --arg app "$app" '.services[$app].image' compose.json)
+  [[ $(docker inspect -f '{{.Image}}' "$cid") == "$(docker image inspect -f '{{.Id}}' "$expected")" ]] || return 1
+  ns=(nsenter -t "$pid" -n --)
+  if [[ $mode == none ]]; then
+    [[ $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$cid") == none ]] || return 1
+    [[ $("${ns[@]}" ip -o link show | awk '{print $2}') == lo: ]] || return 1
+    [[ -z $("${ns[@]}" ip route show) && -z $("${ns[@]}" ip -6 route show default) ]] || return 1
+  elif [[ $mode == service:* ]]; then
+    local gateway
+    gateway=$("${compose[@]}" ps -q "${mode#service:}")
+    [[ -n $gateway && $(docker inspect -f '{{.HostConfig.NetworkMode}}' "$cid") == "container:$gateway" ]] || return 1
+    [[ $(docker inspect -f '{{.State.Health.Status}}' "$gateway") == healthy ]] || return 1
+  else
+    [[ $app == gluetun || $app == gluetun-private ]] || return 1
+  fi
+  port=$(jq -r --arg app "$app" '.[$app] // empty' ports.json)
+  if [[ -n $port ]]; then
+    local code
+    code=$("${ns[@]}" curl -H "Host: $app.arbor.home.arpa" -H 'X-Forwarded-Proto: https' \
+    -H "X-Forwarded-Host: $app.arbor.home.arpa" -H 'X-Forwarded-Port: 443' \
+    -H 'X-Forwarded-For: 100.100.20.6' -H 'X-Real-IP: 100.100.20.6' --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$port/") || return 1
+    [[ $code =~ ^([23][0-9][0-9]|401)$ ]] || { echo "$app returned HTTP $code"; return 1; }
+  fi
+  echo "$app $mode OK"
+}
+failed=0
+while IFS=$'\t' read -r app mode; do
+  check "$app" "$mode" || { echo "FAILED $app" >&2; failed=1; }
+done < <(jq -r '.services|to_entries[]|[.key,.value.network_mode]|@tsv' compose.json)
+exit "$failed"

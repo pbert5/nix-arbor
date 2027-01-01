@@ -34,7 +34,10 @@ docker load -i "$image"
 tests/web-protection/smoke.sh /mypool/code/warhammer/integration/depot-lan/server.mjs "$overlay"
 ```
 
-## Coordinated rollout after approval
+## Coordinated rollout
+
+Follow the [default deployment rule](../AGENTS.md#deploy-requested-changes-by-default)
+and coordinate the LAN interruption with the relay operator.
 
 1. Activate the matching Arbor configuration on r640-0. Verify CrowdSec setup,
    nginx collection availability and the generated overlay at

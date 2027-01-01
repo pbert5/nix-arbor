@@ -27,10 +27,10 @@ paste the output into logs or chat. Use the value after the equals sign.
 
 The default web SSO switch runs `arbor-authentik-homepage.service`
 to provision Homepage, the `arbor-web.yaml` batch and the separate
-`arbor-annex.yaml` T320 gateway. It validates existing providers, preserves
-memberships and grants the [two existing web administrators](identity-enrollment.md#web-administrators)
-access to each new gateway once. Check all eight required outpost
-providers before inviting users. See [web application rollout](identity.md).
+`arbor-annex.yaml` T320 gateway. With [media](../apps/media/README.md)
+enabled it also applies `arbor-media.yaml`. Provisioning preserves existing
+memberships and grants every gateway to the [two existing web administrators](identity-enrollment.md#web-administrators).
+Check all configured outpost providers before inviting users. See [web application rollout](identity.md).
 
 Use the full web SSO profile for household accounts. The legacy
 `homepageOnly` profile provisions only the two Homepage gateways and skips

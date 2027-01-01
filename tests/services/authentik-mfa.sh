@@ -7,11 +7,12 @@ db_image=$(nix eval --raw "$containers.arbor-authentik-db.image")
 volumes=$(nix eval --json "$containers.arbor-authentik-worker.volumes")
 mounts=()
 while read -r volume; do
-  [[ $volume =~ ^/nix/store/[a-z0-9]+-arbor(-web|-annex)?.yaml:/blueprints/arbor(-web|-annex)?.yaml:ro$ ]]
+  [[ $volume =~ ^/nix/store/[a-z0-9]+-arbor(-web|-annex|-media)?.yaml:/blueprints/arbor(-web|-annex|-media)?.yaml:ro$ ]]
   test -f "${volume%%:*}" || { echo "Build the R640 blueprints before this test" >&2; exit 1; }
   mounts+=(-v "$volume")
 done < <(jq -r '.[] | select(contains(":/blueprints/"))' <<<"$volumes")
-[[ ${#mounts[@]} == 6 ]]
+[[ ${#mounts[@]} == 8 ]]
+export ARBOR_TEST_MEDIA=$(nix eval --json --file apps/media/grants.nix)
 lab="arbor-mfa-test-$$-$RANDOM"
 docker network create --internal "$lab" >/dev/null
 cleanup() {
@@ -53,10 +54,13 @@ done
   cat apps/authentik/{seed-users,passkeys,recovery,claims,oidc,authentik-homepage,account}.py
   echo 'environ["ARBOR_WEB_APPS"] = json.dumps({**json.loads(environ["ARBOR_WEB_APPS"]), "t320-0": "annex"})'
   echo 'bootstrap()'
+  echo 'environ["ARBOR_MEDIA_APPS"] = environ["ARBOR_TEST_MEDIA"]'
   echo 'bootstrap()'
+  echo 'bootstrap()'
+  cat tests/services/authentik-annex.py
   cat apps/authentik/check-admin.py
   cat tests/services/authentik-{claims,mfa,admin}.py
-} | docker exec -i -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \
+} | docker exec -i -e ARBOR_TEST_MEDIA -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \
   -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
   "$worker" ak shell 2>&1 | sed -n '/^PASS /p; /^  File "<string>"/p; /^AssertionError/p'
 
