@@ -56,6 +56,7 @@ done
   echo 'environ["ARBOR_MEDIA_APPS"] = environ["ARBOR_TEST_MEDIA"]'
   echo 'bootstrap()'
   echo 'bootstrap()'
+  cat tests/services/authentik-annex.py
   cat tests/services/authentik-{claims,mfa}.py
 } | docker exec -i -e ARBOR_TEST_MEDIA -e 'ARBOR_USERS={"synthetic":"Test","ash":"Ash","madeline":"Madeline"}' \
   -e 'ARBOR_WEB_APPS={"depot":"warhammer","launcher":"warhammer","munda":"warhammer","grafana":"grafana","romm":"romm"}' \
