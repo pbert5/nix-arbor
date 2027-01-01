@@ -125,6 +125,7 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
         conn.request(method, path, headers={"Accept": accept, "Cookie": cookie,
+                                          "X-Api-Key": "fixture", "X-Api-User": "3",
                                           "X-Arbor-Session": "1", "X-Arbor-Uid": "forged",
                                           "X-Arbor-Username": "forged", "X-Arbor-Groups": "forged", "X-Arbor-Subject": "forged",
                                           "X-Desktop-Uid": "forged", "X-Desktop-Grant": "1", "X-Desktop-Admin": "1",
@@ -508,6 +509,12 @@ try:
                 if name in ("tautulli", "recyclarr", "seerr"):
                     assert calls[-1]["Cookie"] == "native=" + name
                     request(port, name, "/_arbor/credentials", grant, 404)
+                    if name == "seerr":
+                        assert not calls[-1].get("X-Api-Key") and not calls[-1].get("X-Api-User")
+                        request(port, name, "/api/services", "all-apps", 200)
+                        assert calls[-1]["X-Api-Key"] == "fixture" and calls[-1]["X-Api-User"] == "3"
+                    else:
+                        assert calls[-1]["X-Api-Key"] == "fixture"
                 if name in ("jellyfin", "kavita", "audiobookshelf", "tdarr"):
                     request(port, name, "/_arbor/session", "admin", 403)
                     headers = request(port, name, "/_arbor/session", grant, 200)

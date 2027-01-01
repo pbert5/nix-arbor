@@ -306,7 +306,7 @@ let
                   proxy_set_header Cookie $backend_cookie;
                   ${lib.optionalString (name == "seerr") ''
                     proxy_set_header X-Api-Key $arbor_seerr_key;
-                    proxy_set_header X-Api-User "";
+                    proxy_set_header X-Api-User $arbor_seerr_api_user;
                   ''}
                   proxy_hide_header Set-Cookie;
                 ''}
@@ -357,6 +357,10 @@ in
       }
     ''}
     ${lib.optionalString (!central && media ? seerr) ''
+      map $arbor_seerr_key $arbor_seerr_api_user {
+        "" "";
+        default $http_x_api_user;
+      }
       map $arbor_groups $arbor_seerr_key {
         default "";
         "~(^|[|])arbor-media-admins([|]|$)" $http_x_api_key;

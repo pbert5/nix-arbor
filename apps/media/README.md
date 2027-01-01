@@ -1,8 +1,32 @@
 # Arbor media on T320
 
-Run commands from the Arbor root on R640. Docker Compose runs on T320 over
-host-key-checked SSH. The media release does not change T320's Git checkout,
-run a host switch, publish a TCP port, claim Plex, or create user memberships.
+The T320 NixOS switch runs `arbor-media-bootstrap.service` on boot and
+activation, including a switch to the same revision. It uses the Git-pinned
+Compose project, creates missing state, initializes each app and verifies the
+isolated processes and their actual proxy sockets. Keep R640's Authentik
+providers and T320's expanded certificate in place first.
+
+From a clean, committed Arbor checkout on R640 run the standard deployment.
+The controller verifies the active media revision is an ancestor before
+authorizing the exact transition. Reconcile the separately selected web
+release as ash on T320 from that same revision. A local
+`tools/machines/t320-0/switch` runs this reconciliation automatically.
+
+```sh
+tools/machines/deploy --check t320-0
+tools/machines/deploy t320-0
+# On T320 in the matching committed checkout
+tools/arbor/apps reconcile web
+tools/arbor/apps status web
+```
+
+On T320 use `sudo systemctl restart arbor-media-bootstrap` for repair.
+Check `systemctl status arbor-media-bootstrap` and
+`journalctl -u arbor-media-bootstrap` for the failed phase. Never wipe a
+database or rotate an existing account in order to retry a failed switch.
+
+The standalone media release commands also run from R640. Use a host
+switch for bootstrap, session issuer, proxy and socket changes.
 
 ```sh
 apps/media/arbor-app build
@@ -18,13 +42,10 @@ in [images.json](images.json). The host pulls images. App processes have
 no network beyond their own loopback by default, including Plex, Jellyfin
 and metadata tools. Offline errors from update checks are expected.
 
-The first installation needs new Recyclarr credentials or a restore.
-After separate credential authorization, initialize once with
-`ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0 'bash -s' < apps/media/init-recyclarr`.
-This generates an API key and a password for the local Recyclarr admin.
-It refuses to overwrite existing files. Without them, the other services
-start independently and deployment reports a pending release. Rerun deploy
-after initialization. Status and verify inspect pending releases first.
+A clean first deployment generates the protected Recyclarr API key and
+password and initializes the local app accounts. Restore those credentials
+alongside existing application state. Existing credentials and databases
+remain in place. A collision with an unmanaged account requires review.
 The release host builds the [pinned TRaSH definitions](recyclarr-guides.nix)
 and stages them read-only with [offline settings](recyclarr-offline.yml).
 Recyclarr starts without fetching updates or contacting the managers.
@@ -33,8 +54,7 @@ A release is selected under /var/lib/arbor-media/current only after the
 image, process, networking and HTTP checks succeed. A failed upgrade may
 leave running containers changed. Inspect status, commit a forward fix or
 revert, and deploy again. Never remove persistent data to retry an upgrade.
-Reapply the selected Git revision after a reboot if Docker started before
-the ZFS pools became available. Bind mounts refuse to create missing sources.
+The boot unit waits for Docker and ZFS and checks both pools. Bind mounts refuse to create missing sources.
 
 ## What Git rebuilds
 
@@ -50,6 +70,7 @@ or Jellyfin directories.
 | /big/arbor-media/private | Separate Whisparr library and downloads, UID/GID 34761 |
 | /fast/arbor-media | Per-application databases, settings and caches |
 | /var/lib/arbor-media | Release records and protected Recyclarr credentials |
+| /var/lib/arbor-media-identity | Generated native credentials and session ownership records |
 
 T320 is the initial store. Leave `r640Library = false` until a dedicated
 R640 household media filesystem is provisioned and mounted on T320 at
@@ -79,7 +100,7 @@ or decrypted archives.
 
 To recover on clean replacement storage, decrypt with age into a protected
 staging directory, inspect the saved media-revision file, then restore fast/arbor-media
-and var/lib/arbor-media/recyclarr-secrets as root with numeric ownership preserved.
+alongside var/lib/arbor-media/recyclarr-secrets and var/lib/arbor-media-identity as root with numeric ownership preserved.
 Restore the two library trees separately. Check out the recorded commit or
 a reviewed successor with both network switches off. Deploy and verify before
 restoring access. A fresh install without the archive starts with empty
@@ -117,8 +138,33 @@ granting household access. Use a trusted operator for first-run setup.
 | arbor-media-admins | Sonarr, Radarr, Prowlarr, Bazarr, Lidarr, Recyclarr, qBittorrent, SABnzbd, Tautulli, Tdarr |
 | arbor-whisparr | Whisparr and privatequeue only |
 
-These gates use Authentik forward auth. Existing app logins still apply.
-Kometa is a scheduler. Plex native clients require Plex authentication and
+## How browser sign-in works
+
+Authentik forward auth enforces the assigned group on every browser request.
+The session service listens only on an nginx-owned Unix socket and has no
+external network or Docker access. It uses the outpost's verified subject,
+username and grants. Native user creation and role reconciliation happen on
+access. Removing a grant closes the browser gateway once Authentik refreshes
+the session. Revoke active sessions for immediate removal. Native records
+remain for watch history. Preserve the identity state during recovery.
+
+- Jellyfin, Audiobookshelf and Kavita initialize empty libraries and receive
+  per-subject logins. A small same-origin script starts the native web client.
+  Seerr creates individual local users. An administrator needs both
+  `authentik Admins` and `arbor-media-admins` plus the relevant application
+  group. Seerr's initial Jellyfin handshake uses a temporary loopback-only
+  setup relay. Searches and continuing sync stay offline.
+- The managers use their external-auth mode. qBittorrent accepts the proxy
+  on isolated loopback. SABnzbd opens without the server wizard. Bazarr uses
+  the existing gateway. Tdarr, Recyclarr and Tautulli use native operator
+  sessions. These operator applications share administrative state within
+  their assigned group. Preserve separately configured local logins.
+- Plex needs its own account and online claim. Offline deployments report
+  an unclaimed server. Tautulli can open its dashboard but needs an authorized
+  Plex connection to monitor playback. Kometa is a scheduler that needs Plex
+  and TMDb credentials before it can run jobs.
+
+Plex native clients require Plex authentication and
 a separately planned reachable playback endpoint. None is published here.
 
 ## VPN activation is a separate operation
