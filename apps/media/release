@@ -15,6 +15,10 @@ for pool in big fast; do
   [[ $(findmnt -rn -M "/$pool" -t zfs -o SOURCE) == "$pool" ]] ||
     { echo "Missing $pool ZFS mount" >&2; exit 1; }
 done
+if jq -e '.r640Library' settings.json >/dev/null; then
+  mountpoint -q /mnt/arbor-r640-media ||
+    { echo 'Missing dedicated R640 library mount on T320' >&2; exit 1; }
+fi
 # Docker leaves an empty settings.yml mount point. An operator-supplied
 # settings file takes precedence over the offline default on redeploy.
 if [[ -d recyclarr-guides ]]; then
@@ -76,7 +80,8 @@ if [[ ! -e $state/kometa/config.yml && ! -L $state/kometa/config.yml ]]; then
   install -m 0600 -o 34760 -g 34760 kometa.yml "$state/kometa/config.yml"
 fi
 # Tear down old shared namespaces before a mode change. Never remove volumes.
-if [[ $current != absent ]] && ! cmp -s settings.json "$previous/settings.json"; then
+if [[ $current != absent ]] && ! cmp -s <(jq -c '[.downloads,.privateDownloads]' settings.json) \
+    <(jq -c '[.downloads,.privateDownloads]' "$previous/settings.json"); then
   docker compose --env-file /dev/null -p arbor-media -f "$previous/compose.json" down
 fi
 ln -s "${PWD##*/}" ../next.$$

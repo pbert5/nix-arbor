@@ -119,6 +119,19 @@ let
       private = name == "whisparr" || name == "privatequeue";
       uid = if private then "34761" else "34760";
       online = if private then privateDownloads else downloads;
+      useR640 =
+        settings.r640Library
+        && builtins.elem name [
+          "plex"
+          "jellyfin"
+          "audiobookshelf"
+          "kavita"
+          "sonarr"
+          "radarr"
+          "lidarr"
+          "bazarr"
+          "tdarr"
+        ];
       gateway = if private then "gluetun-private" else "gluetun";
     in
     (removeAttrs app [ "configPath" ])
@@ -126,7 +139,7 @@ let
       image = if name == "privatequeue" then images.qbittorrent else images.${name};
       network_mode = if online then "service:${gateway}" else "none";
       # Never let Docker restart clients independently of a healthy tunnel.
-      restart = if online then "no" else "unless-stopped";
+      restart = if online || useR640 then "no" else "unless-stopped";
       cap_drop = [ "NET_RAW" ];
       security_opt = [ "no-new-privileges:true" ];
       environment = {
@@ -136,7 +149,11 @@ let
         UMASK = "007";
       }
       // (app.environment or { });
-      volumes = [ (bind "${state}/${name}" (app.configPath or "/config")) ] ++ (app.volumes or [ ]);
+      volumes = [
+        (bind "${state}/${name}" (app.configPath or "/config"))
+      ]
+      ++ (app.volumes or [ ])
+      ++ (if useR640 then [ (bind "/mnt/arbor-r640-media" "/data/r640") ] else [ ]);
       logging = {
         driver = "local";
       };

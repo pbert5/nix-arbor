@@ -10,12 +10,12 @@ let
   };
   expected = builtins.attrNames (removeAttrs servicesByImage [ "gluetun" ]);
   check =
-    downloads: privateDownloads:
+    downloads: privateDownloads: r640Library:
     let
       inherit
         (render {
           settings = settings // {
-            inherit downloads privateDownloads;
+            inherit downloads privateDownloads r640Library;
           };
         })
         services
@@ -35,6 +35,16 @@ let
           v.bind.create_host_path == false
           && (
             (name == "recyclarr" && v.source == "/var/lib/arbor-media/recyclarr-secrets" && v.read_only)
+            || (
+              name == "recyclarr"
+              && !online
+              && (v.read_only or false)
+              && builtins.elem v.source [
+                "./recyclarr-guides"
+                "./recyclarr-offline.yml"
+              ]
+            )
+            || (r640Library && !private && v.source == "/mnt/arbor-r640-media" && v.target == "/data/r640")
             || lib.hasPrefix "${settings.state}/" v.source
             || lib.hasPrefix "${settings.data}/${if private then "private" else "public"}" v.source
           )
@@ -52,6 +62,8 @@ let
     in
     (services ? gluetun) == downloads
     && (services ? gluetun-private) == privateDownloads
+    && (lib.any (v: v.target == "/data/r640") services.plex.volumes) == r640Library
+    && (lib.any (v: v.target == "/arbor-guides") services.recyclarr.volumes) == (!downloads)
     && lib.all valid expected;
 in
 assert lib.all (ref: builtins.match ".+@sha256:[a-f0-9]{64}" ref != null) (
@@ -72,7 +84,15 @@ assert
     "privatequeue"
     "whisparr"
   ];
-assert check false false && check true false && check false true && check true true;
+assert lib.all
+  (
+    extra:
+    check false false extra && check true false extra && check false true extra && check true true extra
+  )
+  [
+    true
+    false
+  ];
 pkgs.runCommand "arbor-media" { } ''
   for script in ${../../apps/media}/{arbor-app,backup-state,init-recyclarr,release,verify,test-sockets,queue-init.sh}; do
     ${pkgs.bash}/bin/bash -n "$script"
