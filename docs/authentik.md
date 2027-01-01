@@ -27,8 +27,9 @@ paste the output into logs or chat. Use the value after the equals sign.
 
 The default web SSO switch runs `arbor-authentik-homepage.service`
 to provision Homepage, the `arbor-web.yaml` batch and the separate
-`arbor-annex.yaml` T320 gateway. It validates existing providers and
-preserves memberships. Check all eight required outpost
+`arbor-annex.yaml` T320 gateway. It validates existing providers, preserves
+memberships and grants the [two existing web administrators](identity-enrollment.md#web-administrators)
+access to each new gateway once. Check all eight required outpost
 providers before inviting users. See [web application rollout](identity.md).
 
 Use the full web SSO profile for household accounts. The legacy
@@ -105,7 +106,7 @@ Existing usernames, including disabled accounts, are skipped. Linux passwords,
 SSH keys and system privileges stay local. The existing verified email scope
 marks an initialized installation, including the earlier manual rollout.
 Subsequent runs validate the clients without reseeding deleted or renamed
-users, changing memberships, or replacing verified email claims. Restore
+users, restoring revoked grants or replacing verified email claims. Restore
 incomplete identity state from backup before retrying a failed check.
 
 Manage accounts and additional group grants in **Directory → Users**.
@@ -125,14 +126,15 @@ both clients and binds an exact address to an immutable UID. Review the
 existing accounts in both services. Revoke the claim before reassigning an
 address. Changing an address or reusing a username cannot transfer approval.
 
-For RomM or Grafana, use a personal Arbor account. The emergency administrator
-can still reach the gateway and use the application’s local password form.
-Native sign-in rejects `akadmin` and unverified accounts before the OAuth
-callback. A personal account with an existing verified UID and address retains
+For RomM or Grafana, each user needs an independently verified address to
+sign in through OIDC. Both pinned administrators can use the same verification
+procedure. Never approve `akadmin`'s default placeholder address or assign it
+someone else's address. Local password forms remain available behind the
+gateway. A personal account with an existing verified UID and address retains
 access if it also administers Authentik. Group grants still apply. Use the
 [personal administrator procedure](identity-enrollment.md#first-enrollment-for-an-existing-personal-administrator)
-only for first enrollment. Normal invitations and new address approvals
-remain unavailable for superusers. If a browser already has an administrator session, keep it open
+only for first enrollment. Ordinary invitations remain unavailable for
+superusers. If a browser already has an administrator session, keep it open
 for recovery and open the application in a separate private window. Complete
 personal account setup, confirm app membership, and verify the address using
 the procedure above. Never assign the administrator a household address.
@@ -146,8 +148,9 @@ callback, and requires its application group. Keep local recovery logins.
 * R640 enables `arbor.services.identity.grafanaOIDC` by default with the
   full web gateway. The switch installs the generated secret under
   `/var/lib/arbor-observability` and refuses to replace an existing mismatch.
-  Keep the initial password login for recovery. The Grafana button signs users in
-  as Viewer. Authentik administration does not grant Grafana administration.
+  Keep the initial password login for recovery. The Grafana profile includes
+  `arbor_web_admin` for role mapping. Only the two pinned, verified administrators
+  with current direct grants get a true value. Ordinary users remain Viewers.
   Check the redirect to /login/generic_oauth and verify dashboard permissions.
 * T320 enables `arbor.services.identity.rommOIDC` by default with the full web
   gateway. For a fresh installation set it to `false` first. Follow [RomM preparation](../config/machines/t320-0/README.md#romm-sign-in-through-authentik)

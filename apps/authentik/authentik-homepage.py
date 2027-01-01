@@ -15,6 +15,35 @@ from authentik.policies.models import PolicyBinding
 from authentik.providers.proxy.models import ProxyProvider
 
 
+def bootstrap_web_admins(groups):
+    # Only pin independently approved, direct human administrators. A newly
+    # seeded household user, a matching email or a renamed user is insufficient.
+    admins = Group.objects.select_for_update().get(name="authentik Admins", is_superuser=True)
+    key = "arbor/web-admins"
+    pins = admins.attributes.get(key, {})
+    changed = False
+    for name in ("ash", "akadmin"):
+        user = User.objects.select_for_update().filter(
+            username=name, type="internal", is_active=True).first()
+        if not user or not user.groups.filter(pk=admins.pk).exists():
+            continue
+        if User.objects.filter(username__iexact=name).count() != 1:
+            raise RuntimeError("Review ambiguous Arbor administrator name")
+        pin = pins.setdefault(name, {"uid": user.uid, "uuid": str(user.uuid), "grants": []})
+        if pin["uid"] != user.uid or pin["uuid"] != str(user.uuid):
+            raise RuntimeError("Review changed Arbor administrator identity")
+        # Each newly installed gate gets one grant. A later manual removal
+        # must survive reboots, repeated provisioning and application releases.
+        added = set(groups) - set(pin["grants"])
+        if added:
+            user.groups.add(*Group.objects.filter(name__in=added, is_superuser=False))
+            pin["grants"].extend(sorted(added))
+            changed = True
+    if changed:
+        admins.attributes[key] = pins
+        admins.save(update_fields=["attributes"])
+
+
 @transaction.atomic
 def bootstrap():
     settings = SystemSettings.objects.select_for_update().get(pk=True)
@@ -73,6 +102,7 @@ def bootstrap():
                 raise RuntimeError("Review elevated Arbor access groups")
         bootstrap_accounts()
         read_claims()
+        bootstrap_web_admins(groups.values())
     outpost.providers.add(*providers)
     href = origin + "/trust/"
     if not any(link.get("href") == href for link in settings.footer_links):
