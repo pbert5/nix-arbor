@@ -96,12 +96,12 @@ context = ssl.create_default_context(cafile="pki/ca.pem")
 Path("depot.conf").write_text('proxy_set_header X-Arbor-Proxy-Key "fixture";\n')
 
 
-def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None):
+def request(port, name, path, cookie, expected, method="GET", origin=None, contains=None, accept="*/*"):
     host = name + ".arbor.home.arpa" if name else "arbor.home.arpa"
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
         conn = http.client.HTTPSConnection(host, context=context)
         conn.sock = context.wrap_socket(raw, server_hostname=host)
-        conn.request(method, path, headers={"Cookie": cookie, "X-Arbor-Subject": "forged",
+        conn.request(method, path, headers={"Accept": accept, "Cookie": cookie, "X-Arbor-Subject": "forged",
                                           **({"Origin": origin} if origin else {}),
                                           "X-Authentik-Username": "forged", "X-Arbor-Admin": "forged",
                                           "X-Authentik-Groups": "arbor-annex|arbor-grafana|authentik Admins|arbor-whisparr", "X-Arbor-Proxy-Key": "forged"})
@@ -123,6 +123,8 @@ def request(port, name, path, cookie, expected, method="GET", origin=None, conta
             assert b"Trust Arbor on this device" in response.read()
         elif expected == 302 and name == "grafana" and path.startswith("/arbor/"):
             assert response.headers["Location"].endswith("/login?redirectTo=/d/arbor-registry")
+        elif expected == 302 and name == "plex" and cookie == "media":
+            assert response.headers["Location"] == "https://plex.arbor.home.arpa/web/index.html"
         elif expected == 302:
             assert response.headers["Location"].startswith(f"https://{host}/outpost.goauthentik.io/start?")
         conn.close()
@@ -411,6 +413,13 @@ try:
         if i and web:
             assert {name for name, group in media.items() if group == "whisparr"} == {"whisparr", "privatequeue"}
             assert media["recyclarr"] == "media-admins"
+            before = len(calls)
+            for role, code in [("", 302), ("admin", 403), ("media", 302)]:
+                request(port, "plex", "/", role, code, accept="text/html,application/xhtml+xml")
+            assert len(calls) == before
+            request(port, "plex", "/", "media", 200, accept="application/xml")
+            request(port, "plex", "/web/index.html", "media", 200, accept="text/html")
+            assert len(calls) == before + 2
             for name, grant in media.items():
                 before = len(calls)
                 request(port, name, "/", "", 302)
