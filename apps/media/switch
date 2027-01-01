@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Run the same locked release and checks on boot, switch and explicit repair.
+set -euo pipefail
+[[ $EUID == 0 && $(hostname -s) == t320-0 ]]
+umask 077
+payload=$1
+revision=$(cat "$payload/revision")
+[[ $revision =~ ^[a-f0-9]{40}$ ]] || { echo 'Media needs a committed flake revision' >&2; exit 1; }
+install -d -m0700 /var/lib/arbor-media
+cd /var/lib/arbor-media
+exec 9>lock
+flock -w 60 9
+old=absent
+if [[ -e pending ]]; then old=$(cat pending/revision); elif [[ -e current ]]; then old=$(cat current/revision); fi
+if [[ $old != absent && $old != "$revision" ]]; then
+  [[ $old =~ ^[a-f0-9]{40}$ ]]
+  if [[ ! -f transitions/$old-$revision ]]; then
+    runuser -u ash -- git -C /home/ash/nix-arbor merge-base --is-ancestor "$old" "$revision" ||
+      { echo 'Media ancestry unknown. Deploy from the clean controller checkout.' >&2; exit 1; }
+  fi
+fi
+stage=$(mktemp -d ./release.XXXXXXXX)
+# Keep relative guide mounts stable on repeated switches at the same revision.
+if [[ $old == "$revision" && ! -e pending && -e current ]]; then
+  rmdir "$stage"
+  stage=$(readlink current)
+  [[ $stage == release.* && $stage != */* && -d $stage && ! -L $stage ]]
+else
+  cp -R --no-preserve=mode,ownership "$payload/." "$stage/"
+fi
+cd "$stage"
+bash release "$old"

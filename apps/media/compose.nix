@@ -148,7 +148,8 @@ let
         PGID = uid;
         UMASK = "007";
       }
-      // (app.environment or { });
+      // (app.environment or { })
+      // (if name == "qbittorrent" || name == "privatequeue" then { ARBOR_OFFLINE = if online then "0" else "1"; } else {});
       volumes = [
         (bind "${state}/${name}" (app.configPath or "/config"))
       ]

@@ -6,8 +6,12 @@ umask 077
 dir=/var/lib/arbor-media
 install -d -m 0700 "$dir"
 cd "$dir"
-exec 9>lock
-flock -n 9
+if [[ ${1-} == --locked ]]; then
+  [[ /proc/$$/fd/9 -ef lock ]]
+else
+  exec 9>lock
+  flock -n 9
+fi
 [[ ! -e recyclarr-secrets && ! -L recyclarr-secrets ]] || { echo 'Existing credentials, refusing initialization' >&2; exit 1; }
 new=$(mktemp -d ./recyclarr.XXXXXXXX)
 for key in api password; do

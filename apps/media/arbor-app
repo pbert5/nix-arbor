@@ -48,7 +48,7 @@ stage_compose "$work"
 nix eval --json --file "$work/ports.nix" >"$work/ports.json"
 nix eval --json --file "$work/settings.nix" >"$work/settings.json"
 echo "$head" >"$work/revision"
-tar -C "$work" -cf - compose.json ports.json settings.json revision release verify images.json kometa.yml "${guides[@]}" |
+tar -C "$work" -cf - compose.json ports.json settings.json revision release verify init-recyclarr bootstrap images.json kometa.yml "${guides[@]}" |
   "${remote[@]}" "set -eu; umask 077; test \"\$(hostname -s)\" = t320-0
     install -d -m 0700 $state
     cd $state

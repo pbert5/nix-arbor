@@ -189,16 +189,65 @@ let
   mediaNames = map (name: "${name}.${zone}") (builtins.attrNames media);
   mediaSite =
     name: _:
+    let
+      library = builtins.elem name [ "audiobookshelf" "jellyfin" "kavita" ];
+      cookie = builtins.elem name [ "tautulli" "seerr" "recyclarr" ];
+      authorize = ''
+        auth_request /outpost.goauthentik.io/auth/nginx;
+        error_page 401 = @arbor_login;
+        auth_request_set $arbor_cookie $upstream_http_set_cookie;
+        auth_request_set $arbor_groups $upstream_http_x_authentik_groups;
+        auth_request_set $media_uid $upstream_http_x_authentik_uid;
+        auth_request_set $media_username $upstream_http_x_authentik_username;
+      '';
+      sessionProxy = {
+        proxyPass = "http://unix:/run/arbor-media-identity.sock";
+        recommendedProxySettings = false;
+        extraConfig = ''
+          internal;
+          proxy_method GET;
+          proxy_pass_request_headers off;
+          proxy_pass_request_body off;
+          proxy_set_header Content-Length "";
+          proxy_set_header X-Arbor-App ${name};
+          proxy_set_header X-Arbor-Original-URI $request_uri;
+          proxy_set_header X-Arbor-Uid $media_uid;
+          proxy_set_header X-Arbor-Username $media_username;
+          proxy_set_header X-Arbor-Groups $arbor_groups;
+          proxy_set_header X-Arbor-Session ${if cookie then "internal" else "$http_x_arbor_session"};
+          proxy_buffer_size 32k;
+          proxy_buffers 8 32k;
+          add_header Cache-Control "private, no-store" always;
+          add_header Set-Cookie $arbor_cookie always;
+          proxy_hide_header X-Arbor-Backend-Cookie;
+        '';
+      };
+    in
     lib.nameValuePair "${name}.${zone}" (
       tls
       // {
-        locations = protected // {
+        locations = protected
+        // lib.optionalAttrs cookie { "= /_arbor/credentials" = sessionProxy; }
+        // lib.optionalAttrs library {
+          "= /_arbor/session".extraConfig = ''
+            ${authorize}
+            root /dev/null;
+            try_files /absent $arbor_session_${name};
+          '';
+          "@media_session" = sessionProxy;
+          "= /_arbor/identity.js" = {
+            alias = "${../media/bootstrap/libraries.js}";
+            extraConfig = ''
+              ${authorize}
+              default_type application/javascript;
+              add_header Cache-Control "no-store" always;
+            '';
+          };
+        }
+        // {
           "/".extraConfig = ''
             client_max_body_size 0;
-            auth_request /outpost.goauthentik.io/auth/nginx;
-            error_page 401 = @arbor_login;
-            auth_request_set $arbor_cookie $upstream_http_set_cookie;
-            auth_request_set $arbor_groups $upstream_http_x_authentik_groups;
+            ${authorize}
             # try_files runs after auth_request. Only an exact outpost group can
             # select the socket, even when Authentik permits a superuser.
             root /dev/null;
@@ -211,6 +260,24 @@ let
             recommendedProxySettings = false;
             extraConfig = ''
               internal;
+              ${lib.optionalString library ''
+                proxy_set_header Accept-Encoding "";
+                proxy_hide_header ETag;
+                sub_filter '<head>' '<head><script src="/_arbor/identity.js"></script>';
+              ''}
+              ${lib.optionalString cookie ''
+                auth_request /_arbor/credentials;
+                auth_request_set $backend_cookie $upstream_http_x_arbor_backend_cookie;
+                proxy_set_header Cookie $backend_cookie;
+                proxy_set_header Authorization "";
+                proxy_set_header X-Api-Key "";
+                proxy_set_header X-Api-User "";
+                proxy_hide_header Set-Cookie;
+              ''}
+              ${lib.optionalString (name == "sabnzbd") ''
+                # A Usenet server is intentionally absent while downloads are off.
+                if ($request_uri = "/") { return 302 https://sabnzbd.${zone}/?skip_wizard=1; }
+              ''}
               ${lib.optionalString (name == "plex") ''
                 # Plex serves its authenticated API at / and the bundled UI here.
                 if ($arbor_plex_accept ~* text/html) { return 302 https://plex.${zone}/web/index.html; }
@@ -262,6 +329,12 @@ in
             default @arbor_denied;
             "~(^|[|])arbor-${group}([|]|$)" @media;
           }
+          ${lib.optionalString (builtins.elem name [ "jellyfin" "audiobookshelf" "kavita" ]) ''
+            map $arbor_groups $arbor_session_${name} {
+              default @arbor_denied;
+              "~(^|[|])arbor-${group}([|]|$)" @media_session;
+            }
+          ''}
         '') media
       )
     )}

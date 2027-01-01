@@ -5,7 +5,12 @@ set -eu
 if test -f /defaults/qBittorrent.conf; then
   mkdir -p /config/qBittorrent
   file=/config/qBittorrent/qBittorrent.conf
-  if ! test -f "$file"; then cp /defaults/qBittorrent.conf "$file"; fi
+  if ! test -f "$file"; then
+    cp /defaults/qBittorrent.conf "$file"
+    if test "${ARBOR_OFFLINE:-}" = 1; then
+      printf '%s\n' 'WebUI\LocalHostAuth=false' >>"$file"
+    fi
+  fi
   sed -i -E 's|^(Downloads\\SavePath=)/downloads/?$|\1/data/downloads/|;s|^(Session\\DefaultSavePath=)/downloads/?$|\1/data/downloads/|;s@^((Session|Downloads)\\TempPath=)/downloads/incomplete/?$@\1/data/downloads/incomplete/@' "$file"
 else
   file=/config/sabnzbd.ini
