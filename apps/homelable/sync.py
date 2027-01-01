@@ -82,41 +82,54 @@ def graph(design, hosts, links):
         title = host.upper()
         if record["stale"]:
             title += "   ·   stale " + ", ".join(record["stale"])
-        zone = node([host], "groupRect", title, index * 1510, 0, color, width=1460)
+        zone = node([host], "groupRect", title, index * 1660, 0, color, width=1610)
         zone["custom_colors"].update(background=["#10243a", "#251c39"][index],
-                                      text_color=color, border_width=3, text_size=24)
+                                      text_color=color, border_width=3, text_size=32)
         parent = zone["id"]
         node([host, "services"], "server", "Host services", 35, 75, color,
              parent_id=parent, services=list(map(service, links[host]["host"])), width=275)
-        y = 300
+        y = 280
         for engine, containers in record["data"].items():
             # Each container appears once, beside its first network. Dashed
             # edges show additional memberships within this engine and host.
-            nets = sorted({n for c in containers.values() for n in c["networks"]})
-            for network in nets:
+            networks = {n: [] for c in containers.values() for n in c["networks"]}
+            for name, facts in sorted(containers.items()):
+                networks[min(facts["networks"])].append(name)
+            # Pair small networks so a host with many Compose projects stays compact.
+            paired = False
+            for network, members in sorted(networks.items(), key=lambda pair: (-len(pair[1]), pair[0])):
+                small = len(members) <= 1
+                x = 825 if paired else 35
                 key = [host, engine, "network", network]
-                node(key, "switch", network, 35, y, color, parent_id=parent, width=275,
-                     left_handles=1, right_handles=1,
-                     properties=[prop("Engine", engine)])
-                members = sorted(k for k, c in containers.items() if min(c["networks"]) == network)
+                isolated = network == "none"
+                node(key, "generic" if isolated else "switch",
+                     "Networking disabled" if isolated else network, x, y, color,
+                     parent_id=parent, width=275, left_handles=1, right_handles=1,
+                     properties=[prop("Engine", engine), prop("Containers", str(sum(network in c["networks"] for c in containers.values())))])
                 for i, name in enumerate(members):
                     facts = containers[name]
                     state = "stale" if engine in record["stale"] else facts["state"]
                     accent = {"running": "#34d399", "stale": "#94a3b8"}.get(state, "#fb923c")
                     container = node([host, engine, "container", name], "docker_container",
-                                     name, 390 + (i % 3) * 355, y + 65 + (i // 3) * 225,
-                                     accent, parent_id=parent, width=310, left_handles=1,
+                                     name, x + 315 + (i % 4) * 310, y + (0 if small else 55) + (i // 4) * 205,
+                                     accent, parent_id=parent, width=285, left_handles=1,
                                      properties=[prop("State", state), prop("Engine", engine)] +
-                                     [prop(n, ip or "attached") for n, ip in sorted(facts["networks"].items())],
+                                     [prop(n, ip or ("isolated" if n == "none" else "attached")) for n, ip in sorted(facts["networks"].items())],
                                      services=list(map(service, links[host][engine].get(name, []))))
-                    for net, ip in sorted(facts["networks"].items()):
+                    for net in sorted(facts["networks"]):
+                        if net == "none":
+                            continue
                         source = uid(host, engine, "network", net)
                         target = container["id"]
                         edges.append(dict(id=uid(source, target), source=source, target=target,
-                                          type="ethernet", source_handle="right", target_handle="top",
+                                          type="ethernet", source_handle="right", target_handle="left" if small else "top",
                                           label=None if net == network else net, custom_color=color,
                                           line_style="solid" if net == network else "dashed"))
-                y += max(1, (len(members) + 2) // 3) * 225 + 95
+                paired = small and not paired
+                if not paired:
+                    y += 205 if small else ((len(members) + 3) // 4) * 205 + 65
+            if paired:
+                y += 205
         zone["height"] = y + 25
     return dict(nodes=nodes, edges=edges)
 
