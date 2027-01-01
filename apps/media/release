@@ -6,6 +6,7 @@ for tool in bash docker jq ip curl nsenter python3 systemctl findmnt mountpoint;
   command -v "$tool" >/dev/null || { echo "Missing media runtime tool: $tool" >&2; exit 1; }
 done
 [[ $EUID == 0 && $(hostname -s) == t320-0 && $PWD == /var/lib/arbor-media/release.* ]]
+python3 -B bootstrap/preferences.py validate
 current=absent
 previous=../current
 if [[ -e ../pending ]]; then previous=../pending; fi
@@ -93,6 +94,7 @@ mv -Tf ../next.$$ ../pending
 install -d -o arbor-media-identity -g arbor-media-identity -m0700 /var/lib/arbor-media-identity
 python3 -B bootstrap/manage.py prepare
 "${compose[@]}" up -d --no-build --pull never
+restored=0
 for _ in {1..24}; do
   if bash verify verify >checks.log 2>&1; then
     # Drop relays still pinned to old namespaces, leaving listen sockets in place.
@@ -107,6 +109,20 @@ for _ in {1..24}; do
       fi
     done < <(jq -r 'keys[]' ports.json)
     python3 -B bootstrap/manage.py provision
+    # Fresh apps generate their own files on first start. If preferences
+    # require a stop, start them again and recheck the new sockets and state.
+    if ! (( restored )); then
+      result=0
+      python3 -B bootstrap/preferences.py apply || result=$?
+      if (( result )); then
+        "${compose[@]}" up -d --no-build --pull never
+        (( result == 10 )) || exit "$result"
+        restored=1
+        continue
+      fi
+    else
+      python3 -B bootstrap/preferences.py finish
+    fi
     while read -r app; do
       route=/
       if [[ $app == plex ]]; then route=/web/index.html; fi

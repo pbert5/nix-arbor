@@ -4,10 +4,29 @@ cd "$(dirname "$0")"
 remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0)
 state=/var/lib/arbor-media
 case ${1-} in
+  config-export|config-diff|config-capture)
+    python=(python3)
+    if ! command -v python3 >/dev/null; then
+      python=(nix shell --no-write-lock-file --inputs-from ../.. nixpkgs#python3 --command python3)
+    fi
+    snapshot=$("${remote[@]}" 'bash -s' <<'REMOTE'
+set -euo pipefail
+cd /var/lib/arbor-media
+exec 9>lock
+flock -n 9
+[[ $(hostname -s) == t320-0 && ! -e pending ]]
+cd current
+jq -e 'all(.services[]; .network_mode == "none")' compose.json >/dev/null
+bash verify verify >/dev/null
+python3 -B bootstrap/preferences.py export
+REMOTE
+    )
+    "${python[@]}" -B bootstrap/preferences.py "$1" <<<"$snapshot"
+    exit ;;
   status|verify)
     exec "${remote[@]}" "cd $state && { if test -e pending; then echo 'Deployment pending verification' >&2; cd pending; else cd current; fi; } && bash verify '$1'" ;;
   build|deploy) ;;
-  *) echo 'Usage: apps/media/arbor-app build|deploy|status|verify' >&2; exit 2 ;;
+  *) echo 'Usage: apps/media/arbor-app build|deploy|status|verify|config-export|config-diff|config-capture' >&2; exit 2 ;;
 esac
 render() {
   nix eval --json --file "$1/compose.nix" --apply 'f: f {}'

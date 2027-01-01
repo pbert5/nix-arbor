@@ -1,0 +1,116 @@
+{
+  "apps": {
+    "audiobookshelf": {
+      "bookshelfView": 1,
+      "homeBookshelfView": 1,
+      "sortingIgnorePrefix": false
+    },
+    "bazarr": {
+      "page_size": 25,
+      "theme": "auto"
+    },
+    "jellyfin": {
+      "DisplaySpecialsWithinSeasons": true,
+      "EnableFolderView": false,
+      "EnableGroupingMoviesIntoCollections": false,
+      "EnableGroupingShowsIntoCollections": false,
+      "MinResumeDurationSeconds": 300
+    },
+    "kavita": {
+      "coverImageSize": 1,
+      "pdfRenderResolution": 1
+    },
+    "kometa": {
+      "run_order": "operations,metadata,collections,overlays"
+    },
+    "lidarr": {
+      "copyUsingHardlinks": true,
+      "enableColorImpairedMode": false,
+      "enableMediaInfo": true,
+      "firstDayOfWeek": 0,
+      "renameTracks": false,
+      "replaceIllegalCharacters": true,
+      "showRelativeDates": true,
+      "theme": "auto"
+    },
+    "plex": {
+      "TranscoderQuality": "default",
+      "TranscoderThrottleBuffer": "default"
+    },
+    "privatequeue": {
+      "confirm_remove_all_tags": true,
+      "confirm_remove_tracker_from_all_torrents": true,
+      "confirm_torrent_deletion": true,
+      "confirm_torrent_recheck": true,
+      "refresh_interval": 1500
+    },
+    "prowlarr": {
+      "enableColorImpairedMode": false,
+      "firstDayOfWeek": 0,
+      "showRelativeDates": true,
+      "theme": "auto"
+    },
+    "qbittorrent": {
+      "confirm_remove_all_tags": true,
+      "confirm_remove_tracker_from_all_torrents": true,
+      "confirm_torrent_deletion": true,
+      "confirm_torrent_recheck": true,
+      "refresh_interval": 1500
+    },
+    "radarr": {
+      "copyUsingHardlinks": true,
+      "enableColorImpairedMode": false,
+      "enableMediaInfo": true,
+      "firstDayOfWeek": 0,
+      "renameMovies": false,
+      "replaceIllegalCharacters": true,
+      "showRelativeDates": true,
+      "theme": "auto"
+    },
+    "sabnzbd": {
+      "history_limit": 10,
+      "queue_limit": 20,
+      "web_color": "Auto"
+    },
+    "seerr": {
+      "hideAvailable": false,
+      "hideBlocklisted": false,
+      "hideRequested": false
+    },
+    "sonarr": {
+      "copyUsingHardlinks": true,
+      "enableColorImpairedMode": false,
+      "enableMediaInfo": true,
+      "firstDayOfWeek": 0,
+      "renameEpisodes": false,
+      "replaceIllegalCharacters": true,
+      "showRelativeDates": true,
+      "theme": "auto"
+    },
+    "tautulli": {
+      "date_format": "YYYY-MM-DD",
+      "group_history_tables": true,
+      "history_table_activity": true,
+      "home_refresh_interval": 10,
+      "show_advanced_settings": false,
+      "time_format": "HH:mm",
+      "week_start_monday": false
+    },
+    "tdarr": {
+      "logLevel": "INFO",
+      "maxLogSizeMB": 10
+    },
+    "whisparr": {
+      "copyUsingHardlinks": true,
+      "enableColorImpairedMode": false,
+      "enableMediaInfo": true,
+      "firstDayOfWeek": 0,
+      "renameMovies": false,
+      "renameScenes": false,
+      "replaceIllegalCharacters": true,
+      "showRelativeDates": true,
+      "theme": "auto"
+    }
+  },
+  "version": 1
+}
