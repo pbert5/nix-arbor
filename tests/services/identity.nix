@@ -207,7 +207,7 @@ assert lib.hasInfix (builtins.unsafeDiscardStringContext (
   toString dashboard.system.build.arborAuthentikBootstrap
 )) dashboard.systemd.services.arbor-authentik-homepage.script;
 assert oauth.enabled && oauth.validate_id_token && oauth.use_pkce && !oauth.auto_login;
-assert oauth.role_attribute_path == "\"'Viewer'\"";
+assert oauth.role_attribute_path == "\"arbor_web_admin == `true` && 'GrafanaAdmin' || 'Viewer'\"";
 assert oauth.jwk_set_url == "https://auth.arbor.home.arpa/application/o/grafana/jwks/";
 assert oauth.client_secret == "$__file{/run/credentials/grafana.service/oidc-secret}";
 assert builtins.elem "oidc-secret:/var/lib/arbor-observability/grafana-oidc-secret"
@@ -291,6 +291,6 @@ pkgs.runCommand "arbor-identity"
     python3 ${./trust-ca.py} ${../../tools/arbor}/trust-ca
     python3 ${./identity.py} ${fixtures}
     python3 ${./identity.py} ${staged} homepage-only
-    python3 ${./identity.py} ${web} web
+    PYTHONPATH=${../../apps/registry-admin} python3 ${./identity.py} ${web} web
     touch "$out"
   ''

@@ -1,13 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 mode=$1
 shift
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  echo "Usage: tools/arbor/tuis/$mode [Manager TUI options]"
-  echo 'Uses the root flake locked packages. Explorer evaluates local machine inventory; Admin uses the local Registry adapter.'
+  echo "Usage: tools/arbor/tuis/$mode [options]"
+  echo 'Installed commands use the packaged machine inventory and fixed Registry adapter.'
+  echo 'Use admin-demo or explorer-demo for a fictional session.'
   exit 0
 fi
+case $mode in
+  admin|admin-registry|explorer|admin-demo|explorer-demo) ;;
+  *) echo "Unknown TUI: $mode" >&2; exit 2 ;;
+esac
+if [[ $mode == admin-registry ]]; then
+  args=("$@")
+  while (( ${#args[@]} )); do
+    case ${args[0]} in
+      --overrides)
+        (( ${#args[@]} >= 2 )) || { echo 'admin-registry: --overrides requires a path' >&2; exit 2; }
+        args=("${args[@]:2}") ;;
+      --overrides=*) args=("${args[@]:1}") ;;
+      *) echo 'admin-registry: only --overrides is supported' >&2; exit 2 ;;
+    esac
+  done
+fi
+if [[ -x /run/current-system/sw/bin/arbor-$mode ]]; then
+  exec "/run/current-system/sw/bin/arbor-$mode" "$@"
+fi
+root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 flake_ref=${root//%/%25}
 flake_ref=${flake_ref//\?/%3F}
 flake_ref=${flake_ref//\#/%23}
@@ -34,14 +54,6 @@ case $mode in
       '(builtins.getFlake (builtins.getEnv "NIX_ARBOR_TOOLS_FLAKE")).inputs.arbor-registry.packages.${builtins.currentSystem}.arbor-registry-runtime')
     adapter=$registry/bin/arbor-registry-manager-adapter
     if [[ $mode == admin-registry ]]; then
-      args=("$@")
-      while (( ${#args[@]} )); do
-        case ${args[0]} in
-          --overrides) (( ${#args[@]} >= 2 )) || { echo 'admin-registry: --overrides requires a path' >&2; exit 2; }; args=("${args[@]:2}") ;;
-          --overrides=*) args=("${args[@]:1}") ;;
-          *) echo 'admin-registry: only --overrides is supported' >&2; exit 2 ;;
-        esac
-      done
       sudo_path=$(command -v sudo)
       "$sudo_path" -v -u arbor-registry
       wrapper_dir=$(mktemp -d)

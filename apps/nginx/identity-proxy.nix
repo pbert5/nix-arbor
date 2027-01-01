@@ -6,6 +6,7 @@
   dashboards,
   homepageOnly ? false,
   webSSO ? false,
+  registryAdmin ? false,
   media ? { },
 }:
 let
@@ -16,11 +17,13 @@ let
     infrastructure
     ;
   central = host == services.auth.host;
+  registry = import ./registry-admin.nix;
   portal = import ./portal.nix {
     inherit
       lib
       snapshot
       dashboards
+      registryAdmin
       media
       webSSO
       central
@@ -64,6 +67,8 @@ let
       extraConfig = ''
         ${headers}
         proxy_set_header X-Original-URL $arbor_original;
+        proxy_set_header X-Arbor-Approval "";
+        proxy_set_header X-Arbor-Window "";
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_buffer_size 32k;
@@ -164,6 +169,7 @@ let
           '';
         };
       }
+      // lib.optionalAttrs (registryAdmin && name == "auth") registry.auth
       // lib.optionalAttrs gated protected
       // lib.optionalAttrs (name == "home") portal.locations
       // lib.optionalAttrs (name == "auth") (
@@ -441,7 +447,9 @@ in
           home
           // {
             locations =
-              home.locations // lib.optionalAttrs (central && webSSO) (import ./desktop.nix { inherit zone; });
+              home.locations
+              // lib.optionalAttrs registryAdmin registry.home
+              // lib.optionalAttrs (central && webSSO) (import ./desktop.nix { inherit zone; });
           }
         else
           tls // { locations."/".return = 404; };

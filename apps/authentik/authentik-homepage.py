@@ -15,6 +15,37 @@ from authentik.policies.models import PolicyBinding
 from authentik.providers.proxy.models import ProxyProvider
 
 
+def bootstrap_web_admins(groups):
+    # Only pin independently approved, direct human administrators. A newly
+    # seeded household user, a matching email or a renamed user is insufficient.
+    admins = Group.objects.select_for_update().get(name="authentik Admins", is_superuser=True)
+    key = "arbor/web-admins"
+    pins = admins.attributes.get(key, {})
+    changed = False
+    for name in ("ash", "akadmin"):
+        user = User.objects.select_for_update().filter(
+            username=name, type="internal", is_active=True).first()
+        if not user or not user.groups.filter(pk=admins.pk).exists():
+            continue
+        if User.objects.filter(username__iexact=name).count() != 1:
+            raise RuntimeError("Review ambiguous Arbor administrator name")
+        pin = pins.setdefault(name, {"uid": user.uid, "uuid": str(user.uuid), "grants": []})
+        if pin["uid"] != user.uid or pin["uuid"] != str(user.uuid):
+            raise RuntimeError("Review changed Arbor administrator identity")
+        # Both existing owners retain access to all installed gateways.
+        # Removing the direct administrator role stops future grants.
+        available = set(groups)
+        missing = available - set(user.groups.values_list("name", flat=True))
+        if missing:
+            user.groups.add(*Group.objects.filter(name__in=missing, is_superuser=False))
+        if available - set(pin["grants"]):
+            pin["grants"] = sorted(set(pin["grants"]) | available)
+            changed = True
+    if changed:
+        admins.attributes[key] = pins
+        admins.save(update_fields=["attributes"])
+
+
 @transaction.atomic
 def bootstrap():
     settings = SystemSettings.objects.select_for_update().get(pk=True)
@@ -88,14 +119,14 @@ def bootstrap():
             if (cohort.is_superuser or cohort.roles.exists()
                     or cohort.parents.exclude(name__in=set(groups.values())).exists()):
                 raise RuntimeError("Review elevated Arbor access groups")
-        # Only the existing built-in internal administrator receives every
-        # application group. Never infer privileges from arbitrary usernames.
+        # Preserve the built-in administrator recovery grant. Validate the
+        # pinned identity inside this transaction before any changes commit.
         admin = User.objects.select_for_update().get(username="akadmin", type="internal", is_active=True)
         if not admin.groups.filter(name="authentik Admins", is_superuser=True).exists():
             raise RuntimeError("Review built-in administrator identity")
-        admin.groups.add(*Group.objects.filter(name__in=set(groups.values()), is_superuser=False))
         bootstrap_accounts()
         read_claims()
+        bootstrap_web_admins(groups.values())
     outpost.providers.add(*providers)
     href = origin + "/trust/"
     if not any(link.get("href") == href for link in settings.footer_links):

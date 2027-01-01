@@ -161,8 +161,19 @@ let
     ../apps/jenkins/jenkins.nix
   ];
   arborParticipant = [
+    ../apps/registry-admin
     inputs.arbor-registry.nixosModules.default
-    inputs.arbor-registry.nixosModules.service-contract
+    # The Bao profile supplies its matching service contract exactly once.
+    ({ machine, ... }: {
+      imports = [
+        (
+          if machine.name == "r640-0" && inputs.self.nixosModules ? arborBaoDelivery then
+            ../modules/profiles/r640-bao.nix
+          else
+            inputs.arbor-registry.nixosModules.service-contract
+        )
+      ];
+    })
     (
       { lib, ... }:
       {

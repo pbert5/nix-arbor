@@ -48,6 +48,7 @@
 [data-name="Git-annex · r640-0"] { --accent: #79baff; }
 [data-name="Git-annex · t320-0"] { --accent: #ffab75; }
 [data-name="Authentik administration"] { --accent: #ff9d8a; }
+[data-name="Manage Registry"] { --accent: #76eadc; }
 [data-name="Manage users"] { --accent: #c6a4ff; }
 
 .service .service-card, #arbor-apps > div > * {

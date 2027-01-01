@@ -6,16 +6,17 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797627295,
-        "narHash": "sha256-aKIVURZq09V4pLOX1L+/Wqsc4el37jHA7Mnv993xEPc=",
+        "lastModified": 1797662393,
+        "narHash": "sha256-xB3dbfqKqkT0qVd+S/aWUCzSh9CVKl/4iROf4eSza3g=",
         "owner": "pbert5",
         "repo": "arbor-manager",
-        "rev": "3ed1e13e567a6e0f863b8dcf472dca98f149c3d5",
+        "rev": "5f7e3d87ae2d169fa04ed33bc555d97beb58dfb1",
         "type": "github"
       },
       "original": {
         "owner": "pbert5",
         "repo": "arbor-manager",
+        "rev": "5f7e3d87ae2d169fa04ed33bc555d97beb58dfb1",
         "type": "github"
       }
     },
@@ -95,17 +96,17 @@
         "systemd-vaultd": "systemd-vaultd"
       },
       "locked": {
-        "lastModified": 1797627290,
-        "narHash": "sha256-qoUDmKc3kYdQBI8BpD4Q8o0NAc8/58N5wOEAuF2rayg=",
+        "lastModified": 1797664417,
+        "narHash": "sha256-F4WL3Iz2hq5fOEzFVuKR61J9YaWFq9oKnPLkEK0CB/Q=",
         "owner": "pbert5",
         "repo": "arbor-registry",
-        "rev": "816befee87ac8abde6746491579c121b5690c400",
+        "rev": "4729ef26f99c826e8c915217c9d2ae3ff279e72b",
         "type": "github"
       },
       "original": {
         "owner": "pbert5",
         "repo": "arbor-registry",
-        "rev": "816befee87ac8abde6746491579c121b5690c400",
+        "rev": "4729ef26f99c826e8c915217c9d2ae3ff279e72b",
         "type": "github"
       }
     },

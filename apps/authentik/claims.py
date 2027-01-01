@@ -29,11 +29,20 @@ def read_claims():
     return mapping, verified
 
 
+def pinned_web_admin(user):
+    if user.username not in ("ash", "akadmin") or user.type != "internal" or not user.is_active:
+        return False
+    group = user.groups.filter(name="authentik Admins", is_superuser=True).first()
+    pin = group and group.attributes.get("arbor/web-admins", {}).get(user.username)
+    return bool(pin and pin["uid"] == user.uid and pin["uuid"] == str(user.uuid))
+
+
 def edit_claim(user, approve):
     mapping, verified = read_claims()
     if approve:
         validate_email(user.email)
-        if (not user.is_active or user.is_superuser
+        if (not user.is_active or (user.is_superuser and not pinned_web_admin(user))
+                or user.email.casefold() == "root@example.com"
                 or User.objects.filter(email__iexact=user.email).count() != 1
                 or any(value.casefold() == user.email.casefold() and uid != user.uid
                        for uid, value in verified.items())):

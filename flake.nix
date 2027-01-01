@@ -31,10 +31,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
-    arbor-manager.url = "github:pbert5/arbor-manager";
+    arbor-manager.url = "github:pbert5/arbor-manager/5f7e3d87ae2d169fa04ed33bc555d97beb58dfb1";
     arbor-observability.url = "path:./components/arbor-observability";
     arbor-observability.inputs.nixpkgs.follows = "nixpkgs";
-    arbor-registry.url = "github:pbert5/arbor-registry/816befee87ac8abde6746491579c121b5690c400";
+    arbor-registry.url = "github:pbert5/arbor-registry/4729ef26f99c826e8c915217c9d2ae3ff279e72b";
     arbor-network-manager.url = "github:pbert5/arbor-network-manager";
     yggdrasil-private.url = "git+https://github.com/pbert5/yggdrasil-private.git?ref=main";
   };
@@ -50,6 +50,7 @@
       imports = [
         ./modules/devshell.nix
         ./modules/checks.nix
+        ./modules/bao-integration.nix
         ./modules/apps.nix
         ./modules/deploy.nix
         ./modules/components.nix

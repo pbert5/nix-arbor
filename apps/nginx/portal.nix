@@ -7,6 +7,7 @@
   webSSO,
   media ? { },
   central,
+  registryAdmin ? false,
   pkgs,
   host,
 }:
@@ -53,6 +54,11 @@ let
           href = services.auth.url + "/if/admin/identity/users";
         }
       ]
+      ++ lib.optional registryAdmin {
+        name = "Manage Registry";
+        href = "https://${snapshot.zone}/registry-admin/";
+        description = "Nodes, credentials and access";
+      }
       ++ lib.mapAttrsToList (name: home: {
         inherit name;
         href = home.url;

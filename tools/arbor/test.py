@@ -32,6 +32,10 @@ class Handler(socketserver.StreamRequestHandler):
 
 assert "machine inventory" in run("tui", "--help")
 assert "Registry adapter" in run("admin", "--help")
+assert "packaged machine inventory" in run("tuis/explorer", "--help")
+assert "fictional session" in run("tuis/admin-demo", "--help")
+for option in ("--config=/tmp/untrusted", "--runtime-executable=/tmp/untrusted", "--demo"):
+    assert "only --overrides" in run("tuis/admin-registry", option, ok=False)
 
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
@@ -65,9 +69,11 @@ with tempfile.TemporaryDirectory() as tmp:
     file.write_text(json.dumps(snapshot))
     assert "snapshotDigest does not match" in run("snapshot", "--snapshot", file, ok=False)
     assert "Usage:" in run("plan", "--help")
+
+
 # Use the real locked Manager with a fake sudo and Registry adapter. This
 # verifies its cleared child environment, request stdin and --config forwarding.
-with tempfile.TemporaryDirectory() as tmp:
+def test_checkout_adapter(tmp):
     path = Path(tmp)
     bindir = path / "bin"
     bindir.mkdir()
@@ -103,5 +109,9 @@ printf '%s\n' '{"format":"arbor-manager/runtime-response","version":1,"status":"
                                   text=True, capture_output=True, cwd="/tmp", env=env)
         assert rejected.returncode != 0 and "only --overrides" in rejected.stderr
     assert log.read_text().splitlines() == ["auth", "adapter"]
+
+if not Path("/run/current-system/sw/bin/arbor-admin-registry").exists():
+    with tempfile.TemporaryDirectory() as tmp:
+        test_checkout_adapter(tmp)
 
 print("Arbor tools: all checks passed")
