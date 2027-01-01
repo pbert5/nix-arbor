@@ -47,6 +47,24 @@ case $target in
         incomplete+=("$service")
       fi
     done
+    # The host commissions Homelable. Check its selected origin after the
+    # web releases have settled, independently of the shared nginx probe.
+    if [[ $action == reconcile || $action == status ]]; then
+      inventory=/etc/arbor/services/inventory.json
+      if [[ -r $inventory ]] && jq -e --arg host "$(hostname -s)" \
+          '.services.homelable.host == $host' "$inventory" >/dev/null; then
+        origin=$(jq -er '.services.homelable.url' "$inventory")
+        address=$(jq -er '.hosts[.services.homelable.host]' "$inventory")
+        if response=$(curl --noproxy '*' --max-time 5 -sS --cacert /var/lib/arbor-identity/ca.pem \
+             --connect-to "::$address:" -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/") &&
+           [[ $response == "302 $origin/outpost.goauthentik.io/start?"* ]]; then
+          echo "Homelable sign-in ready at $origin/"
+        else
+          echo "Homelable sign-in unavailable at $origin/" >&2
+          incomplete+=(homelable)
+        fi
+      fi
+    fi
     if (( ${#incomplete[@]} )); then
       fail "web $action incomplete for ${incomplete[*]}"
     fi
