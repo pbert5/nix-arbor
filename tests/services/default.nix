@@ -107,6 +107,7 @@ pkgs.runCommand "arbor-services"
       nginx
       homepage-dashboard
       nodejs
+      prometheus.cli
     ];
   }
   ''

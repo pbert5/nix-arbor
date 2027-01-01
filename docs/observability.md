@@ -56,8 +56,15 @@ historical counts while their reports are healthy.
 Open [Disks & storage](https://grafana.arbor.home.arpa/d/arbor-disks) from
 **Host metrics** under **Arbor dashboards**. The tiles show the six fullest
 writable mounts per machine, with used and total GB next to the percentage.
-Click a pool or drive on the physical map to
-filter the live I/O views. **Drive** and **Mount** are independent because
+The physical map shows the three largest mounted datasets by used bytes
+under **mypool** and **big**, the largest under **fast**, and the root and
+boot filesystems under each **System** drive. Each bar measures how full
+that mount is at the end of the selected time range. These bars stay with
+their hardware when you filter the tables. **No reading** means a missing
+sample or dataset, or a host that stopped reporting. The map does not
+estimate individual drive usage within a pool.
+
+Click a pool or drive to filter the live I/O views. **Drive** and **Mount** are independent because
 several devices can back one filesystem and multiple datasets can share a pool.
 
 Choose **Open treemap** for the [storage treemap](https://grafana.arbor.home.arpa/arbor/treemap).
