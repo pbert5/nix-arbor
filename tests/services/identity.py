@@ -430,6 +430,19 @@ try:
             test_annex(port, host, cfg)
         if not i and web:
             test_registry(port)
+            origin = "https://r640-0.arbor.home.arpa"
+            for cookie, status in [("", 302), ("yes", 403), ("reused", 403), ("renamed", 403),
+                                   ("missing", 403), ("error", 500), ("admin", 200),
+                                   ("owner", 200), ("builtin", 200)]:
+                for path in ("/hydrus/", "/hydrus/app/ui.js", "/hydrus/websockify"):
+                    before = len(calls)
+                    request(port, host, path, cookie, status, origin=origin)
+                    assert len(calls) == before + (status == 200)
+                    if status == 200:
+                        assert "Cookie" not in calls[-1] and "X-Authentik-Username" not in calls[-1]
+                        assert ("Upgrade" in calls[-1]) == path.endswith("websockify")
+            for source in (None, "https://other.invalid"):
+                request(port, host, "/hydrus/websockify", "owner", 403, origin=source)
             for name in ("", host):
                 for role in (*hydrus_users, "admin", "yes", "missing"):
                     headers = request(port, name, "/", role, 200, "HEAD")
