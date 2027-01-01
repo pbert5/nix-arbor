@@ -1,6 +1,9 @@
 { lib, ... }:
 {
-  imports = [ ../../services/participant.nix ];
+  imports = [
+    ../../services/participant.nix
+    ../../../apps/hydrus
+  ];
   arbor.apps = {
     gitea.enable = true;
     jenkins.enable = true;
