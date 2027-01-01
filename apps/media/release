@@ -87,6 +87,17 @@ python3 -B bootstrap/manage.py prepare
 "${compose[@]}" up -d --no-build --pull never
 for _ in {1..24}; do
   if bash verify verify >checks.log 2>&1; then
+    # Drop relays still pinned to old namespaces, leaving listen sockets in place.
+    while read -r name; do
+      unit="arbor-media-$name.service"
+      if systemctl is-active --quiet "$unit"; then
+        target=$(docker inspect -f '{{.State.Pid}}' "arbor-media-$name-1")
+        proxy=$(systemctl show -p MainPID --value "$unit")
+        if [[ $proxy != 0 && ! /proc/$target/ns/net -ef /proc/$proxy/ns/net ]]; then
+          systemctl stop "$unit"
+        fi
+      fi
+    done < <(jq -r 'keys[]' ports.json)
     python3 -B bootstrap/manage.py provision
     mv -Tf ../pending ../current
     cat checks.log

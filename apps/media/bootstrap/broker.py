@@ -9,10 +9,11 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 
 import admin
+import bindings
 import libraries
 import requests_stack
 
-LIBRARIES = {"jellyfin", "kavita", "audiobookshelf"}
+LIBRARIES = {"tdarr", "jellyfin", "kavita", "audiobookshelf"}
 SESSION_LOCKS = {app: threading.Lock() for app in LIBRARIES}
 COOKIES = {"seerr", "tautulli", "recyclarr"}
 
@@ -38,14 +39,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             app, uid, username, elevated = identity(self.headers, self.server.grants)
             path = urlsplit(self.path)
-            if app in LIBRARIES:
+            if app in LIBRARIES and self.headers.get("X-Arbor-Session") == "check":
+                cookie = bindings.check(self.headers, app, uid, elevated)
+                self.send_response(204)
+                if cookie:
+                    self.send_header("X-Arbor-Backend-Cookie", cookie)
+                payload = b""
+            elif app in LIBRARIES:
                 if path.path != "/_arbor/session" or self.headers.get("X-Arbor-Session") != "1":
                     raise PermissionError()
                 device = parse_qs(path.query, max_num_fields=2).get("device", [""])[0]
                 if device and not re.fullmatch(r"[0-9a-fA-F-]{32,36}", device):
                     raise PermissionError()
                 with SESSION_LOCKS[app]:
-                    result = libraries.session(app, uid, username, elevated, device)
+                    if app == "tdarr":
+                        result = admin.tdarr_session()
+                    else:
+                        result = libraries.session(app, uid, username, elevated, device)
+                        bindings.remember(app, uid, elevated, result)
                 cookies = {}
                 for name in ("refresh", "access"):
                     token = result.pop("_" + name + "_cookie", None)

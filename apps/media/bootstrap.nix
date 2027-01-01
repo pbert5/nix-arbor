@@ -36,6 +36,7 @@ let
     "kavita"
     "seerr"
     "tautulli"
+    "tdarr"
     "recyclarr"
   ];
   sockets = map (name: "arbor-media-${name}.socket") apps;

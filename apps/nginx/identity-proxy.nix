@@ -194,6 +194,7 @@ let
         "audiobookshelf"
         "jellyfin"
         "kavita"
+        "tdarr"
       ];
       cookie = builtins.elem name [
         "tautulli"
@@ -208,7 +209,7 @@ let
         auth_request_set $media_uid $upstream_http_x_authentik_uid;
         auth_request_set $media_username $upstream_http_x_authentik_username;
       '';
-      sessionProxy = {
+      sessionProxy = mode: {
         proxyPass = "http://unix:/run/arbor-media-identity.sock";
         recommendedProxySettings = false;
         extraConfig = ''
@@ -222,7 +223,15 @@ let
           proxy_set_header X-Arbor-Uid $media_uid;
           proxy_set_header X-Arbor-Username $media_username;
           proxy_set_header X-Arbor-Groups $arbor_groups;
-          proxy_set_header X-Arbor-Session ${if cookie then "internal" else "$http_x_arbor_session"};
+          proxy_set_header X-Arbor-Session ${mode};
+          ${lib.optionalString (mode == "check") ''
+            proxy_set_header X-Arbor-Authorization $http_authorization;
+            proxy_set_header X-Arbor-Emby $http_x_emby_authorization;
+            proxy_set_header X-Arbor-Token $http_x_emby_token;
+            proxy_set_header X-Arbor-Media-Token $http_x_mediabrowser_token;
+            proxy_set_header X-Arbor-Access $cookie_access_token;
+            proxy_set_header X-Arbor-Refresh $cookie_refresh_token;
+          ''}
           proxy_buffer_size 32k;
           proxy_buffers 8 32k;
           add_header Cache-Control "private, no-store" always;
@@ -236,14 +245,15 @@ let
       // {
         locations =
           protected
-          // lib.optionalAttrs cookie { "= /_arbor/credentials" = sessionProxy; }
+          // lib.optionalAttrs cookie { "= /_arbor/credentials" = sessionProxy "internal"; }
           // lib.optionalAttrs library {
             "= /_arbor/session".extraConfig = ''
               ${authorize}
               root /dev/null;
               try_files /absent $arbor_session_${name};
             '';
-            "@media_session" = sessionProxy;
+            "@media_session" = sessionProxy "$http_x_arbor_session";
+            "= /_arbor/check" = sessionProxy "check";
             "= /_arbor/identity.js" = {
               alias = "${../media/bootstrap}/libraries.js";
               extraConfig = ''
@@ -271,6 +281,11 @@ let
                 internal;
                 proxy_redirect http://${name}.${zone}/ https://${name}.${zone}/;
                 ${lib.optionalString library ''
+                  auth_request /_arbor/check;
+                  ${lib.optionalString (name == "audiobookshelf") ''
+                    auth_request_set $library_cookie $upstream_http_x_arbor_backend_cookie;
+                    proxy_set_header Cookie $library_cookie;
+                  ''}
                   proxy_set_header Accept-Encoding "";
                   proxy_hide_header ETag;
                   sub_filter '<head>' '<head><script src="/_arbor/identity.js"></script>';
@@ -279,9 +294,10 @@ let
                   auth_request /_arbor/credentials;
                   auth_request_set $backend_cookie $upstream_http_x_arbor_backend_cookie;
                   proxy_set_header Cookie $backend_cookie;
-                  proxy_set_header Authorization "";
-                  proxy_set_header X-Api-Key "";
-                  proxy_set_header X-Api-User "";
+                  ${lib.optionalString (name == "seerr") ''
+                    proxy_set_header X-Api-Key $arbor_seerr_key;
+                    proxy_set_header X-Api-User "";
+                  ''}
                   proxy_hide_header Set-Cookie;
                 ''}
                 ${lib.optionalString (name == "sabnzbd") ''
@@ -324,6 +340,12 @@ in
   commonHttpConfig = ''
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
+    ${lib.optionalString (!central && media ? seerr) ''
+      map $arbor_groups $arbor_seerr_key {
+        default "";
+        "~(^|[|])arbor-media-admins([|]|$)" $http_x_api_key;
+      }
+    ''}
     ${lib.optionalString (!central && media ? plex) ''
       map "$request_method:$request_uri" $arbor_plex_accept {
         default "";
@@ -344,6 +366,7 @@ in
               "jellyfin"
               "audiobookshelf"
               "kavita"
+              "tdarr"
             ])
             ''
               map $arbor_groups $arbor_session_${name} {

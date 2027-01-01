@@ -14,6 +14,10 @@
     xhr.send();
     if (xhr.status !== 200) throw new Error();
     const data = JSON.parse(xhr.responseText);
+    if (data.accessToken) {
+      localStorage.setItem("accessToken", data.accessToken);
+      return;
+    }
     const id = data.UserId || data.user?.id || data.id;
     if (!id) throw new Error();
 

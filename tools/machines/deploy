@@ -86,7 +86,7 @@ for name in "${names[@]}"; do
     if $needs_homepage; then tools/machines/t320-0/stage-https; fi
   fi
   if [[ $name == t320-0 ]] && [[ $(nix eval --json "$flake#nixosConfigurations.t320-0.config.arbor.services.identity.mediaAccess") == true ]]; then
-    media_revision=$(git rev-parse HEAD)
+    media_revision=${revision:-$(git rev-parse HEAD)}
     apps/media/authorize-switch "$media_revision"
     targets+=("git+file://$PWD?rev=$media_revision#$name")
   else

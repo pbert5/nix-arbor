@@ -76,7 +76,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 assert self.headers["X-Arbor-Session"] == "internal"
                 self.send_header("X-Arbor-Backend-Cookie", "native=" + app)
             else:
-                assert self.headers["X-Arbor-Session"] == "1"
+                assert self.headers["X-Arbor-Session"] in ("1", "check")
                 self.send_header("X-Fixture-App", app)
         elif self.path.startswith("/desktop/"):
             calls.append(self.headers)
@@ -508,7 +508,7 @@ try:
                 if name in ("tautulli", "recyclarr", "seerr"):
                     assert calls[-1]["Cookie"] == "native=" + name
                     request(port, name, "/_arbor/credentials", grant, 404)
-                if name in ("jellyfin", "kavita", "audiobookshelf"):
+                if name in ("jellyfin", "kavita", "audiobookshelf", "tdarr"):
                     request(port, name, "/_arbor/session", "admin", 403)
                     headers = request(port, name, "/_arbor/session", grant, 200)
                     assert headers["X-Fixture-App"] == name
