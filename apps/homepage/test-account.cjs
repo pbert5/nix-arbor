@@ -100,7 +100,7 @@ async function test(browser) {
       assert.ok(purpose.length > 10 && !purpose.startsWith("Open "));
     }
   }
-  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 11], [".arbor-card-grid > *", 40]]) {
+  for (const [selector, expected] of [["h2:not(.arbor-guide h2, .arbor-storage h2)", 11], [".arbor-card-grid > *", 41]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
@@ -136,7 +136,7 @@ async function test(browser) {
   await mediaLink.waitFor();
 
   const guide = portal.locator(".arbor-guide");
-  const banner = portal.locator(".arbor-guide-banner");
+  const banner = portal.locator('.arbor-guide-banner[href="#media-guide"]');
   const guideTitle = guide.getByRole("heading", { name: "Media app guide" });
   const names = mediaGroups.flatMap(group => group.names);
   const helpFor = name => portal.getByRole("link", { name: "What does " + name + " do?", exact: true });
@@ -156,9 +156,30 @@ async function test(browser) {
   assert.equal(await portal.locator(".arbor-help").count(), names.length);
   await mediaLink.click();
   await mediaHeading.waitFor();
+  const storage = portal.locator(".arbor-storage");
+  const storageLink = portal.locator('a[href="#media-storage"]:visible');
+  await storageLink.click();
+  await storage.locator("h1:focus").waitFor();
+  assert.equal(new URL(page.url()).hash, "#media-storage");
+  for (const summary of await storage.locator("summary").all()) await summary.click();
+  for (const width of [1350, 375, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.ok(await storage.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  const instructions = await storage.textContent();
+  for (const text of ["stage movies FILE", "publish movies FOLDER", "stage games FILE",
+    "publish games/gba FILE", "/data/imports/movies", "/big/arbor-media/private/library",
+    "ST1200", "/fast/GameLibrary/roms/gba", "/mnt/arbor-r640-media"]) {
+    assert.ok(instructions.includes(text), text);
+  }
+  await storage.getByText("Media Management").click();
   await banner.focus();
   await page.keyboard.press("Enter");
   await checkGuide(names);
+  await storageLink.click();
+  await storage.locator("h1:focus").waitFor();
+  await page.goBack();
+  await guideTitle.waitFor();
   await guide.getByText(/Arbor doesn’t yet provide a connection for TV or phone apps/).waitFor();
   assert.equal(new URL(page.url()).hash, "#media-guide");
   assert.equal(await mediaHeading.isVisible(), false);
@@ -201,6 +222,11 @@ async function test(browser) {
     assert.deepEqual(await portal.getByRole("heading", { level: 2 }).allTextContents(), [title]);
     assert.deepEqual(await portal.locator(".arbor-card-grid a[data-name]").evaluateAll(links =>
       links.map(link => link.dataset.name)), ["Media Management", ...names]);
+    const text = await storage.allTextContents();
+    assert.equal(text.length, key === "Hydrus" ? 0 : 1);
+    assert.equal(/Whisparr|private\//.test(text), key === "PrivateMedia");
+    assert.equal(/Radarr|ST1200|apps\/media/.test(text), key === "MediaAdmin");
+    assert.doesNotMatch(text.join(""), /RomM|GameLibrary/);
     await banner.click();
     await checkGuide(names);
     if (key !== "PrivateMedia") {
@@ -214,6 +240,18 @@ async function test(browser) {
     assert.equal(await workspaces.getByRole("link").count(), 1);
   }
 
+  headers = { "X-Arbor-User": "Alice", "X-Arbor-RomM": cards("RomM") };
+  await page.goto(origin + "/?grant=RomM");
+  await storageLink.click();
+  await storage.locator("h1:focus").waitFor();
+  await page.reload();
+  await storage.waitFor();
+  assert.match(await storage.textContent(), /GameLibrary\/incoming\/manual/);
+  assert.doesNotMatch(await portal.textContent(), /Radarr|Whisparr|ST1200|Media Management|arbor-media/);
+  await storage.getByText("← Homepage").click();
+  await storageLink.waitFor();
+  assert.ok(await storageLink.evaluate(el => el === document.activeElement));
+
   headers = { "X-Arbor-User": "akadmin", "X-Arbor-Desktop": adminHeaders["X-Arbor-Desktop"] };
   await page.goto(origin + "/?grant=Desktop#media-management");
   await workspaces.getByRole("link", { name: "Desktop" }).waitFor();
@@ -222,6 +260,8 @@ async function test(browser) {
 
   await page.goto(origin + "/?grant=Desktop#media-guide");
   assert.equal(await guide.count(), 0);
+  await page.goto(origin + "/?grant=Desktop#media-storage");
+  assert.equal(await storage.count(), 0);
   assert.equal(await banner.count(), 0);
   headers = adminHeaders;
   await page.goto(origin + "/?grant=Admin#media-guide/whisparr");
