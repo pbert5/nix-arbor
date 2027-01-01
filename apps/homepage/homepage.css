@@ -26,6 +26,7 @@
 [data-name="Tautulli"] { --accent: #ff994d; }
 [data-name="Tdarr"] { --accent: #6af9db; }
 [data-name="Recyclarr"] { --accent: #6adfc7; }
+[data-name="Hydrus Network"] { --accent: #59e5c5; }
 [data-name="Whisparr"] { --accent: #fa93da; }
 [data-name="Private queue"] { --accent: #e6b2fa; }
 
@@ -160,6 +161,7 @@
 #arbor-apps h2[data-name="Requests"] { --accent: #b6b2ff; }
 #arbor-apps h2[data-name="Media management"] { --accent: #f7cc95; }
 #arbor-apps h2[data-name="Private media"] { --accent: #ffa9d9; }
+#arbor-apps h2[data-name="Image libraries"] { --accent: #8de9b8; }
 #arbor-apps h2[data-name="Git-annex"] { --accent: #98caff; }
 #arbor-apps h2[data-name="Monitoring"] { --accent: #ffda85; }
 #arbor-apps h2[data-name="Administration"] { --accent: #d8b4fe; }

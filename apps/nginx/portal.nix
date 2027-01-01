@@ -71,6 +71,15 @@ let
         }
       ];
     };
+    Hydrus = {
+      cards = [
+        {
+          name = "Hydrus Network";
+          description = "Open the shared library desktop";
+          href = "https://r640-0.${snapshot.zone}/hydrus/";
+        }
+      ];
+    };
     Annex = {
       group = "arbor-annex";
       cards =
@@ -145,17 +154,24 @@ let
     auth_request_set $arbor_groups $upstream_http_x_authentik_groups;
   '';
   grantMaps = concat (
-    key: grant: ''
+    key: grant:
+    lib.optionalString (grant ? group) ''
       map $arbor_groups $arbor_${key} {
         default 0;
         "~(^|[|])${grant.group}([|]|$)" 1;
       }
+    ''
+    + ''
       map "$request_method:$uri:$arbor_${key}:$arbor_username" $arbor_cards_${key} {
         default "";
         ~^HEAD:/:1:.+ ${quote (builtins.toJSON grant.cards)};
       }
     ''
   );
+  hydrus = import ./hydrus.nix {
+    inherit claims;
+    inherit (snapshot) zone;
+  };
   annex = import ./annex.nix {
     inherit
       lib
@@ -171,12 +187,14 @@ in
 {
   maps =
     grantMaps grants
+    + lib.optionalString webSSO hydrus.maps
     + concat (name: widget: ''
       map "$arbor_${widget.grant}:$arbor_username" $arbor_route_${name} {
         default @arbor_denied;
         ~^1:.+ @arbor_${name};
       }
     '') widgets;
+  hydrusLocations = hydrus.locations;
   annexMaps = lib.optionalString webSSO annex.maps;
   annexLocations = annex.locations;
   headers =

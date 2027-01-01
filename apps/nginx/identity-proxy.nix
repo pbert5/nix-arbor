@@ -318,7 +318,9 @@ in
           locations =
             base.locations
             // lib.optionalAttrs webSSO (
-              portal.annexLocations // lib.optionalAttrs (!central) (outpost // { "@arbor_denied".return = 403; })
+              portal.annexLocations
+              // lib.optionalAttrs central portal.hydrusLocations
+              // lib.optionalAttrs (!central) (outpost // { "@arbor_denied".return = 403; })
             );
         };
       "arbor-http" = {
