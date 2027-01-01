@@ -31,6 +31,12 @@ class Node:
                         socket=str(root / "registry.sock"), stateDir=str(root / "state"), syncInterval=600,
                         syncMaxBackoff=600)
         self.config.write_text(json.dumps(self.cfg))
+        (root / "raw").mkdir(mode=0o700)
+        (root / "raw" / "records.jsonl").touch(mode=0o600)
+        self.start()
+
+    def start(self):
+        root = self.config.parent
         with patch("arbor_registry_runtime.daemon.DELIVERY_CONFIG", root / "absent"):
             self.server = AdminServer(self.cfg)
         self.server.runtime.provider = runtime.FileProvider(root / "raw" / "records.jsonl")
@@ -221,6 +227,83 @@ class TestAdmin(unittest.TestCase):
         self.assertFalse(visible())
         child.write("pairing/control", **names, status="severed")
         child.call("preview", dict(operation="pairing/control", data=dict(names, status="active")), fail="rejected")
+
+    def trusted_service(self, authorities=None):
+        parent, child = self.node(), self.node(authorities)
+        parent.init("top")
+        child.init("leaf")
+        names = {"parent": "top", "child": "leaf"}
+        offer = parent.write("pairing/offer", **names)["offer"]
+        request = child.write("pairing/accept", **names, offer=offer)["request"]
+        approval = parent.write("pairing/approve", **names, request=request)["approval"]
+        certificate = child.write("pairing/finish", **names, approval=approval)["certificate"]
+        parent.write("pairing/confirm", **names, certificate=certificate)
+        child.write("services/trust", **names, status="active")
+        parent.write("endpoints/set", issuer="top", name="host", host="top.lab",
+                     protocol="https", port=443, status="active")
+        parent.write("services/set", issuer="top", name="portal", endpoint="host", status="active")
+        records = [r for r in parent.server.runtime.accepted() if r["schema"] in ("endpoint", "service")]
+        return child, names, records, runtime.load_keypair(parent.keys, "top")
+
+    def test_malformed_host_cannot_stall_remote_sync(self):
+        child, _, records, _ = self.trusted_service()
+        rt = child.server.runtime
+        endpoint, = [r for r in records if r["schema"] == "endpoint"]
+        for value in (["bad"], {"bad": True}):
+            rt.provider.append(dict(endpoint, payload=dict(endpoint["payload"], host=value)))
+        self.assertEqual(child.write("registry/sync")["sync"]["state"], "idle")
+        self.assertNotIn(endpoint["recordId"], rt.projection())
+        for record in records:
+            rt.provider.append(record)
+        self.assertEqual(child.write("registry/sync")["sync"]["state"], "idle")
+        self.assertTrue(child.call("services/resolve", dict(name="portal"))["matches"])
+
+    def test_service_trust_follows_only_reapproved_generation(self):
+        child, names, records, initial = self.trusted_service()
+        rt = child.server.runtime
+        rt.ingest(records, retain=False)
+        self.assertTrue(child.call("services/resolve", dict(name="portal"))["matches"])
+        stale = child.proposal("services/trust", **names, status="active")
+        successor = runtime.generate_keypair(self.root / "replacement", "top")
+        for generation, key in enumerate((initial, successor), 1):
+            rt.pin_delivery_identities({"top": dict(generation=generation, publicKey=key.public_key)},
+                                       {"top": key.public_key})
+        self.assertNotIn(records[0]["recordId"], rt.projection())
+        child.call("services/trust", stale, fail="stale-preview")
+        child.stop()
+        child.start()
+        rt = child.server.runtime
+        status = child.call("pairing/status", names)
+        self.assertEqual(status["serviceGeneration"], 2)
+        self.assertEqual(status["serviceTrust"], "reapproval-required")
+        self.assertFalse(child.call("services/resolve", dict(name="portal"))["matches"])
+        replacement = [dict(r, signature=successor.sign(runtime._without_signature(r))) for r in records]
+        self.assertTrue(all(r["status"] == "quarantined" for r in rt.ingest(records + replacement, retain=False)))
+        child.write("services/trust", **names, status="active")
+        self.assertTrue(child.call("services/resolve", dict(name="portal"))["matches"])
+        self.assertTrue(all(r["status"] == "quarantined" for r in rt.ingest(records, retain=False)))
+        child.stop()
+        child.start()
+        self.assertTrue(child.call("services/resolve", dict(name="portal"))["matches"])
+        self.assertNotIn("top", child.server.runtime.public_keys)
+
+    def test_service_trust_rejects_revocation_in_same_batch_and_after_restart(self):
+        root = runtime.generate_keypair(self.root / "authority", "root")
+        child, names, records, _ = self.trusted_service({"root": root.public_key})
+        rt = child.server.runtime
+        rt.ingest(records, retain=False)
+        self.assertTrue(child.call("services/resolve", dict(name="portal"))["matches"])
+        revocation = runtime.make_revocation(root, "top", 1, "lost")
+        outcomes = rt.ingest([revocation, *records], retain=False)
+        self.assertEqual(outcomes[0]["status"], "accepted")
+        self.assertTrue(all(r["status"] == "quarantined" for r in outcomes[1:]))
+        self.assertNotIn(records[0]["recordId"], rt.projection())
+        child.stop()
+        child.start()
+        self.assertFalse(child.call("services/resolve", dict(name="portal"))["matches"])
+        child.call("preview", dict(operation="services/trust", data=dict(names, status="active")), fail="rejected")
+        self.assertTrue(all(r["status"] == "quarantined"
+                            for r in child.server.runtime.ingest(records, retain=False)))
 
     def test_expiry_and_lost_reply(self):
         node = self.node()

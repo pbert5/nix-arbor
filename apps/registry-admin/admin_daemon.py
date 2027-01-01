@@ -13,7 +13,7 @@ from admin_ops import Admin
 
 class AdminServer(daemon.RegistryServer):
     def __init__(self, config):
-        if getattr(daemon.Runtime, "ADMIN_POLICY_VERSION", None) != 1:
+        if getattr(daemon.Runtime, "ADMIN_POLICY_VERSION", None) != 2:
             raise RuntimeError("Registry administration requires its matching policy patch")
         super().__init__(config)
         self.admin = Admin(self)

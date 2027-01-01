@@ -91,7 +91,7 @@ def validate(op, data, fields):
     if op == "endpoints/set":
         require(data["protocol"] in ("https", "http", "tcp", "udp")
                 and type(data["port"]) is int and 1 <= data["port"] <= 65535)
-        require(len(data["host"]) <= 253 and all(
+        require(isinstance(data["host"], str) and len(data["host"]) <= 253 and all(
             re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", part)
             for part in data["host"].split(".")))
     if op == "recovery/authorize":
@@ -151,6 +151,8 @@ class Admin:
           INSERT OR IGNORE INTO admin_instance VALUES (1,hex(randomblob(32)));
         """)
         self.rt.admin = self
+        with self.db:
+            self.recheck_services()
         self.instance, = self.db.execute("SELECT nonce FROM admin_instance WHERE id=1").fetchone()
 
     def reserve(self, actor, op, request_id, expected):
@@ -281,7 +283,8 @@ class Admin:
             if op in ("pairing/control", "services/trust"):
                 require(result["paired"] and result["localStatus"] != "severed")
                 if op == "services/trust":
-                    require(data["status"] == "withdrawn" or result["localStatus"] == "active")
+                    require(data["status"] == "withdrawn" or (
+                        result["localStatus"] == "active" and result["serviceFingerprint"]))
                 result["proposedStatus"] = data["status"]
             else:
                 self.check_step(op, data, result)
@@ -332,9 +335,13 @@ class Admin:
         if preview["paired"]:
             certificate = preview["certificate"]
             request = pairing._certificate(certificate)
+            peer = request["child" if local["identity"] == parent else "parent"]
+            pin, status = self.service_trust(preview["digest"], peer)
             result.update(certificate=certificate, **self.fingerprints(request),
                           localStatus=self.control(preview["digest"], "pairing/control"),
-                          serviceTrust=self.control(preview["digest"], "services/trust"))
+                          serviceTrust=status, serviceIssuer=peer["identity"],
+                          serviceGeneration=pin[0] if pin else None,
+                          serviceFingerprint=fingerprint(pin[1]) if pin else None)
         return result
 
     @staticmethod
@@ -652,23 +659,30 @@ class Admin:
                 self.rt.ingest([], retain=False, commit=False)
 
     def control(self, digest, operation):
+        return self.decision(digest, operation)["status"]
+
+    def decision(self, digest, operation):
         row = self.db.execute("SELECT body FROM admin_controls WHERE digest=? AND operation=? "
                               "ORDER BY seq DESC LIMIT 1", (digest, operation)).fetchone()
         if not row:
-            return "active" if operation == "pairing/control" else "withdrawn"
+            return dict(status="active" if operation == "pairing/control" else "withdrawn")
         decision = json.loads(row[0])
         require(decision["digest"] == digest and decision["operation"] == operation)
         local = self.rt.local_authorities[decision["issuer"]]
         pairing._verify(decision, "local-control", {"publicKey": local[1]})
-        return decision["status"]
+        return decision
 
     def set_control(self, op, data, request_id):
         state = self.pair_state(data)
         digest = state["digest"]
         # Local denial never erases a bilateral certificate, key or generation.
         key = self.signer(state["nodeId"])
+        binding = {}
+        if op == "services/trust" and data["status"] == "active":
+            require(state["serviceFingerprint"])
+            binding = {k: state[k] for k in ("serviceIssuer", "serviceGeneration", "serviceFingerprint")}
         decision = pairing._sign(key, "local-control", issuer=key.issuer, operation=op,
-                                 digest=digest, status=data["status"], requestId=request_id)
+                                 digest=digest, status=data["status"], requestId=request_id, **binding)
         with self.db:
             self.db.execute("INSERT INTO admin_controls(digest,operation,body) VALUES (?,?,?)",
                             (digest, op, json.dumps(decision)))
@@ -678,6 +692,67 @@ class Admin:
             # cannot be reached, the worker retries and readback stays explicit.
             self.server.delivery.tick()
         return dict(**self.pair_state(data), decision=decision)
+
+    def service_pin(self, peer):
+        """Only a contiguous, authenticated pin chain may replace the paired key."""
+        name = peer["identity"]
+        pins = list(self.db.execute(
+            "SELECT generation,public_key FROM delivery_identity_pins WHERE issuer=? ORDER BY generation",
+            (name,)))
+        initial = (1, peer["publicKey"])
+        if pins and (pins[0] != initial or any(g != i for i, (g, _) in enumerate(pins, 1))):
+            return None
+        if self.server.delivery:
+            history = self.server.delivery.state.get("history", {}).get(name, [])
+            if [key for _, key in pins[:len(history)]] != history:
+                return None
+        generation, key = pins[-1] if pins else initial
+        if self.db.execute("SELECT 1 FROM delivery_retirements WHERE scope=?",
+                           (_digest((name, generation)),)).fetchone():
+            return None
+        # Reconciliation can learn a replacement before the delivery worker
+        # authenticates its next pin. Deny both keys during that interval.
+        for raw, in self.db.execute(
+                "SELECT envelope FROM records WHERE status='accepted' AND "
+                "json_extract(envelope,'$.payload.identity')=? AND "
+                "json_extract(envelope,'$.schema') IN ('node-identity','identity-generation','revocation')",
+                (name,)):
+            fact = json.loads(raw)
+            p = fact["payload"]
+            observed = p.get("identityGeneration", p.get("generation", fact["generation"]))
+            if (not policy.positive(observed) or observed > generation or
+                    (observed == generation and (fact["schema"] == "revocation"
+                                                  or p.get("publicKey", key) != key))):
+                return None
+        return generation, key
+
+    def service_trust(self, digest, peer):
+        pin = self.service_pin(peer)
+        grant = self.decision(digest, "services/trust")
+        if grant["status"] != "active":
+            return pin, "withdrawn"
+        if (not pin or grant.get("serviceIssuer") != peer["identity"]
+                or grant.get("serviceGeneration") != pin[0]
+                or grant.get("serviceFingerprint") != fingerprint(pin[1])):
+            return pin, "reapproval-required"
+        return pin, "active"
+
+    def recheck_services(self):
+        # The runtime records retirements after its initial signature pass.
+        # Recheck in the same transaction before materializing any projection.
+        changed = False
+        for record_key, raw in self.db.execute(
+                "SELECT record_key,envelope FROM records WHERE status='accepted' AND "
+                "json_extract(envelope,'$.schema') IN ('service','endpoint')").fetchall():
+            record = json.loads(raw)
+            if record["issuer"] in self.rt.public_keys:
+                continue
+            if self.rt._validate(record)[0] != "accepted":
+                self.db.execute("UPDATE records SET status='quarantined',reason='retired-service-signer' "
+                                "WHERE record_key=?", (record_key,))
+                changed = True
+        if changed:
+            self.rt._materialize()
 
     def service_key(self, record):
         """A separate receiving-side grant verifies only this pair's service metadata."""
@@ -703,10 +778,11 @@ class Admin:
         for digest, parent, child in self.db.execute(
                 "SELECT digest,parent,child FROM parent_pairs WHERE digest IS NOT NULL "
                 "AND (parent_name=? OR child_name=?)", (issuer, issuer)):
-            if (self.control(digest, "pairing/control") != "active"
-                    or self.control(digest, "services/trust") != "active"):
+            if self.control(digest, "pairing/control") != "active":
                 continue
             for descriptor in (json.loads(parent), json.loads(child)):
                 if descriptor["identity"] == issuer and descriptor["domain"] == p.get("domain"):
-                    return descriptor["publicKey"]
+                    pin, status = self.service_trust(digest, descriptor)
+                    if status == "active":
+                        return pin[1]
         return None

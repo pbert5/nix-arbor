@@ -48,6 +48,11 @@ To admit service and endpoint metadata from the paired root, grant trust
 on the receiving node. This verifies only records in the paired issuer's
 service and endpoint namespaces, with its pinned key and matching realm.
 It gives no graph authority, credentials, service login or network access.
+Before approving, compare the service issuer, generation and fingerprint
+with the peer over an authenticated channel. A replacement or retirement
+disables the old approval. Check the new fingerprint independently and grant
+trust again only after the receiver has a complete successor pin history.
+The original pairing fingerprints remain historical evidence.
 
 ```sh
 sudo -u arbor-registry arbor-pair-peer trust-services r640-0 eVolver
@@ -58,10 +63,13 @@ sudo -u arbor-registry arbor-pair-peer withdraw-services r640-0 eVolver
 The `suspend`, `resume` and `sever` actions take the same two identity arguments.
 Each writes a signed decision on this node. Suspension disables service
 admission, route requests, probes and credential delivery for the pair.
-Resuming reinstates existing trust and valid grants. Severance is permanent
-for the local certificate. Its history and reservation remain intact. These
-operations leave transport configuration and the other node's policy in
-place. Apply controls on both nodes for bilateral denial. Revoke outstanding
+Resuming lifts the local hold. A recipient that already withdrew a release
+will refuse the old version on replay. Rotate the source and reissue to the
+intended service slot, replacing any expired or revoked grant. Verify the
+new version, receipt and service login before relying on access. Severance
+is permanent for the local certificate. Its history and reservation remain
+intact. These operations leave transport configuration and the other node's
+policy in place. Apply controls on both nodes for bilateral denial. Revoke outstanding
 grants, invalidate old values at the issuer and check withdrawal receipts.
 An unreachable peer or failed consumer stop can leave withdrawal unconfirmed.
 Do not revert to an older daemon lacking these controls while relying on them.
@@ -80,5 +88,9 @@ A capability can include a UTC expiry. Reconciliation removes expired grants
 from delegation and remembers the denial across local clock rollback.
 Use synchronized clocks and the matching runtime on every participant.
 Machine facts and configuration intent have separate signed wire families.
-Older nodes may quarantine unsupported records. Intent publication does
-not actuate a host.
+This release requires clean state for those two families. The earlier
+development build stored them as service metadata and was never deployed.
+Do not upgrade a test database containing that representation in place.
+Preserve it for review and use a fresh isolated test instance until a
+migration is available. Older nodes may quarantine unsupported records.
+Intent publication does not actuate a host.
