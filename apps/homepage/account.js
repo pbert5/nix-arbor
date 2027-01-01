@@ -17,6 +17,10 @@
   const icons = new Map([
     ["Warhammer", "M3 3l5 1 12 15-1 1L4 8z M14 20l6-6 M15 8l3-4 3-1-1 5-4 4 M9 14l-5 6-1-1 5-6 M4 14l6 6"],
     ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
+    ["Media", "M3 4h18v13H3z M8 21h8 M10 8l5 3-5 3z"],
+    ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
+    ["Media management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
+    ["Private media", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
     ["Git-annex", "M6 8v8m0 0c0-6 12-2 12-8 M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0"],
     ["Monitoring", "M2 12h5l3-9 4 18 3-9h5"],
     ["Administration", "M3 7h4m5 0h9M3 17h9m5 0h4 M7 4h5v6H7z M12 14h5v6h-5z"],
@@ -25,6 +29,23 @@
     ["Warhammer Depot", "M12 2l9 5v10l-9 5-9-5V7z M3 7l9 2 9-2 M3 17l9-8 9 8H3 M12 2v7m-4 8 4 5 4-5"],
     ["Munda Manager", "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M5 21v-2c0-6 14-6 14 0v2 M5 6a3 3 0 0 0 0 6m14-6a3 3 0 0 1 0 6 M2 18q0-3 3-3m17 3q0-3-3-3"],
     ["RomM", "M6 2h12a2 2 0 0 1 2 2v13a5 5 0 0 1-5 5H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M7 5h10v7H7z M7 17h4m-2-2v4m5-2h.2m2.8-2h.2"],
+    ["Plex", "M6 4h6l6 8-6 8H6l6-8z"],
+    ["Jellyfin", "M10 4q2-3 4 0l7 13q1.5 3-2 3H5q-3.5 0-2-3z M12 9l4 7H8z"],
+    ["Audiobookshelf", "M3 13v-2a9 9 0 0 1 18 0v2 M3 12h4v7H5a2 2 0 0 1-2-2z M21 12h-4v7h2a2 2 0 0 0 2-2z M10 14v3m4-4v5"],
+    ["Kavita", "M12 6c-3-3-6-3-10-2v14c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2v14 M5 8c2-.3 3 0 4 1m-4 3c2-.3 3 0 4 1m6-4c1-1 2-1.3 4-1m-4 5c1-1 2-1.3 4-1"],
+    ["Seerr", "M10 4a6 6 0 1 0 0 12 6 6 0 1 0 0-12 M14 14l6 6 M7 10h6m-3-3v6"],
+    ["Sonarr", "M3 5h18v12H3z M9 21h6m-3-4v4 M5 11h3l2-3 3 6 2-3h4"],
+    ["Radarr", "M3 4h18v16H3z M7 4v16m10-16v16 M3 9h4m-4 6h4m10-6h4m-4 6h4 M10 9l5 3-5 3z"],
+    ["Lidarr", "M3 14v-4m4 7V7m5 13V4m5 13V7m4 7v-4"],
+    ["Prowlarr", "M3 21a9 9 0 0 1 18 0 M7 21a5 5 0 0 1 10 0 M12 21h.25M12 3v4M4 6l2 3m14-3-2 3"],
+    ["Bazarr", "M3 5h18v12h-8l-5 4v-4H3z M6 10h5m3 0h4 M6 13h12"],
+    ["qBittorrent", "M4 18h16v-4h-3l-2 2H9l-2-2H4z M12 3v9m-3-3 3 3 3-3 M7 21h10"],
+    ["SABnzbd", "M7 3h10l4 4v13H3V7z M3 7h18 M8 12h8m-8 4h8"],
+    ["Tautulli", "M12 3a9 9 0 1 0 9 9h-9z M16 3v5h5a7 7 0 0 0-5-5"],
+    ["Tdarr", "M4 7h16m-4-4 4 4-4 4 M20 17H4m4-4-4 4 4 4 M10 10l4 2-4 2z"],
+    ["Recyclarr", "M20 9a8 8 0 0 0-14-3L3 9m0-5v5h5 M4 15a8 8 0 0 0 14 3l3-3m0 5v-5h-5 M10 12l2-2 2 2-2 2z"],
+    ["Whisparr", "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M4 20L20 4"],
+    ["Private queue", "M3 5h11M3 10h11M3 15h5M3 20h5 M12 14h9v7h-9z M14 14v-2a2.5 2.5 0 0 1 5 0v2"],
     ["Git-annex · r640-0", "M3 14l3-10h12l3 10v6H3z M3 14h18 M6 17h.5m3 0h.5m4 0h4"],
     ["Git-annex · t320-0", "M6 2h12v20H6z M9 6h6M9 9h6 M10 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
     ["Grafana", "M3 20V4m0 16h18 M7 16v-5m6 5V4m6 12V8"],
@@ -137,7 +158,9 @@
       link("Active sessions", "@authUrl@/if/user/settings/sessions"));
     let apps = 0;
     for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"],
-      ["Annex", "Git-annex"], ["Grafana", "Monitoring"], ["Admin", "Administration"]]) {
+      ["Media", "Media"], ["Requests", "Requests"], ["MediaAdmin", "Media management"],
+      ["PrivateMedia", "Private media"], ["Annex", "Git-annex"], ["Grafana", "Monitoring"],
+      ["Admin", "Administration"]]) {
       const entries = JSON.parse(read(key) || "[]");
       if (!entries.length) continue;
       const grid = element("div");

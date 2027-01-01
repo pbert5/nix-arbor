@@ -10,6 +10,24 @@
 [data-name="Munda Manager"] { --accent: #c49aff; }
 [data-name="RomM"] { --accent: #4ee6ce; }
 
+[data-name="Plex"] { --accent: #ffc466; }
+[data-name="Jellyfin"] { --accent: #b7a6ff; }
+[data-name="Audiobookshelf"] { --accent: #f3a878; }
+[data-name="Kavita"] { --accent: #70e7a4; }
+[data-name="Seerr"] { --accent: #a6a1ff; }
+[data-name="Sonarr"] { --accent: #6de0ff; }
+[data-name="Radarr"] { --accent: #f9df72; }
+[data-name="Lidarr"] { --accent: #b3ec75; }
+[data-name="Prowlarr"] { --accent: #ffaf8f; }
+[data-name="Bazarr"] { --accent: #aba8fd; }
+[data-name="qBittorrent"] { --accent: #91bcff; }
+[data-name="SABnzbd"] { --accent: #ffe79d; }
+[data-name="Tautulli"] { --accent: #ff994d; }
+[data-name="Tdarr"] { --accent: #6af9db; }
+[data-name="Recyclarr"] { --accent: #6adfc7; }
+[data-name="Whisparr"] { --accent: #fa93da; }
+[data-name="Private queue"] { --accent: #e6b2fa; }
+
 [data-name="My Account"] { --accent: #86efac; }
 [data-name="Authentik Dashboard"] { --accent: #ff9271; }
 [data-name="Arbor Certificate Trust Guide"] { --accent: #67e8f9; }
@@ -136,6 +154,10 @@
 }
 #arbor-apps h2[data-name="Warhammer"] { --accent: #ffb798; }
 #arbor-apps h2[data-name="Games"] { --accent: #70efda; }
+#arbor-apps h2[data-name="Media"] { --accent: #88e9dd; }
+#arbor-apps h2[data-name="Requests"] { --accent: #b6b2ff; }
+#arbor-apps h2[data-name="Media management"] { --accent: #f7cc95; }
+#arbor-apps h2[data-name="Private media"] { --accent: #ffa9d9; }
 #arbor-apps h2[data-name="Git-annex"] { --accent: #98caff; }
 #arbor-apps h2[data-name="Monitoring"] { --accent: #ffda85; }
 #arbor-apps h2[data-name="Administration"] { --accent: #d8b4fe; }
