@@ -46,7 +46,10 @@ def check_admin(payload):
     credential = parse_authentication_credential_json(payload["assertion"])
     if json.loads(credential.response.client_data_json).get("crossOrigin", False) is not False:
         return False
-    if credential.response.user_handle not in (None, user.uid.encode("ascii")):
+    # Authentik 2026.11.1's registration UI decodes the UID a second time
+    # before passing it to WebAuthn. Match both encodings of this pinned
+    # account only. The device must still belong to that account below.
+    if credential.response.user_handle not in (None, user.uid.encode("ascii"), base64url_to_bytes(user.uid)):
         return False
     rp = "auth.arbor.home.arpa"
     device = WebAuthnDevice.objects.select_for_update().get(

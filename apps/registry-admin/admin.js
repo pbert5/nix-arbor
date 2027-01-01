@@ -115,8 +115,12 @@ async function api(route, packet = {}, secret) {
   }
   const response = await fetch(route, {method:"POST", body, headers, cache:"no-store", redirect:"error"});
   if ([401,403].includes(response.status)) {
+    const actor = route === "unlock" ? entry?.preview.operator : overview?.operator;
     lock();
-    throw Error("Verification expired or access denied. Refresh to verify again.");
+    if (actor && (route === "unlock" || route === "apply") && response.status === 403) {
+      throw Error("Verification failed. Refresh and try again. Use the passkey for " + actor + ".");
+    }
+    throw Error("Administrator access unavailable. Sign in again, then refresh.");
   }
   if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Registry gateway unavailable.");
   const data = await response.json();
@@ -369,7 +373,7 @@ $("unlock").onclick = async () => {
       $("message").textContent = "Administrator session expired. Refresh to verify again.";
     }, result.seconds * 1000);
   } catch (e) {
-    $("message").textContent = e.message + " Refresh for a new challenge.";
+    $("message").textContent = e.message;
     return;
   } finally { busy(false); }
   await refresh();

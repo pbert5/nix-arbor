@@ -139,6 +139,23 @@ def test_web_admins():
     assert not asserted({**data, **proof, "challenge": bytes_to_base64url(urandom(32))})
     assert asserted({**data, **proof})
     assert not asserted({**data, **proof})
+
+    # Authentik 2026.11.1's browser decodes the registration UID twice.
+    # WebAuthn then returns that handle base64url-encoded on the wire.
+    # The software authenticator normally omits this field.
+    for owner, session_data, key, wrong_owner in (
+        (ash, data, first, emergency), (emergency, admin_data, enroll(emergency)[0], ash)
+    ):
+        for encode in (lambda uid: uid, lambda uid: bytes_to_base64url(uid.encode("ascii"))):
+            proof = approve(key)
+            response = proof["assertion"]["response"]
+            response["userHandle"] = encode(wrong_owner.uid)
+            assert not asserted({**session_data, **proof})
+            response["userHandle"] = encode(owner.uid)
+            assert asserted({**session_data, **proof})
+            assert not asserted({**session_data, **proof})
+    print("PASS ash and akadmin accept their browser and ASCII handles and reject swapped handles and replay")
+
     first.origin = "https://arbor.home.arpa"
     assert not asserted({**data, **approve(first)})
     first.origin = origin
