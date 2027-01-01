@@ -225,7 +225,8 @@ async function test(browser) {
     const text = await storage.allTextContents();
     assert.equal(text.length, key === "Hydrus" ? 0 : 1);
     assert.equal(/Whisparr|private\//.test(text), key === "PrivateMedia");
-    assert.equal(/Radarr|ST1200|apps\/media/.test(text), key === "MediaAdmin");
+    assert.equal(text.join("").includes("apps/media/import stage private"), key === "PrivateMedia");
+    assert.equal(/Radarr|ST1200|stage movies/.test(text), key === "MediaAdmin");
     assert.doesNotMatch(text.join(""), /RomM|GameLibrary/);
     await banner.click();
     await checkGuide(names);

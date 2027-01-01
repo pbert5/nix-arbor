@@ -256,12 +256,13 @@
     }
     if (canManage) {
       task("Import unsorted media", "Media tools", [
-        ["With operator SSH or SFTP access, connect as ", code("ash"), " on ", code("t320-0"), ". Copy a movie into ", code("/big/arbor-media/public/imports/movies"), "."],
+        ["From the Arbor checkout on R640, run ", code("apps/media/import stage movies FILE"), ". This copies the file to ", code("/big/arbor-media/public/imports/movies"), " on t320-0. Staging leaves it there for review."],
         ["Open Radarr → Manual Import. Select ", code("/data/imports/movies"), " and check the title and year. Confirm the import into ", code("/data/library/movies"), "."],
         ["For TV, use Sonarr and replace movies with ", code("tv"), ". For albums, use Lidarr and ", code("music"), ". Refresh the player’s library and verify playback."],
       ]);
       task("Copy sorted files directly", "Media", [
-        ["On t320-0, choose a folder under ", code("/big/arbor-media/public/library/"), " for the finished files."],
+        ["If metadata matching is unavailable offline, organize the files yourself. Use ", code("apps/media/import publish movies FOLDER"), " with a local title folder like ", code("Title (Year)/Title (Year).mkv"), ". For TV, use ", code("Show/Season 01/Show - S01E01.mkv"), "."],
+        ["On t320-0 the finished files go under ", code("/big/arbor-media/public/library/"), " in the chosen category."],
         ["Use ", code("movies"), ", ", code("tv"), " or ", code("music"), " for organized titles. For ", code("books"), ", ", code("audiobooks"), " and ", code("podcasts"), ", this is the simplest route. All six folders also exist under ", code("imports/"), " for sorting."],
         ["Keep each title together, for example ", code("books/Author/Title/Title.epub"), ". Refresh the matching library in the reader or player and open the new item."],
       ]);
@@ -275,12 +276,12 @@
       task("Add a game to RomM", "RomM", [
         ["Ask the operator to copy unsorted files to ", code("/fast/GameLibrary/incoming/manual"), " on t320-0."],
         ["Copy each game into ", code("/fast/GameLibrary/roms/<platform>"), ". For Game Boy Advance, use ", code("/fast/GameLibrary/roms/gba/Example.gba"), "."],
-        ["Run a library scan in RomM with scan access. Check the platform and open the game. ", code("/big/GameLibrary"), " is a separate archive."],
+        ["Run a library scan in RomM with scan access. Check the platform and open the game. ", code("/big/GameLibrary"), " is a separate archive. The helper does not track files in Git-annex."],
       ]);
     }
     if (canPrivate) {
       task("Import private videos", "Whisparr", [
-        ["Only the operator should copy files into ", code("/big/arbor-media/private/imports"), " on t320-0. Keep them out of household folders."],
+        ["With operator root SSH access, run ", code("apps/media/import stage private FILE"), " for ", code("/big/arbor-media/private/imports"), " on t320-0. Keep these files out of household folders."],
         ["In Whisparr, choose Manual Import from ", code("/data/imports"), ". Review the match and import into ", code("/data/library"), "."],
         ["Verify the file in ", code("/big/arbor-media/private/library"), " and check the title in Whisparr."],
       ]);
@@ -289,7 +290,7 @@
 
     const commands = element("details");
     commands.append(element("summary", "Copy from R640 with the import helper"),
-      element("p", "From the repository root, replace FILE or FOLDER with your source path. Choose stage for unsorted files or publish for organized files. These are separate examples."));
+      element("p", "From the repository root, replace FILE or FOLDER with your source path. Choose stage for unsorted files or publish for organized files. Each command copies from your local machine and skips existing files. Wait for transfers to finish before editing or scanning. For SFTP as ash on T320, check that uploaded household files are readable and folders traversable by the apps."));
     for (const example of ["stage movies FILE", "publish movies FOLDER",
       ...(games ? ["stage games FILE", "publish games/gba FILE"] : [])]) {
       commands.append(code("apps/media/import " + example));
@@ -320,8 +321,8 @@
     disks.append(element("summary", "Add a drive or change where files go"),
       element("p", "The destination folder selects the pool. Arbor never pools these machines or spills files onto another drive when space runs low."),
       element("p", "1. Check the disk’s identity, contents and backups. Have the operator mount the intended filesystem by stable UUID. Verify the source, free space and write permissions before copying."),
-      element("p", "2. For the reserved R640 disk, mount at /srv/arbor-collections. Use arbor-media/imports/<category> or arbor-media/library/<category> underneath it. Copy selected files to the matching T320 folders and verify them there."),
-      element("p", "3. To change active storage, update apps/media/settings.nix in Git, review the mounts and deploy. Leave r640Library off unless a dedicated household filesystem is also mounted on T320 at /mnt/arbor-r640-media. Verify the library after the change."));
+      element("p", "2. For the reserved R640 disk, review its contents read-only. Once approved and deployed, start arbor-collections.service to mount it at /srv/arbor-collections/st1200. Use arbor-media/imports/<category> or arbor-media/library/<category> underneath it. Copy selected files to the matching T320 folders and verify them there."),
+      element("p", "3. The active paths are fixed. Plan a backed-up migration covering the host mount, apps/media/settings.nix, Compose mounts, release checks and import helper together. Changing a setting alone will not move files. Leave r640Library off unless a dedicated household filesystem is also mounted on T320 at /mnt/arbor-r640-media. Verify the library after the change."));
     storage.append(disks);
   }
 

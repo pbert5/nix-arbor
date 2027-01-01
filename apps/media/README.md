@@ -56,6 +56,94 @@ leave running containers changed. Inspect status, commit a forward fix or
 revert, and deploy again. Never remove persistent data to retry an upgrade.
 The boot unit waits for Docker and ZFS and checks both pools. Bind mounts refuse to create missing sources.
 
+## Where to put your files
+
+Open [Where do my files go?](https://arbor.home.arpa/#media-storage) on
+Homepage. From the Arbor checkout on R640, use SSH and rsync to copy a
+local file or a named folder. Each line below is a separate example.
+
+```sh
+apps/media/import --dry-run stage movies "/path/to/Unsorted.mkv"
+apps/media/import stage movies "/path/to/Unsorted.mkv"
+apps/media/import publish movies "/path/to/Title (2025)"
+apps/media/import publish tv "/path/to/Show"
+apps/media/import stage games "/path/to/Unsorted Games"
+apps/media/import publish games/gba "/path/to/Example.gba"
+apps/media/import stage private "/path/to/private-file.mkv"
+```
+
+The helper keeps the source and the top folder name, skips symlinks and
+existing files, and locks the destination during transfer. Review skipped
+files. Stop other writers to the same title until copying finishes. Verify
+the copy in the app before removing any original. No scan, Git-annex add,
+download or automatic promotion runs.
+
+| Kind | T320 staging folder | T320 finished folder |
+| --- | --- | --- |
+| Household | `/big/arbor-media/public/imports/<category>` | `/big/arbor-media/public/library/<category>` |
+| Private | `/big/arbor-media/private/imports` | `/big/arbor-media/private/library` |
+| RomM | `/fast/GameLibrary/incoming/manual` | `/fast/GameLibrary/roms/<platform>` |
+
+- For `movies`, `tv` or `music`, open Manual Import in Radarr, Sonarr or
+  Lidarr respectively. Choose `/data/imports/<category>`, review the match
+  and select `/data/library/<category>`. New title lookup can fail offline.
+  You can also organize the files yourself and publish a folder such as
+  `Title (2025)/Title (2025).mkv` or `Show/Season 01/Show - S01E01.mkv`.
+- For `books`, `audiobooks` or `podcasts`, publish an organized author or
+  show folder. Refresh Kavita or Audiobookshelf. For video and music,
+  refresh the matching player library. If you already staged files, copy
+  the organized files into the finished tree on T320 or publish from the
+  local original. Check the result and clean up staging separately.
+- Household and game transfers use `ash@t320-0`. Direct SFTP uploads with
+  restrictive modes can hide files from apps. Check effective ACLs with
+  `getfacl` and apply `chmod g+rwX` only to newly uploaded household items
+  and their new folders as needed. Private transfers require operator root
+  SSH and run the receiver as UID 34761. Whisparr sees `/data/imports`
+  and `/data/library` in its own tree. Web sign-in grants no SSH access.
+- For RomM, sort games into an existing platform such as `gba`, `nes`,
+  `snes` or `psx` and scan that platform. The active library is on the
+  striped fast pool. Keep separate backups. `/big/GameLibrary` is a separate
+  archive. The household library is on the mirrored big pool.
+
+## Add a disk or change placement
+
+The destination path selects the pool. There is no cross-host spillover.
+On the intended host check `lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS`,
+`findmnt` and `df -h`. Check `zpool status` for ZFS layouts. Verify backups
+before any changes. Use stable by-id and UUID references in the machine's
+storage module. For an additional independent disk, choose a new mountpoint,
+guard against missing or unexpected devices, build and switch, verify the
+mounted source and available space, and test a small copy. Expanding a ZFS
+pool requires its own redundancy and recovery plan. To relocate an active tree,
+coordinate the host mounts, settings, Compose paths, release checks, import
+helper and app library roots. Pause writers, copy with ACLs, verify contents
+and playback, then retire old copies only after review.
+
+R640's ST1200MM0088 (W401V77Y) already has ext4. Its optional local
+collection is independent of T320. Inspect privately on R640 first.
+Confirm the UUID is `31b7a73f-7a2a-4d50-87ad-ef7455035e70`, the filesystem
+is clean and the device is unmounted. Stop on any discrepancy or error.
+
+```sh
+disk=/dev/disk/by-id/wwn-0x5000c500a17f241f-part1
+sudo dumpe2fs -h "$disk"
+review=$(sudo mktemp -d /run/arbor-review.XXXXXXXX)
+sudo mkdir "$review/disk"
+sudo mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$disk" "$review/disk"
+sudo ls -la "$review/disk"
+# Check existing files and backups before accepting this disk.
+sudo umount "$review/disk"
+sudo rmdir "$review/disk" "$review"
+```
+
+After deploying [collections.nix](../../config/machines/r640-0/collections.nix)
+and approving the contents, run `sudo systemctl start arbor-collections.service`.
+Check `findmnt -M /srv/arbor-collections/st1200`. This creates new directories
+under `/srv/arbor-collections/st1200/arbor-media/{imports,library}/<category>`.
+Use the helper on R640 to copy selected titles to T320. The disk stays local.
+To mount at boot after testing, set `startAtBoot = true` in that module,
+commit and switch again. Never format this partition as part of the setup.
+
 ## What Git rebuilds
 
 [compose.nix](compose.nix) defines every image, process, device, volume and

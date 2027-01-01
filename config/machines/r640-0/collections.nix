@@ -11,7 +11,8 @@ let
   # R640-0 ST1200MM0088 W401V77Y, existing ext4 partition.
   disk = "/dev/disk/by-id/wwn-0x5000c500a17f241f-part1";
   uuid = "31b7a73f-7a2a-4d50-87ad-ef7455035e70";
-  destination = "/srv/arbor-collections";
+  parent = "/srv/arbor-collections";
+  destination = "${parent}/st1200";
   mount = "${utils.escapeSystemdPath destination}.mount";
   device = "${utils.escapeSystemdPath disk}.device";
   guard = "arbor-collections-check.service";
@@ -31,6 +32,14 @@ in
     serviceConfig.Type = "oneshot";
     script = check + ''
       test ! -L /srv
+      # Keep existing files on the disk out of other local users' reach.
+      test ! -L ${parent}
+      if ! test -e ${parent}; then
+        mkdir -m0700 ${parent}
+        ${pkgs.acl}/bin/setfacl --set u::rwx,u:ash:--x,g::---,m::--x,o::--- ${parent}
+      fi
+      test "$(stat -c %u:%a ${parent})" = 0:710
+      test "$(${pkgs.acl}/bin/getfacl -cp ${parent})" = "$(printf '%s\n' user::rwx user:ash:--x group::--- mask::--x other::---)"
       test ! -L ${destination}
       if test -e ${destination}; then
         test -d ${destination}
@@ -73,6 +82,7 @@ in
     };
     script = check + ''
       ${pkgs.util-linux}/bin/findmnt -rn -M ${destination} -S ${disk} -t ext4 -O rw
+      ${pkgs.util-linux}/bin/runuser -u ash -- ${pkgs.coreutils}/bin/test -x ${destination}
       exec ${pkgs.python3}/bin/python3 -I ${./prepare_collections.py} ${disk} ${destination}
     '';
   };

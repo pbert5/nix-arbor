@@ -48,6 +48,7 @@ in
   systemd.services.romm-incoming = {
     description = "Prepare the manual game inbox outside RomM's platform folders";
     wantedBy = [ "multi-user.target" ];
+    after = [ "zfs-mount.service" ];
     unitConfig.RequiresMountsFor = [ "/fast/GameLibrary" ];
     serviceConfig = {
       Type = "oneshot";

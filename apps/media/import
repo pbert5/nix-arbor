@@ -25,14 +25,14 @@ case $action in
 esac
 pool=big
 user=ash
-receiver=rsync
+receiver='flock . rsync'
 mode='Dug=rwx,Do=,Fug=rw,Fo='
 case $category in
   movies|tv|music|books|audiobooks|podcasts) dest="/big/arbor-media/public/$tree/$category" ;;
   private)
     dest="/big/arbor-media/private/$tree"
     user=root
-    receiver='setpriv --reuid=34761 --regid=34761 --clear-groups rsync' ;;
+    receiver='setpriv --reuid=34761 --regid=34761 --clear-groups flock . rsync' ;;
   games|games/*)
     pool=fast
     mode='Dug=rwx,Do=rx,Fug=rw,Fo=r'
