@@ -22,7 +22,7 @@ let
     echo ${lib.escapeShellArg revision} >"$out/revision"
     ${lib.optionalString (!settings.downloads) ''
       cp ${./recyclarr-offline.yml} "$out/recyclarr-offline.yml"
-      mkdir "$out/recyclarr-guides"
+      mkdir -p "$out/recyclarr-guides/docs"/{Radarr,Sonarr}
       cd ${guides}
       cp --parents -R LICENSE metadata.json docs/json \
         docs/Radarr/Radarr-collection-of-custom-formats.md \
@@ -89,6 +89,7 @@ in
           path = with pkgs; [
             bash
             coreutils
+            hostname
             util-linux
             git
             jq

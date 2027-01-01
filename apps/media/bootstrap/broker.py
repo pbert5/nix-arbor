@@ -5,6 +5,7 @@ import re
 import socket
 import socketserver
 import sys
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 import admin
@@ -12,6 +13,7 @@ import libraries
 import requests_stack
 
 LIBRARIES = {"jellyfin", "kavita", "audiobookshelf"}
+SESSION_LOCKS = {app: threading.Lock() for app in LIBRARIES}
 COOKIES = {"seerr", "tautulli", "recyclarr"}
 
 
@@ -42,7 +44,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 device = parse_qs(path.query, max_num_fields=2).get("device", [""])[0]
                 if device and not re.fullmatch(r"[0-9a-fA-F-]{32,36}", device):
                     raise PermissionError()
-                result = libraries.session(app, uid, username, elevated, device)
+                with SESSION_LOCKS[app]:
+                    result = libraries.session(app, uid, username, elevated, device)
                 cookies = {}
                 for name in ("refresh", "access"):
                     token = result.pop("_" + name + "_cookie", None)

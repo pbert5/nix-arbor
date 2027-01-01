@@ -269,6 +269,7 @@ let
               recommendedProxySettings = false;
               extraConfig = ''
                 internal;
+                proxy_redirect http://${name}.${zone}/ https://${name}.${zone}/;
                 ${lib.optionalString library ''
                   proxy_set_header Accept-Encoding "";
                   proxy_hide_header ETag;

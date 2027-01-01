@@ -6,12 +6,15 @@ candidate=$(git rev-parse HEAD)
 [[ $candidate == "$1" && -z $(git status --porcelain --ignore-submodules=none) ]] ||
   { echo 'Use a clean committed media source' >&2; exit 1; }
 remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes root@t320-0)
+# shellcheck disable=SC2016 # Remote host expands its hostname and state paths.
 old=$("${remote[@]}" 'set -eu; test "$(hostname -s)" = t320-0
   cd /var/lib/arbor-media 2>/dev/null || exit 0
   if test -e pending; then cat pending/revision; elif test -e current; then cat current/revision; fi')
 [[ -n $old && $old != "$candidate" ]] || exit 0
-[[ $old =~ ^[a-f0-9]{40}$ ]] && git merge-base --is-ancestor "$old" "$candidate" ||
-  { echo "Refusing unrelated, older or unknown T320 media revision" >&2; exit 1; }
+if [[ ! $old =~ ^[a-f0-9]{40}$ ]] || ! git merge-base --is-ancestor "$old" "$candidate"; then
+  echo "Refusing unrelated, older or unknown T320 media revision" >&2
+  exit 1
+fi
 "${remote[@]}" "set -eu; umask 077; test \"\$(hostname -s)\" = t320-0
   cd /var/lib/arbor-media
   install -d -m0700 transitions
