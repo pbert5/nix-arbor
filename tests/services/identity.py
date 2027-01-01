@@ -414,12 +414,14 @@ try:
             assert {name for name, group in media.items() if group == "whisparr"} == {"whisparr", "privatequeue"}
             assert media["recyclarr"] == "media-admins"
             before = len(calls)
-            for role, code in [("", 302), ("admin", 403), ("media", 302)]:
-                request(port, "plex", "/", role, code, accept="text/html,application/xhtml+xml")
+            for path in ("/", "/web", "/web/"):
+                for role, code in [("", 302), ("admin", 403), ("media", 302)]:
+                    request(port, "plex", path, role, code, accept="text/html,application/xhtml+xml")
             assert len(calls) == before
             request(port, "plex", "/", "media", 200, accept="application/xml")
-            request(port, "plex", "/web/index.html", "media", 200, accept="text/html")
-            assert len(calls) == before + 2
+            for path in ("/web/index.html", "/:/timeline", "/?query=1"):
+                request(port, "plex", path, "media", 200, accept="text/html")
+            assert len(calls) == before + 4
             for name, grant in media.items():
                 before = len(calls)
                 request(port, name, "/", "", 302)

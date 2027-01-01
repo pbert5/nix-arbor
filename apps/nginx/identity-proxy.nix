@@ -213,7 +213,7 @@ let
               internal;
               ${lib.optionalString (name == "plex") ''
                 # Plex serves its authenticated API at / and the bundled UI here.
-                if ($arbor_plex_browser) { return 302 https://plex.${zone}/web/index.html; }
+                if ($arbor_plex_accept ~* text/html) { return 302 https://plex.${zone}/web/index.html; }
               ''}
               ${headers}
               add_header Set-Cookie $arbor_cookie always;
@@ -248,9 +248,11 @@ in
     ${lib.optionalString central portal.maps}
     ${portal.annexMaps}
     ${lib.optionalString (!central && media ? plex) ''
-      map "$request_method:$request_uri:$http_accept" $arbor_plex_browser {
-        default 0;
-        ~*^GET:/:.*text/html 1;
+      map "$request_method:$request_uri" $arbor_plex_accept {
+        default "";
+        "GET:/" $http_accept;
+        "GET:/web" $http_accept;
+        "GET:/web/" $http_accept;
       }
     ''}
     ${lib.optionalString (!central) (
