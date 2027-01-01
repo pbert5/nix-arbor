@@ -71,13 +71,18 @@ in
                 sandbox
                 // {
                   ExecStart = "${receiver}${pkgs.python3}/bin/python3 -B ${./bootstrap}/sort_inbox.py ${domain}";
-                  User = if private then "root" else "ash";
-                  Group = if private then "root" else "users";
                   # Keep both sides of renameat2 on one mount. No host or app sockets.
                   ReadWritePaths = [ (if public then "${root}/public" else root) ];
                   SystemCallFilter = [ "~@network-io" ];
                   SystemCallErrorNumber = "EPERM";
                   InaccessiblePaths = [ "/run" ];
+                }
+                # Explicit User=root blocks setresuid in the sandbox on T320.
+                # Only the private unit uses systemd's default credentials
+                # to execute setpriv, which drops them before the sorter.
+                // lib.optionalAttrs (!private) {
+                  User = "ash";
+                  Group = "users";
                 }
                 // lib.optionalAttrs private {
                   # Private SFTP uploads belong to ash. Check for writers as the
