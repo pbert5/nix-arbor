@@ -11,6 +11,8 @@ let
   storageDirectories = "mypool-storage-directories.service";
 in
 {
+  imports = [ ./collections.nix ];
+
   # r640 boots from ext4; this is an existing data pool. NixOS imports it,
   # but never creates, formats, renames, or destroys it.
   networking.hostId = "cbda65de";

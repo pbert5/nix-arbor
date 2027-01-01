@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Copy local files to T320 using the operator's SSH identity. No scans or moves.
+set -euo pipefail
+usage() {
+  cat >&2 <<'EOF'
+Usage: apps/media/import [--dry-run] stage|publish CATEGORY FILE_OR_DIRECTORY [...]
+  stage       Keep loose files outside the scanned library for review
+  publish     Copy already organized files into the scanned library
+  CATEGORY    movies | tv | music | books | audiobooks | podcasts | private
+  Games       stage games or publish games/PLATFORM (existing folder, e.g. gba)
+A directory is copied with its name. Existing files are skipped. Private media
+requires an operator SSH key for root on T320. Transfers run as the private UID.
+EOF
+}
+opts=()
+if [[ ${1-} == --dry-run ]]; then opts+=(--dry-run); shift; fi
+if [[ ${1-} == --help ]]; then usage; exit 0; fi
+if (( $# < 3 )); then usage; exit 2; fi
+action=$1 category=$2
+shift 2
+case $action in
+  stage) tree=imports ;;
+  publish) tree=library ;;
+  *) usage; exit 2 ;;
+esac
+pool=big
+user=ash
+receiver='flock . rsync'
+mode='Dug=rwx,Do=,Fug=rw,Fo='
+case $category in
+  movies|tv|music|books|audiobooks|podcasts) dest="/big/arbor-media/public/$tree/$category" ;;
+  private)
+    dest="/big/arbor-media/private/$tree"
+    user=root
+    receiver='setpriv --reuid=34761 --regid=34761 --clear-groups flock . rsync' ;;
+  games|games/*)
+    pool=fast
+    mode='Dug=rwx,Do=rx,Fug=rw,Fo=r'
+    if [[ $action == stage && $category == games ]]; then
+      dest=/fast/GameLibrary/incoming/manual
+    elif [[ $action == publish && $category =~ ^games/[a-z0-9][a-z0-9-]*$ ]]; then
+      dest="/fast/GameLibrary/roms/${category#games/}"
+    else
+      usage; exit 2
+    fi ;;
+  *) usage; exit 2 ;;
+esac
+sources=()
+for item in "$@"; do
+  while [[ $item == */ && $item != / ]]; do item=${item%/}; done
+  if [[ -L $item || ( ! -f $item && ! -d $item ) || $item == / || ${item##*/} == . || ${item##*/} == .. ]]; then
+    echo 'Choose a regular file or a named directory. Symlinks are skipped.' >&2
+    exit 2
+  fi
+  # A colon in a local filename must never select a second remote host.
+  [[ $item == /* ]] || item=./$item
+  sources+=("$item")
+done
+# All remote words come from the choices above. Resolve the physical working
+# directory before transferring so a missing mount cannot fill the system disk.
+remote="test \"\$(hostname -s)\" = t320-0 && cd -P '$dest' && test \"\$PWD\" = '$dest' && test \"\$(findmnt -rn -T . -t zfs -o SOURCE)\" = '$pool' && exec $receiver"
+echo "Destination on t320-0: $dest/"
+exec rsync --recursive --ignore-existing --info=skip2,name1,stats1 --chmod="$mode" \
+  --secluded-args --rsync-path="$remote" -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' \
+  "${opts[@]}" -- "${sources[@]}" "$user@t320-0:./"

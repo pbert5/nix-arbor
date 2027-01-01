@@ -21,6 +21,7 @@
     ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
     ["Media", "M3 4h18v13H3z M8 21h8 M10 8l5 3-5 3z"],
     ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
+    ["Imports & storage", "M3 12l3-8h12l3 8v7H3z M3 12h6l1 3h4l1-3h6 M12 2v8m-3-3 3 3 3-3"],
     ["Media app guide", "M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14 M5 9h4m-4 4h4m6-4h4m-4 4h4"],
     ["Media Management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
     ["Transfers", "M4 7h16m-4-4 4 4-4 4M20 17H4l4 4m-4-4 4-4"],
@@ -211,6 +212,128 @@
     }
   }
 
+  const storageHash = "#media-storage";
+  const storage = element("div");
+  storage.className = "arbor-storage";
+  const storageName = "Imports & storage";
+
+  function storageBanner() {
+    const banner = link("", storageHash);
+    banner.className = "arbor-guide-banner";
+    decorate(banner, storageName);
+    const text = element("span");
+    text.append(element("strong", "Where do my files go?"),
+      element("small", "Follow a file from the first copy to the library."));
+    banner.append(text, element("b", "Imports & storage →"));
+    return banner;
+  }
+
+  function buildStorage(groups, games) {
+    const canManage = groups.some(([key]) => key === "MediaAdmin");
+    const canPrivate = groups.some(([key]) => key === "PrivateMedia");
+    const back = link("← Homepage", "#");
+    back.className = "arbor-back";
+    storage.append(back);
+    if (groups.length) {
+      const apps = link("Media Management", mediaHash);
+      apps.className = "arbor-back";
+      storage.append("  ·  ", apps);
+    }
+    const heading = element("h1", storageName);
+    heading.tabIndex = -1;
+    decorate(heading, storageName);
+    storage.append(heading, element("p", "Staging keeps unsorted files out of the library. Someone must choose the destination and import or copy each file. These steps never start a download."));
+    const grid = element("div");
+    grid.className = "arbor-guide-grid";
+    storage.append(grid);
+    const code = text => element("code", text);
+    function task(title, accent, steps) {
+      const section = element("section");
+      section.dataset.name = accent;
+      const label = element("h2", title);
+      decorate(label, accent);
+      const list = element("ol");
+      for (const parts of steps) {
+        const step = element("li");
+        step.append(...parts);
+        list.append(step);
+      }
+      section.append(label, list);
+      grid.append(section);
+      return section;
+    }
+    if (canManage) {
+      task("Import unsorted media", "Media tools", [
+        ["From the Arbor checkout on R640, run ", code("apps/media/import stage movies FILE"), ". This copies the file to ", code("/big/arbor-media/public/imports/movies"), " on t320-0. Staging leaves it there for review."],
+        ["Open Radarr → Manual Import. Select ", code("/data/imports/movies"), " and check the title and year. Confirm the import into ", code("/data/library/movies"), "."],
+        ["For TV, use Sonarr and replace movies with ", code("tv"), ". For albums, use Lidarr and ", code("music"), ". Refresh the player’s library and verify playback."],
+      ]);
+      task("Copy sorted files directly", "Media", [
+        ["If metadata matching is unavailable offline, organize the files yourself. Use ", code("apps/media/import publish movies FOLDER"), " with a local title folder like ", code("Title (Year)/Title (Year).mkv"), ". For TV, use ", code("Show/Season 01/Show - S01E01.mkv"), "."],
+        ["On t320-0 the finished files go under ", code("/big/arbor-media/public/library/"), " in the chosen category."],
+        ["Use ", code("movies"), ", ", code("tv"), " or ", code("music"), " for organized titles. For ", code("books"), ", ", code("audiobooks"), " and ", code("podcasts"), ", this is the simplest route. All six folders also exist under ", code("imports/"), " for sorting."],
+        ["Keep each title together, for example ", code("books/Author/Title/Title.epub"), ". Refresh the matching library in the reader or player and open the new item."],
+      ]);
+    } else if (groups.some(([key]) => key === "Media" || key === "Requests")) {
+      task("Add a household title", "Media", [
+        ["Give the operator the title, category and file. Include the release year or episode number to help match it."],
+        ["After the operator adds the file and scans the library, reopen the player or reader and search for the title."],
+      ]);
+    }
+    if (games) {
+      task("Add a game to RomM", "RomM", [
+        ["Ask the operator to copy unsorted files to ", code("/fast/GameLibrary/incoming/manual"), " on t320-0."],
+        ["Copy each game into ", code("/fast/GameLibrary/roms/<platform>"), ". For Game Boy Advance, use ", code("/fast/GameLibrary/roms/gba/Example.gba"), "."],
+        ["Run a library scan in RomM with scan access. Check the platform and open the game. ", code("/big/GameLibrary"), " is a separate archive. The helper does not track files in Git-annex."],
+      ]);
+    }
+    if (canPrivate) {
+      task("Import private videos", "Whisparr", [
+        ["With operator root SSH access, run ", code("apps/media/import stage private FILE"), " for ", code("/big/arbor-media/private/imports"), " on t320-0. Keep these files out of household folders."],
+        ["In Whisparr, choose Manual Import from ", code("/data/imports"), ". Review the match and import into ", code("/data/library"), "."],
+        ["Verify the file in ", code("/big/arbor-media/private/library"), " and check the title in Whisparr."],
+      ]);
+    }
+    if (!canManage) return;
+
+    const commands = element("details");
+    commands.append(element("summary", "Copy from R640 with the import helper"),
+      element("p", "From the repository root, replace FILE or FOLDER with your source path. Choose stage for unsorted files or publish for organized files. Each command copies from your local machine and skips existing files. Wait for transfers to finish before editing or scanning. For SFTP as ash on T320, check that uploaded household files are readable and folders traversable by the apps."));
+    for (const example of ["stage movies FILE", "publish movies FOLDER",
+      ...(games ? ["stage games FILE", "publish games/gba FILE"] : [])]) {
+      commands.append(code("apps/media/import " + example));
+    }
+    storage.append(commands);
+    const map = element("div");
+    map.className = "arbor-storage-map";
+    function machine(host, title, pools) {
+      const box = element("section");
+      box.dataset.name = host;
+      box.append(element("strong", title));
+      for (const [name, use] of pools) {
+        const pool = element("div");
+        pool.append(element("b", name), element("p", use));
+        box.append(pool);
+      }
+      map.append(box);
+    }
+    machine("t320-0", "T320-0 · Active storage", [
+      ["/big · ZFS mirror", "Household imports and libraries" + (games ? " · Game archive" : "")],
+      ["/fast · ZFS stripe", "App state in /fast/arbor-media" + (games ? " · Active RomM library" : "")],
+    ]);
+    machine("r640-0", "R640-0 · Reserved", [
+      ["ST1200 · 1.2 TB · ext4", "Optional collection disk. Mount pending. Copy selected files to T320 explicitly."],
+    ]);
+    storage.append(map);
+    const disks = element("details");
+    disks.append(element("summary", "Add a drive or change where files go"),
+      element("p", "The destination folder selects the pool. Arbor never pools these machines or spills files onto another drive when space runs low."),
+      element("p", "1. Check the disk’s identity, contents and backups. Have the operator mount the intended filesystem by stable UUID. Verify the source, free space and write permissions before copying."),
+      element("p", "2. For the reserved R640 disk, review its contents read-only. Once approved and deployed, start arbor-collections.service to mount it at /srv/arbor-collections/st1200. Use arbor-media/imports/<category> or arbor-media/library/<category> underneath it. Copy selected files to the matching T320 folders and verify them there."),
+      element("p", "3. The active paths are fixed. Plan a backed-up migration covering the host mount, apps/media/settings.nix, Compose mounts, release checks and import helper together. Changing a setting alone will not move files. Leave r640Library off unless a dedicated household filesystem is also mounted on T320 at /mnt/arbor-r640-media. Verify the library after the change."));
+    storage.append(disks);
+  }
+
   const account = element("details");
   account.id = "arbor-account";
   const summary = element("summary");
@@ -249,6 +372,7 @@
     media.replaceChildren();
     monitoring.replaceChildren();
     guide.replaceChildren();
+    storage.replaceChildren();
   }
 
   async function signOut(switchUser) {
@@ -300,16 +424,20 @@
     const showMedia = media.isConnected && (route === mediaHash ||
       (!showGuide && route.startsWith(guideHash + "/")));
     const showMonitoring = monitoring.isConnected && route === monitoringHash;
-    home.hidden = showMedia || showGuide || showMonitoring;
+    const showStorage = storage.isConnected && route === storageHash;
+    home.hidden = showMedia || showGuide || showStorage || showMonitoring;
     monitoring.hidden = !showMonitoring;
+    storage.hidden = !showStorage;
     media.hidden = !showMedia;
     guide.hidden = !showGuide;
     if (previous !== undefined || entry) {
       const trigger = Array.from(media.querySelectorAll(".arbor-help")).find(el => el.hash === previous);
       const target = showMonitoring ? monitoring.querySelector("h1")
+        : showStorage ? storage.querySelector("h1")
         : showGuide ? entry || guide.querySelector("h1")
-        : showMedia ? trigger || media.querySelector("h1") : home.querySelector(previous === monitoringHash
-          ? '[href="#monitoring"]' : '[href="#media-management"]');
+        : showMedia ? trigger || media.querySelector("h1")
+        : previous === monitoringHash ? home.querySelector('[href="#monitoring"]')
+        : (previous === storageHash && home.querySelector('[href="#media-storage"]')) || home.querySelector('[href="#media-management"]');
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: entry?.tagName === "ARTICLE" || target === trigger ? "center" : "start" });
     }
@@ -333,6 +461,10 @@
       .map(([key, title]) => [key, title, JSON.parse(read(key) || "[]")])
       .filter(([, , entries]) => entries.length);
     const workspaces = JSON.parse(read("Desktop") || "[]");
+    const romm = JSON.parse(read("RomM") || "[]");
+    const games = romm.length > 0;
+    const hasStorage = games || mediaGroups.some(([key]) => key !== "Hydrus");
+    if (games) romm.push({ name: storageName, href: storageHash, description: "Add games to RomM" });
     if (mediaGroups.length) {
       workspaces.push({ name: "Media Management", href: mediaHash, description: "Libraries, requests and media tools" });
       const back = link("Back to Homepage", "#");
@@ -341,7 +473,9 @@
       heading.tabIndex = -1;
       decorate(heading, "Media Management");
       media.append(back, heading, guideBanner());
+      if (hasStorage) media.append(storageBanner());
       buildGuide(mediaGroups);
+      if (hasStorage) guide.querySelector("h1").after(storageBanner());
     }
     const map = JSON.parse(read("Homelable") || "[]");
     const dashboards = JSON.parse(read("Grafana") || "[]");
@@ -399,7 +533,7 @@
     }
     for (const [key, title] of [["Games", "Warhammer"], ["RomM", "Games"], ["Desktop", "Workspaces"],
       ["Annex", "Git-annex"], ["Admin", "Administration"]]) {
-      addGroup(home, key, title, key === "Desktop" ? workspaces : JSON.parse(read(key) || "[]"));
+      addGroup(home, key, title, key === "Desktop" ? workspaces : key === "RomM" ? romm : JSON.parse(read(key) || "[]"));
     }
     for (const [key, title, entries] of mediaGroups) addGroup(media, key, title, entries);
     if (!apps) home.append(element("p",
@@ -407,6 +541,10 @@
     portal.append(home);
     if (monitoring.childElementCount) portal.append(monitoring);
     if (mediaGroups.length) portal.append(media, guide);
+    if (hasStorage) {
+      buildStorage(mediaGroups, games);
+      portal.append(storage);
+    }
     showView();
     actions.append(element("p", "Sign out of individual apps first. Their sessions may stay open. On shared devices, use a fresh private window or browser profile for the next user."));
     for (const label of ["Switch account", "Sign out"]) {

@@ -350,3 +350,48 @@
   margin-top: auto;
 }
 #arbor-apps .arbor-guide article footer a:last-child { color: #c1cde0; font-weight: 400; }
+
+#arbor-apps [data-name="Imports & storage"] { --accent: #84f1cf; }
+#arbor-apps .arbor-guide-banner[data-name="Imports & storage"] {
+  margin: .75rem 0;
+  border-color: #428e85;
+  background: linear-gradient(110deg, #163f42, #172841);
+}
+#arbor-apps .arbor-storage {
+  color: #e1e9f6;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+#arbor-apps .arbor-storage :is(section, details) {
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, #101827);
+  border-radius: .75rem;
+  padding: 1rem;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 12%, #101827), #152035);
+}
+#arbor-apps .arbor-storage :is(.arbor-guide-grid, details, .arbor-storage-map) { margin-top: 1rem; }
+#arbor-apps .arbor-storage h2 { margin: 0; }
+#arbor-apps .arbor-storage ol { list-style: decimal; padding-left: 1.3rem; }
+#arbor-apps .arbor-storage :is(li, details p, details code) { margin-top: .65rem; }
+#arbor-apps .arbor-storage li::marker { color: var(--accent); font-weight: 700; }
+#arbor-apps .arbor-storage code { color: #abf4e6; font-size: .925em; background: #101b2e; }
+#arbor-apps .arbor-storage details code { display: block; padding: .5rem; }
+#arbor-apps .arbor-storage summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+#arbor-apps .arbor-storage summary:focus-visible { outline: 2px solid var(--accent); }
+#arbor-apps .arbor-storage-map {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: .8rem;
+}
+#arbor-apps .arbor-storage-map section {
+  display: grid;
+  grid-auto-columns: 1fr;
+  gap: .75rem;
+}
+#arbor-apps .arbor-storage-map strong { grid-column: 1 / 3; color: var(--accent); }
+#arbor-apps .arbor-storage-map div { background: #101b2e; padding: .8rem; border-radius: .5rem; }
+#arbor-apps .arbor-storage-map div:only-of-type { grid-column: 1 / 3; }
+#arbor-apps .arbor-storage-map p { color: #d3dfef; font-size: .925rem; }
+@media (max-width: 52rem) {
+  #arbor-apps .arbor-storage-map { grid-template-columns: 1fr; }
+  #arbor-apps .arbor-storage-map div { grid-column: 1 / 3; }
+}

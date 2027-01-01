@@ -95,6 +95,7 @@ in
             settings.state
           ];
           path = with pkgs; [
+            acl
             bash
             coreutils
             hostname
