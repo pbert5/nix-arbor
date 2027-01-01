@@ -1,5 +1,6 @@
 """Fixed operations executed inside the daemon's serialization lock."""
 
+import datetime
 import hashlib
 import json
 import re
@@ -12,7 +13,7 @@ from arbor_registry_runtime.runtime import _digest
 
 READS = {
     "identity/inspect": "", "registry/summary": "nodeId", "enrollment/status": "authorityId",
-    "registry/status": "", "registry/projection": "", "registry/accepted": "",
+    "registry/outcome": "requestId", "registry/status": "", "registry/projection": "", "registry/accepted": "",
     "registry/quarantine": "", "pairing/status": "parent child", "services/resolve": "name",
 }
 WRITES = {
@@ -28,6 +29,8 @@ WRITES = {
     "pairing/confirm": "parent child certificate",
     "pairing/cancel": "parent child",
     "pairing/probe": "parent child",
+    "pairing/control": "parent child status",
+    "services/trust": "parent child status",
     "relationships/set": "issuer subject kind status",
     "capabilities/set": "issuer subject capabilities",
     "endpoints/set": "issuer name host port protocol status",
@@ -44,7 +47,11 @@ WRITES = {
 
 def validate(op, data, fields):
     require(isinstance(data, dict))
-    if op == "identity/inspect" and fields is READS:
+    if op == "capabilities/set" and "expiry" in data:
+        require(data.keys() == {"issuer", "subject", "capabilities", "expiry"})
+        require(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", data["expiry"]))
+        require(datetime.datetime.fromisoformat(data["expiry"]).timestamp() > time.time())
+    elif op == "identity/inspect" and fields is READS:
         require(data.keys() <= {"nodeId"})
     elif op in ("registry/accepted", "registry/quarantine", "registry/projection") and fields is READS:
         require(data.keys() <= {"cursor"} and type(data.get("cursor", 0)) is int
@@ -54,6 +61,8 @@ def validate(op, data, fields):
     for name in data.keys() & {"nodeId", "authorityId", "parent", "child", "issuer", "subject",
                                "name", "endpoint", "reason", "value", "platform"}:
         enrollment._identifier(data[name])
+    if op == "registry/outcome":
+        pairing._text(data["requestId"], r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
     if "domain" in data:
         pairing._text(data["domain"], pairing._DOMAIN)
     if "generation" in data:
@@ -70,6 +79,8 @@ def validate(op, data, fields):
     if op == "relationships/set":
         require(data["kind"] in ("parent", "peer", "recovery")
                 and data["status"] in ("active", "standby", "suspended", "severed"))
+    elif op == "pairing/control":
+        require(data["status"] in ("active", "suspended", "severed"))
     elif "status" in data:
         require(data["status"] in ("active", "withdrawn"))
     if op == "capabilities/set":
@@ -129,12 +140,42 @@ class Admin:
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS admin_actions(
             id TEXT PRIMARY KEY, actor TEXT, operation TEXT, revision TEXT, requested INTEGER, outcome TEXT);
+          CREATE TABLE IF NOT EXISTS admin_results(id TEXT PRIMARY KEY, body TEXT);
+          CREATE TABLE IF NOT EXISTS admin_approvals(digest TEXT PRIMARY KEY, body TEXT);
           CREATE TABLE IF NOT EXISTS admin_pairs(
             parent TEXT, child TEXT, body TEXT, PRIMARY KEY(parent,child));
+          CREATE TABLE IF NOT EXISTS admin_controls(
+            seq INTEGER PRIMARY KEY, digest TEXT, operation TEXT, body TEXT);
+          CREATE TABLE IF NOT EXISTS admin_expired(digest TEXT PRIMARY KEY);
           CREATE TABLE IF NOT EXISTS admin_instance(id INTEGER PRIMARY KEY, nonce TEXT);
           INSERT OR IGNORE INTO admin_instance VALUES (1,hex(randomblob(32)));
         """)
+        self.rt.admin = self
         self.instance, = self.db.execute("SELECT nonce FROM admin_instance WHERE id=1").fetchone()
+
+    def reserve(self, actor, op, request_id, expected):
+        with self.db:
+            self.db.execute("INSERT INTO admin_actions VALUES (?,?,?,?,?,?)",
+                            (request_id, actor, op, expected, int(time.time()), "requested"))
+
+    def complete(self, request_id, outcome, result=None):
+        with self.db:
+            if result is not None:
+                self.db.execute("INSERT INTO admin_results VALUES (?,?)", (request_id, json.dumps(result)))
+            self.db.execute("UPDATE admin_actions SET outcome=? WHERE id=?", (outcome, request_id))
+
+    def outcome(self, request_id):
+        row = self.db.execute(
+            "SELECT actor,operation,revision,requested,outcome,body FROM admin_actions "
+            "LEFT JOIN admin_results USING(id) WHERE id=?", (request_id,)).fetchone()
+        if not row:
+            return dict(requestId=request_id, outcome="unknown")
+        actor, op, revision, requested, outcome, body = row
+        result = dict(requestId=request_id, actor=actor, operation=op, requested=requested, revision=revision,
+                      outcome="unconfirmed" if outcome == "requested" else outcome)
+        if body:
+            result["result"] = json.loads(body)
+        return result
 
     def handle(self, request):
         request_id = None
@@ -158,20 +199,20 @@ class Admin:
                     return dict(ok=False, error="stale-preview")
                 # Reserve before any side effect. A lost response is uncertain
                 # until readback. Never execute the same approval twice.
-                with self.db:
-                    self.db.execute("INSERT INTO admin_actions VALUES (?,?,?,?,?,?)",
-                                    (proposed, actor, op, expected, int(time.time()), "requested"))
+                self.reserve(actor, op, proposed, expected)
                 request_id = proposed
                 result = self.write(op, data, request_id)
-                with self.db:
-                    self.db.execute("UPDATE admin_actions SET outcome='completed' WHERE id=?", (request_id,))
                 result["requestId"] = request_id
+                self.complete(request_id, "completed", result)
             return dict(ok=True, result=result)
         except Exception:
             self.db.rollback()
             if request_id:
-                with self.db:
-                    self.db.execute("UPDATE admin_actions SET outcome='unconfirmed' WHERE id=?", (request_id,))
+                try:
+                    self.complete(request_id, "unconfirmed")
+                except Exception:
+                    self.db.rollback()  # The durable reservation is still uncertain.
+                return dict(ok=False, error="unconfirmed", requestId=request_id)
             return dict(ok=False, error="rejected")
 
     def manager(self, op, data):
@@ -179,6 +220,8 @@ class Admin:
                                                  version=1, operation=op, data=data))
 
     def read(self, op, data):
+        if op == "registry/outcome":
+            return self.outcome(data["requestId"])
         if op == "registry/status":
             status = self.rt.status()
             return {**{k: status[k] for k in ("records", "accepted", "quarantined", "projected")},
@@ -233,9 +276,15 @@ class Admin:
         local = self.manager("identity/inspect", {})
         result = {"nodeId": local["nodeId"] or data.get("issuer") or data.get("nodeId"),
                   "publicFingerprint": local.get("publicFingerprint")}
-        if op.startswith("pairing/"):
+        if op.startswith("pairing/") or op == "services/trust":
             result.update(self.pair_state(data))
-            self.check_step(op, data, result)
+            if op in ("pairing/control", "services/trust"):
+                require(result["paired"] and result["localStatus"] != "severed")
+                if op == "services/trust":
+                    require(data["status"] == "withdrawn" or result["localStatus"] == "active")
+                result["proposedStatus"] = data["status"]
+            else:
+                self.check_step(op, data, result)
         if op.startswith("enrollment/"):
             authority = data["approval"]["issuer"] if op == "enrollment/finish" else data["authorityId"]
             result.update(self.manager("enrollment/status", {"authorityId": authority}))
@@ -260,6 +309,8 @@ class Admin:
     def write(self, op, data, request_id):
         if op == "registry/sync":
             return {"sync": progress(self.rt.sync())}
+        if op in ("pairing/control", "services/trust"):
+            return self.set_control(op, data, request_id)
         if op.startswith("pairing/"):
             return self.step(op, data, request_id)
         if op.endswith("/set"):
@@ -281,7 +332,9 @@ class Admin:
         if preview["paired"]:
             certificate = preview["certificate"]
             request = pairing._certificate(certificate)
-            result.update(certificate=certificate, **self.fingerprints(request))
+            result.update(certificate=certificate, **self.fingerprints(request),
+                          localStatus=self.control(preview["digest"], "pairing/control"),
+                          serviceTrust=self.control(preview["digest"], "services/trust"))
         return result
 
     @staticmethod
@@ -295,7 +348,7 @@ class Admin:
     def check_step(self, op, data, state):
         """Validate exchanged public bundles before showing a signable preview."""
         if op == "pairing/probe":
-            require(state["paired"])
+            require(state["paired"] and state["localStatus"] == "active")
             return
         require(not state["paired"])
         pending = state["pending"] or {}
@@ -331,8 +384,20 @@ class Admin:
         else:
             certificate = data["certificate"]
             request = pairing._certificate(certificate)
-            require(certificate["approval"] == pending["approval"] and request["parent"] == local)
+            approval = certificate["approval"]
+            saved = self.db.execute("SELECT body FROM admin_approvals WHERE digest=?", (_digest(approval),)).fetchone()
+            require(request["parent"] == local and request["child"]["identity"] == data["child"])
+            require(approval == pending.get("approval") or (saved and approval == json.loads(saved[0])))
         state.update(self.fingerprints(request))
+
+    def preserve_approval(self, state):
+        # Expiry stops new acceptances. It does not invalidate an already
+        # signed child certificate that was offline when the offer expired.
+        pending = state.get("pending")
+        if pending and pending["stage"] == "approval":
+            approval = pending["approval"]
+            self.db.execute("INSERT OR IGNORE INTO admin_approvals VALUES (?,?)",
+                            (_digest(approval), json.dumps(approval)))
 
     def step(self, op, data, request_id):
         names = {k: data[k] for k in ("parent", "child")}
@@ -370,10 +435,12 @@ class Admin:
             else:
                 require(op == "pairing/cancel")
             with self.db:
+                self.preserve_approval(state)
                 self.db.execute("DELETE FROM admin_pairs WHERE parent=? AND child=?", (data["parent"], data["child"]))
             return self.pair_state(names)
         pending = dict(stage=stage, expires=expires, **{stage: value})
         with self.db:
+            self.preserve_approval(state)
             self.db.execute("INSERT OR REPLACE INTO admin_pairs VALUES (?,?,?)",
                             (data["parent"], data["child"], json.dumps(pending)))
         return {**self.pair_state(names), stage: value}
@@ -428,10 +495,11 @@ class Admin:
             require(issuer != target)
             schema = "capability"
             payload.update(subject=target, capabilities=sorted(data["capabilities"]))
+            if "expiry" in data:
+                payload["expiresAt"] = int(datetime.datetime.fromisoformat(data["expiry"]).timestamp())
         else:
-            # The candidate has no fact or intent wire family. Preserve the
-            # category in a disjoint public service metadata namespace.
-            schema = "endpoint" if op == "endpoints/set" else "service"
+            schema = {"endpoints/set": "endpoint", "services/set": "service",
+                      "facts/set": "machine-fact", "intent/set": "configuration-intent"}[op]
             payload.update(category=op.split("/")[0], **{k: v for k, v in data.items() if k != "issuer"})
         record_id = f"admin:{issuer}:{op.split('/')[0]}:{target}"
         if schema == "relationship":
@@ -440,12 +508,19 @@ class Admin:
 
     def publish(self, issuer, schema, record_id, payload):
         current = self.rt.projection().get(record_id)
+        if schema == "capability" and not current:
+            row = self.db.execute("SELECT envelope FROM records WHERE record_id=? AND reason='expired-capability' "
+                                  "ORDER BY generation DESC LIMIT 1", (record_id,)).fetchone()
+            if row:
+                current = json.loads(row[0])
         generation = current["generation"] + 1 if current else 1
         if current:
             require(current["schema"] == schema and current["payload"]["authorityRoot"] == issuer)
         unsigned = dict(protocolEpoch=1, wireVersion=1, schemaVersion=1, recordVersion=generation,
                         generation=generation, recordId=record_id, schema=schema, issuer=issuer,
                         predecessor=f"{record_id}:{generation-1}" if current else None, payload=payload)
+        if schema == "capability" and "expiresAt" in payload:
+            unsigned["requiredFeatures"] = ["capability-expiry-v1"]
         record = dict(unsigned, signature=self.signer(issuer).sign(unsigned))
         self.admit(record)
         return summary(record)
@@ -516,16 +591,13 @@ class Admin:
                 key, subject, generation, role=data["role"], approver_generation=1,
                 new_public_key=data["newPublicKey"]))
         require(issuer == key.issuer)
+        if old["schema"] == "node-identity":
+            enrollment._validate_approval(old)
         if op == "identity/revoke":
-            # Legacy node-identity records without identityGeneration are
-            # not actually retired by a generation revocation.
-            require(old["schema"] == "identity-generation"
-                    or old["payload"].get("identityGeneration") == generation)
             record = runtime.make_revocation(key, subject, generation, data["reason"])
             self.admit(record)
             return summary(record)
-        require(op == "recovery/authorize" and old["schema"] == "identity-generation"
-                and old["payload"]["publicKey"] != data["newPublicKey"])
+        require(op == "recovery/authorize" and old["payload"]["publicKey"] != data["newPublicKey"])
         # The candidate only materializes successors of retired generations.
         require(any(reason == "revoked-generation" and r == old for _, reason, r in history))
         authorization = runtime.make_recovery_authorization(
@@ -540,3 +612,101 @@ class Admin:
             self.rt.provider.append(authorization)
             self.rt.provider.append(successor)
         return dict(authorization=summary(authorization), replacement=summary(successor))
+
+    def recovered_enrollment(self, intent, history):
+        """Only resume an enrollment after its issuer authorized the active replacement."""
+        node, issuer, _, digest = intent
+        enrollment._external(self.rt, issuer)
+        records = [json.loads(raw) for _, raw in history]
+        original, = [r for r in records if r.get("schema") == "node-identity"]
+        enrollment._validate_approval(original)
+        require(original["issuer"] == issuer and original["payload"]["enrollmentRequestDigest"] == digest
+                and self.rt._validate(original)[0] == "accepted")
+        accepted = [json.loads(raw) for status, raw in history if status == "accepted"]
+        require(any(r["schema"] == "revocation" and r["issuer"] == issuer
+                    and r["payload"]["generation"] == 1 for r in accepted))
+        current = self.rt.projection().get(node)
+        if not current:
+            return None
+        require(current["schema"] == "identity-generation" and current["generation"] > 1)
+        require(any(r["schema"] == "identity-generation" and r["issuer"] == issuer
+                    and r["payload"] == current["payload"] for r in accepted))
+        require(any(r["schema"] == "recovery-authorization" and r["issuer"] == issuer
+                    and _digest(r) == current["payload"]["recoveryAuthorizationDigest"] for r in accepted))
+        key = runtime.load_keypair(self.server.key_dir, node)
+        if not key or key.public_key != current["payload"]["publicKey"]:
+            return None
+        return node, key.public_key
+
+    def expired(self, record):
+        digest = _digest(record)
+        if record["payload"]["expiresAt"] <= time.time():
+            self.db.execute("INSERT OR IGNORE INTO admin_expired VALUES (?)", (digest,))
+            return True
+        return self.db.execute("SELECT 1 FROM admin_expired WHERE digest=?", (digest,)).fetchone() is not None
+
+    def refresh(self):
+        if self.db.execute("SELECT 1 FROM projection WHERE schema='capability' "
+                           "AND json_extract(payload,'$.expiresAt')<=? LIMIT 1", (int(time.time()),)).fetchone():
+            with self.db:
+                self.rt.ingest([], retain=False, commit=False)
+
+    def control(self, digest, operation):
+        row = self.db.execute("SELECT body FROM admin_controls WHERE digest=? AND operation=? "
+                              "ORDER BY seq DESC LIMIT 1", (digest, operation)).fetchone()
+        if not row:
+            return "active" if operation == "pairing/control" else "withdrawn"
+        decision = json.loads(row[0])
+        require(decision["digest"] == digest and decision["operation"] == operation)
+        local = self.rt.local_authorities[decision["issuer"]]
+        pairing._verify(decision, "local-control", {"publicKey": local[1]})
+        return decision["status"]
+
+    def set_control(self, op, data, request_id):
+        state = self.pair_state(data)
+        digest = state["digest"]
+        # Local denial never erases a bilateral certificate, key or generation.
+        key = self.signer(state["nodeId"])
+        decision = pairing._sign(key, "local-control", issuer=key.issuer, operation=op,
+                                 digest=digest, status=data["status"], requestId=request_id)
+        with self.db:
+            self.db.execute("INSERT INTO admin_controls(digest,operation,body) VALUES (?,?,?)",
+                            (digest, op, json.dumps(decision)))
+            self.rt.ingest([], retain=False, commit=False)
+        if op == "pairing/control" and self.server.delivery:
+            # Commit the denial before attempting withdrawal. If the consumer
+            # cannot be reached, the worker retries and readback stays explicit.
+            self.server.delivery.tick()
+        return dict(**self.pair_state(data), decision=decision)
+
+    def service_key(self, record):
+        """A separate receiving-side grant verifies only this pair's service metadata."""
+        issuer = record["issuer"]
+        if record["schema"] not in ("service", "endpoint") or issuer in self.rt.public_keys:
+            return None
+        category = "services" if record["schema"] == "service" else "endpoints"
+        p = record["payload"]
+        if (record.keys() != policy.ENVELOPE or p.get("category") != category
+                or p.get("authorityRoot") != issuer or "issuer" in p
+                or record["recordVersion"] != record["generation"]):
+            return None
+        try:
+            fields = {k: v for k, v in p.items() if k not in ("category", "authorityRoot", "domain")}
+            validate(category + "/set", dict(fields, issuer=issuer), WRITES)
+            record_id = f"admin:{issuer}:{category}:{fields['name']}"
+            previous = record["generation"] - 1
+            if (record["recordId"] != record_id
+                    or record["predecessor"] != (f"{record_id}:{previous}" if previous else None)):
+                return None
+        except (ValueError, KeyError, TypeError):
+            return None
+        for digest, parent, child in self.db.execute(
+                "SELECT digest,parent,child FROM parent_pairs WHERE digest IS NOT NULL "
+                "AND (parent_name=? OR child_name=?)", (issuer, issuer)):
+            if (self.control(digest, "pairing/control") != "active"
+                    or self.control(digest, "services/trust") != "active"):
+                continue
+            for descriptor in (json.loads(parent), json.loads(child)):
+                if descriptor["identity"] == issuer and descriptor["domain"] == p.get("domain"):
+                    return descriptor["publicKey"]
+        return None

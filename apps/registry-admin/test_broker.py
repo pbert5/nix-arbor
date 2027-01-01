@@ -52,7 +52,10 @@ class Node:
             broker.run(io.BytesIO(json.dumps(request).encode() + b"\n"), out)
         response = json.loads(out.getvalue())
         if fail:
-            assert response == dict(ok=False, error=fail), (op, response)
+            expected = dict(ok=False, error=fail)
+            if fail == "unconfirmed":
+                expected["requestId"] = data["requestId"]
+            assert response == expected, (op, response)
         else:
             assert response.get("ok") is True, (op, response)
             return response["result"]
@@ -129,11 +132,15 @@ class TestAdmin(unittest.TestCase):
         state = node.call("registry/projection", {})["records"]
         self.assertEqual(state["admin:host:relationships:parent:other"]["payload"]["status"], "severed")
         self.assertEqual(state["admin:host:capabilities:other"]["payload"]["capabilities"], [])
+        self.assertEqual(state["admin:host:facts:platform"]["schema"], "machine-fact")
+        self.assertEqual(state["admin:host:intent:platform"]["schema"], "configuration-intent")
         self.assertGreater(len(node.call("registry/quarantine", {})["records"]), 0)
         self.assertGreater(len(node.call("registry/accepted", {})["records"]), 1)
         request = node.proposal("endpoints/set", **item)
         with patch.object(node.server.runtime.provider, "append", side_effect=OSError("unavailable")):
-            node.call("endpoints/set", request, fail="rejected")
+            node.call("endpoints/set", request, fail="unconfirmed")
+        outcome = node.call("registry/outcome", dict(requestId=request["requestId"]))
+        self.assertEqual(outcome["outcome"], "unconfirmed")
         self.assertEqual(node.call("registry/projection", {})["records"], state)
 
     def test_cycle_and_untrusted_authority(self):
@@ -176,13 +183,76 @@ class TestAdmin(unittest.TestCase):
         parent.call("preview", dict(operation="pairing/cancel", data=names), fail="rejected")
         certificate = peer("finish", approval)
         child_result = peer("status", {})
-        parent_result = parent.write("pairing/confirm", **names, certificate=certificate)
+        with patch("time.time", return_value=request["expires"] + 1):
+            parent.write("pairing/cancel", **names)
+            parent.write("pairing/offer", **names)
+            parent_result = parent.write("pairing/confirm", **names, certificate=certificate)
         self.assertEqual(child_result["digest"], parent_result["digest"])
         self.assertEqual(parent_result["parentFingerprint"], ids[0]["publicFingerprint"])
         self.assertEqual(parent_result["childFingerprint"], ids[1]["publicFingerprint"])
         for node in parent, child:
             records = node.call("registry/projection", {})["records"]
             self.assertEqual(sorted(r["schema"] for r in records.values()), ["node-identity", "relationship"])
+
+        parent.write("endpoints/set", issuer="top", name="host", host="top.lab",
+                     protocol="https", port=443, status="active")
+        parent.write("services/set", issuer="top", name="portal", endpoint="host", status="active")
+        parent.write("capabilities/set", issuer="top", subject="leaf", capabilities=["publish"])
+        child.server.runtime.ingest(parent.server.runtime.accepted(), retain=False)
+
+        def visible():
+            return bool(child.call("services/resolve", dict(name="portal"))["matches"])
+
+        self.assertFalse(visible())
+        peer("trust-services", {})
+        self.assertTrue(visible())
+        self.assertNotIn("top", child.server.runtime.public_keys)
+        service, = [r for r in parent.server.runtime.accepted() if r["schema"] == "service"]
+        forged = dict(service, payload=dict(service["payload"], status="withdrawn"))
+        outcome, = child.server.runtime.ingest([forged], retain=False)
+        self.assertEqual(outcome["reason"], "invalid-signature")
+        self.assertTrue(visible())
+        self.assertNotIn("admin:top:capabilities:leaf", child.server.runtime.projection())
+        peer("suspend", {})
+        self.assertFalse(visible())
+        child.write("pairing/control", **names, status="active")
+        self.assertTrue(visible())
+        child.write("services/trust", **names, status="withdrawn")
+        self.assertFalse(visible())
+        child.write("pairing/control", **names, status="severed")
+        child.call("preview", dict(operation="pairing/control", data=dict(names, status="active")), fail="rejected")
+
+    def test_expiry_and_lost_reply(self):
+        node = self.node()
+        node.init("host")
+        now = int(time.time())
+        expiry = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + 600))
+        data = dict(issuer="host", subject="peer", capabilities=["read"])
+        op = "capabilities/set"
+        request = node.proposal(op, **data, expiry=expiry)
+        original = broker.exchange
+
+        def lose_ack(*args):
+            original(*args)
+            raise TimeoutError()
+
+        with patch.object(broker, "exchange", lose_ack):
+            node.call(op, request, fail="unconfirmed")
+        receipt = node.call("registry/outcome", {"requestId": request["requestId"]})
+        self.assertEqual(receipt["outcome"], "completed")
+        with patch("arbor_registry_runtime.daemon.DELIVERY_CONFIG", self.root / "absent"):
+            reopened = AdminServer(node.cfg)
+        try:
+            self.assertEqual(reopened.admin.outcome(request["requestId"]), receipt)
+        finally:
+            reopened.runtime.close()
+        record_id = receipt["result"]["recordId"]
+        self.assertIn(record_id, node.call("registry/projection", {})["records"])
+        with patch("time.time", return_value=now + 601):
+            self.assertNotIn(record_id, node.call("registry/projection", {})["records"])
+        node.write("registry/sync")
+        self.assertNotIn(record_id, node.call("registry/projection", {})["records"])
+        self.assertEqual(node.write(op, **data)["generation"], 2)
 
     def test_enrollment(self):
         authority = self.node()
@@ -196,6 +266,20 @@ class TestAdmin(unittest.TestCase):
                                    requestDigest=request["requestDigest"])
         leaf.write("enrollment/finish", nodeId="leaf", approval=approval["approval"])
         self.assertTrue(leaf.call("identity/inspect", {})["initialized"])
+        subject = dict(subject="leaf", generation=1)
+        new = leaf.write("recovery/stage", **subject)
+        rt.approver_roles["operator"].add("root")
+        approval = authority.write("recovery/approve", **subject, issuer="root", role="operator",
+                                   newPublicKey=new["newPublicKey"])
+        authority.write("identity/revoke", **subject, issuer="root", reason="retired")
+        self.assertNotIn("leaf", rt.projection())
+        leaf.server.runtime.ingest(rt.accepted(), retain=False)
+        self.assertFalse(leaf.call("identity/inspect", {})["initialized"])
+        authority.write("recovery/authorize", **subject, issuer="root", newPublicKey=new["newPublicKey"],
+                        approvals=[approval["approval"]])
+        leaf.server.runtime.ingest(rt.accepted(), retain=False)
+        leaf.write("recovery/activate", **subject)
+        self.assertEqual(leaf.call("identity/inspect", {})["generation"], 2)
 
     def test_recovery(self):
         authority = self.node()
@@ -213,7 +297,7 @@ class TestAdmin(unittest.TestCase):
         authority.write("identity/revoke", **subject, issuer="root", reason="retired")
         data = dict(**subject, issuer="root", newPublicKey=new["newPublicKey"], approvals=[approval["approval"]])
         bad = dict(data, approvals=[dict(approval["approval"], signature="A"*86)])
-        authority.call("recovery/authorize", authority.proposal("recovery/authorize", **bad), fail="rejected")
+        authority.call("recovery/authorize", authority.proposal("recovery/authorize", **bad), fail="unconfirmed")
         authority.write("recovery/authorize", **data)
         authority.write("recovery/activate", **subject)
         self.assertEqual(runtime.load_keypair(authority.keys, "leaf").public_key, new["newPublicKey"])
@@ -257,12 +341,20 @@ class TestAdmin(unittest.TestCase):
                 patch.object(engine, "prepare"), patch.object(delivery, "clock", return_value=(now, True)), \
                 patch.object(rt.provider, "_request", create=True):
             source = dict(credentialId="demo")
-            node.write("credentials/generate", **source)
+            issued = node.write("credentials/generate", **source)
+            outcome = node.server.admin.outcome(issued["requestId"])
+            self.assertEqual(outcome["outcome"], "completed")
+            self.assertEqual(outcome["result"]["sourceVersion"], 1)
             self.assertEqual(node.call("credentials/list", {})["credentials"][0]["credentialId"], "demo")
             expiry = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + 600))
             node.write("credentials/grant", **source, recipientId="target", slot="web", expiry=expiry)
             grant = node.call("credentials/inspect", source)["grantId"]
             node.write("credentials/retry", **source, grantId=grant)
+            engine.edge["status"] = "suspended"
+            self.assertFalse(engine.decision(engine.releases("source")[0])["allowed"])
+            node.call("preview", dict(operation="credentials/retry", data=dict(source, grantId=grant)),
+                      fail="rejected")
+            engine.edge["status"] = "active"
             self.assertEqual(node.write("credentials/rotate", **source)["sourceVersion"], 2)
             node.write("credentials/revoke", **source, grantId=grant)
             status = node.call("delivery/projection", {})

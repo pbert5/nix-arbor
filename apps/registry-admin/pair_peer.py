@@ -10,6 +10,13 @@ import sys
 import broker
 
 INPUTS = {"accept": "offer", "approve": "request", "finish": "approval", "confirm": "certificate"}
+CONTROLS = {
+    "trust-services": ("services/trust", "active"),
+    "withdraw-services": ("services/trust", "withdrawn"),
+    "suspend": ("pairing/control", "suspended"),
+    "resume": ("pairing/control", "active"),
+    "sever": ("pairing/control", "severed"),
+}
 OUTPUTS = {"offer": "offer", "accept": "request", "approve": "approval", "finish": "certificate"}
 
 
@@ -42,8 +49,12 @@ def perform(action, parent, child, terminal):
             raise ValueError("operation rejected")
         return reply["result"]
 
+    if action == "resolve":
+        return call("services/resolve", {"name": parent})
     if action == "status":
         return call(op, data)
+    if action in CONTROLS:
+        op, data["status"] = CONTROLS[action]
     if action in INPUTS:
         field = INPUTS[action]
         data[field] = receive(field, terminal)
@@ -65,10 +76,12 @@ def perform(action, parent, child, terminal):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=(*INPUTS, "offer", "status", "cancel", "probe"))
-    parser.add_argument("parent")
-    parser.add_argument("child")
+    parser.add_argument("action", choices=(*INPUTS, *CONTROLS, "offer", "status", "cancel", "probe", "resolve"))
+    parser.add_argument("parent", help="parent identity or service name for resolve")
+    parser.add_argument("child", nargs="?")
     args = parser.parse_args()
+    if (args.action == "resolve") != (args.child is None):
+        parser.error("resolve requires a service name. All other actions require parent and child identities.")
     try:
         with io.TextIOWrapper(open("/dev/tty", "rb+", buffering=0), encoding="utf-8") as terminal:
             print(json.dumps(perform(args.action, args.parent, args.child, terminal)))

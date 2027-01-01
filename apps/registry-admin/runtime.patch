@@ -1,0 +1,106 @@
+--- a/arbor_registry_runtime/runtime.py
++++ b/arbor_registry_runtime/runtime.py
+@@ -31,4 +31,5 @@
+     *policy.FIELDS,
+     "node-identity", "identity-generation", "relationship", "capability", "service", "endpoint",
++    "machine-fact", "configuration-intent",
+     "enrollment", "revocation", "recovery-authorization", "receipt",
+ })
+@@ -1218,4 +1219,5 @@
+
+     # Delivery facts convey no graph powers. Only delivery_decision may authorize them.
++    ADMIN_POLICY_VERSION = 1
+     _SENSITIVE_SCHEMAS = set(SCHEMAS) - policy.FIELDS.keys()
+     _PROJECTION_SCHEMAS = _SENSITIVE_SCHEMAS - {
+@@ -1279,4 +1281,6 @@
+                 # _validate already required the exact, locally admitted digest.
+                 return True
++            if getattr(self, "admin", None) and self.admin.service_key(record):
++                return True
+             if record.get("schema") not in self._SENSITIVE_SCHEMAS:
+                 return True
+@@ -1443,6 +1447,8 @@
+         if (not isinstance(features, list) or any(not isinstance(feature, str) for feature in features)):
+             return "quarantined", "malformed-record"
+-        if features:
+-            return "quarantined", "unsupported-required-feature"
++        if features or (record["schema"] == "capability" and "expiresAt" in record["payload"]):
++            if not (features == ["capability-expiry-v1"] and record["schema"] == "capability"
++                    and getattr(self, "admin", None) and policy.positive(record["payload"].get("expiresAt"))):
++                return "quarantined", "unsupported-required-feature"
+         try:
+             encoded = canonical_json(record)
+@@ -1474,5 +1480,6 @@
+             if verification_keys is None and record["schema"] in policy.FIELDS:
+                 keys = self.public_keys | self.delivery_keys
+-            verify = VerifyKey(_unb64(keys[record["issuer"]]))
++            scoped = self.admin.service_key(record) if verification_keys is None and getattr(self, "admin", None) else None
++            verify = VerifyKey(_unb64(scoped or keys[record["issuer"]]))
+             verify.verify(unsigned, _unb64(record["signature"]))
+         except (KeyError, ValueError, TypeError, binascii.Error, BadSignatureError):
+@@ -1852,4 +1859,14 @@
+                         identity, payload.get("identityGeneration")) in revocations:
+                     reasons[rowid] = "revoked-generation"
++                # Manager v1 enrollment predates identityGeneration. Only
++                # the issuing bootstrap authority can retire its approval.
++                if ("enrollmentRequestDigest" in payload and record["issuer"] in self.authority_issuers
++                        and record["issuer"] not in self.local_authorities
++                        and (identity, record["generation"]) in revocations
++                        and any(r["issuer"] == record["issuer"] and r["schema"] == "revocation"
++                                and r["payload"]["identity"] == identity
++                                and r["payload"]["generation"] == record["generation"]
++                                for _, _, r in candidates)):
++                    reasons[rowid] = "revoked-generation"
+             record_generation = (
+                 payload.get("identityGeneration", record["generation"])
+@@ -1904,4 +1921,9 @@
+                 reasons[rowid] = "missing-predecessor"
+
++        # Retain expired generations for lineage, never for delegation.
++        for rowid, _, record in candidates:
++            if (reasons[rowid] is None and record["schema"] == "capability"
++                    and "expiresAt" in record["payload"] and self.admin.expired(record)):
++                reasons[rowid] = "expired-capability"
+         # Only lineage-valid records may provide graph evidence.  This also
+         # keeps forged/forked relationships from authorizing other records.
+@@ -2052,5 +2074,5 @@
+
+     def _materialize(self) -> None:
+-        accepted = self.db.execute("SELECT record_key, record_id, generation, predecessor, status, reason, envelope FROM records WHERE status = 'accepted' OR reason IN ('anti-rollback', 'revoked-generation') ORDER BY generation, record_key").fetchall()
++        accepted = self.db.execute("SELECT record_key, record_id, generation, predecessor, status, reason, envelope FROM records WHERE status = 'accepted' OR reason IN ('anti-rollback', 'revoked-generation', 'expired-capability') ORDER BY generation, record_key").fetchall()
+         available: dict[str, dict[str, Any]] = {}
+         available_ids: set[str] = set()
+--- a/arbor_registry_runtime/enrollment.py
++++ b/arbor_registry_runtime/enrollment.py
+@@ -275,4 +275,6 @@
+     node = intent[0]
+     history = _history(runtime, node)
++    if len(history) > 1 and getattr(runtime, "admin", None):
++        return runtime.admin.recovered_enrollment(intent, history)
+     if len(history) != 1 or history[0][0] != "accepted":
+         raise ValueError("enrollment conflicts with registry history")
+--- a/arbor_registry_runtime/delivery.py
++++ b/arbor_registry_runtime/delivery.py
+@@ -203,4 +203,8 @@
+         if pairs:
+             self.route = route
++            if getattr(self.rt, "admin", None):
++                self.edge["status"] = self.rt.admin.control(route["digest"], "pairing/control")
++                if self.edge["status"] != "active":
++                    self.route["connected"] = False
+
+     def facts(self, schema):
+@@ -238,4 +242,7 @@
+
+     def decision(self, record, digest=None):
++        if self.route and getattr(self, "edge", {}).get("status", "active") != "active":
++            return dict(allowed=False, reason="pair-disabled", stage="unknown",
++                        rotationRequired=True, releaseId=record["recordId"])
+         fact, issuer = record["payload"], record["issuer"]
+         source = fact["sourceId"]
+@@ -640,4 +647,5 @@
+             )
+         if action in ("credentials/grant", "credentials/retry"):
++            require(self.edge["status"] == "active")
+             result["bindingId"] = self.binding(self.other)["recordId"]
+         result["revision"] = _digest(
