@@ -41,7 +41,7 @@ for ((trial=0; trial<120; trial++)); do
   if [[ $(docker exec "$db" psql -U authentik -Atc "
       SELECT count(*) FROM authentik_flows_flow
       WHERE slug IN ('default-source-authentication', 'default-source-enrollment',
-                     'initial-setup', 'default-authentication-flow', 'default-user-settings-flow',
+                     'default-provider-authorization-implicit-consent', 'default-authentication-flow', 'default-user-settings-flow',
                      'default-authenticator-totp-setup', 'default-authenticator-static-setup',
                      'default-authenticator-webauthn-setup')
       AND EXISTS (SELECT 1 FROM authentik_brands_brand)" 2>/dev/null) == 8 ]]; then
