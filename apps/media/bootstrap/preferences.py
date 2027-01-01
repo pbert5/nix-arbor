@@ -28,7 +28,7 @@ def unique(pairs):
     return result
 
 
-def validate(data, schema=SCHEMA):
+def validate(data, schema=SCHEMA, *, drift=False):
     if type(data) is not dict or data.keys() != schema.keys():
         raise Invalid("unexpected application set")
     for app, fields in schema.items():
@@ -39,9 +39,9 @@ def validate(data, schema=SCHEMA):
             if rule is bool:
                 valid = type(value) is bool
             elif isinstance(rule, range):
-                valid = type(value) is int and value in rule
+                valid = type(value) is int and (drift or value in rule)
             else:
-                valid = any(type(value) is type(option) and value == option for option in rule)
+                valid = any(type(value) is type(option) and (drift or value == option) for option in rule)
             if not valid:
                 raise Invalid(f"{app}.{field}: unsupported value")
     return data
@@ -59,9 +59,9 @@ def decode(text):
     return validate(document["apps"])
 
 
-def read(adapter):
+def read(adapter, *, drift=False):
     try:
-        return validate(adapter.capture(), adapter.SCHEMA)
+        return validate(adapter.capture(), adapter.SCHEMA, drift=drift)
     except Invalid:
         raise
     except Exception as exc:
@@ -72,7 +72,8 @@ def reconcile(desired, restarted=False):
     """Return true if the release must restart file-backed services and retry."""
     validate(desired)
     for adapter in ADAPTERS:
-        current = read(adapter)
+        # A native value outside the export ranges still needs repair.
+        current = read(adapter, drift=True)
         changed = {app: desired[app] for app in current if desired[app] != current[app]}
         if not changed:
             continue
@@ -144,6 +145,8 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1])
     except Invalid as error:
-        raise SystemExit(str(error))
+        print(error, file=sys.stderr)
+        raise SystemExit(2)
     except Exception as error:
-        raise SystemExit("Media preferences failed: " + type(error).__name__)
+        print("Media preferences failed:", type(error).__name__, file=sys.stderr)
+        raise SystemExit(2)
