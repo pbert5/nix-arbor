@@ -4,7 +4,17 @@ pkgs.testers.runNixOSTest {
   defaults = import ../arbor-offline/offline.nix;
   nodes.machine = { lib, ... }: {
     imports = [
-      ({ config, ... }: import ../../modules/profiles/r640-bao.nix { inherit config pkgs inputs; })
+      (
+        { config, ... }:
+        import ../../modules/profiles/r640-bao.nix {
+          inherit
+            config
+            pkgs
+            inputs
+            lib
+            ;
+        }
+      )
       ({ config, ... }: import ../../apps/registry-admin { inherit config lib pkgs; })
     ];
     options.arbor.services.identity = lib.mkOption {
@@ -47,6 +57,17 @@ pkgs.testers.runNixOSTest {
     machine.fail("runuser -u ash -- test -w /run/arbor-registry-web.sock")
     machine.fail("runuser -u nginx -- test -w /run/arbor-registry-broker.sock")
     machine.fail("runuser -u arbor-registry-web -- test -r /run/arbor-registry/socket-token")
-    machine.succeed("runuser -u nginx -- ${pkgs.python3}/bin/python3 ${./guest.py}")
+    web = "runuser -u nginx -- ${pkgs.python3}/bin/python3 ${./guest.py}"
+    machine.succeed(web)
+    machine.succeed("umask 077; for i in 1 2 3 4; do age-keygen -o /run/key$i 2>/dev/null; age-keygen -y /run/key$i >> /run/pub; done")
+    machine.succeed("arbor-bao-init-custody $(cat /run/pub)")
+    for i in (1, 2):
+        machine.succeed(f"age -d -i /run/key{i} /run/arbor-bao-custody/share-{i}.age | arbor-bao-local unseal 3<&0 </dev/null")
+    machine.wait_until_succeeds("arbor-bao-local health | grep initialized")
+    machine.wait_until_succeeds("age -d -i /run/key4 /run/arbor-bao-custody/bootstrap.age | arbor-bao-local bootstrap 3<&0 </dev/null")
+    machine.succeed(web + " credentials")
+    machine.succeed("systemctl restart arbor-registry.service")
+    machine.wait_for_file("/run/arbor-registry/registry.sock")
+    machine.succeed(web + " readback")
   '';
 }

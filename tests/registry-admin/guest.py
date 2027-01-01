@@ -3,10 +3,11 @@ import base64
 import http.client
 import json
 import socket
+import sys
 import time
 
 
-def request(route, data, actor="ash", expected=200, groups="authentik Admins", origin="https://arbor.home.arpa"):
+def request(route, data, actor="ash", expected=200, groups="authentik Admins", origin="https://arbor.home.arpa", body=None):
     token = base64.urlsafe_b64encode(json.dumps(dict(sub="1" * 64, sid="2" * 64)).encode()).decode()
     headers = {"Content-Type": "application/json", "Origin": origin, "X-Arbor-Request": "1",
                "X-Arbor-User": actor, "X-Arbor-Groups": groups, "X-Arbor-Token": "fixture." + token + ".fixture"}
@@ -14,7 +15,10 @@ def request(route, data, actor="ash", expected=200, groups="authentik Admins", o
     client.sock = socket.socket(socket.AF_UNIX)
     client.sock.settimeout(25)
     client.sock.connect("/run/arbor-registry-web.sock")
-    client.request("POST", "/registry-admin/" + route, json.dumps(data), headers)
+    if body:
+        headers["X-Arbor-Approval"] = base64.b64encode(json.dumps(data).encode()).decode()
+        headers["Content-Type"] = "application/octet-stream"
+    client.request("POST", "/registry-admin/" + route, body or json.dumps(data), headers)
     response = client.getresponse()
     result = json.loads(response.read())
     client.close()
@@ -29,6 +33,23 @@ def change(operation, **data):
     request("apply", packet, expected=409)
     return result
 
+
+if len(sys.argv) > 1:
+    alias = {"credentialId": "arbor-proof"}
+    if sys.argv[1] == "credentials":
+        assert request("overview", {})["bao"]["state"] == "ready"
+        op = dict(operation="credentials/import", data=alias)
+        def prepare():
+            preview = request("preview", op, body=b"disposable-vm-input")
+            return dict(challenge=preview["challenge"], assertion={"fixture": True})
+        request("apply", prepare(), body=b"other", expected=409)
+        request("apply", prepare(), actor="akadmin", body=b"disposable-vm-input", expected=409)
+        request("apply", prepare(), body=b"disposable-vm-input")
+        change("credentials/rotate", **alias)
+    info = request("read", dict(operation="credentials/inspect", data=alias))
+    assert info["sourceVersion"] == 2 and info["rotationPending"] is False, info
+    assert "disposable-vm-input" not in json.dumps(request("activity", {}))
+    sys.exit(0)
 
 request("overview", {}, actor="other", expected=403)
 request("overview", {}, groups="other authentik Admins", expected=403)
