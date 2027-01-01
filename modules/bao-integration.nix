@@ -40,6 +40,7 @@ in
   flake.nixosModules = lib.optionalAttrs ready { arborBaoDelivery = profile; };
   perSystem = { pkgs, system, ... }: {
     checks = lib.optionalAttrs (ready && system == "x86_64-linux") {
+      arbor-registry-web = import ../tests/registry-admin { inherit pkgs inputs; };
       arbor-r640-bao = import ../tests/arbor-offline/r640.nix { inherit pkgs inputs; };
       arbor-installed-tuis = import ../tests/arbor-tuis { inherit pkgs manager; };
       arbor-offline = import ../tests/arbor-offline {

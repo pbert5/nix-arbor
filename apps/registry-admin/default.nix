@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
@@ -10,7 +9,7 @@ let
   user = "arbor-registry-web";
   registry = config.cluster.registry.runtime;
   python = pkgs.python3.withPackages (p: [ p.pynacl ]);
-  runtime = "${inputs.arbor-registry}/runtime";
+  runtime = "${registry.runtimePackage.src}";
   app = ./.;
   base = {
     NoNewPrivileges = true;

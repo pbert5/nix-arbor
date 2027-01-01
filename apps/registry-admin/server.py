@@ -2,6 +2,7 @@
 import base64
 from collections import deque
 from http.server import BaseHTTPRequestHandler
+import hmac
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ ROOT = Path(__file__).parent
 ASSETS = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
           "admin.js": ("admin.js", "text/javascript")}
 READS = {"identity/inspect", "registry/summary", "registry/status", "registry/projection",
-         "registry/accepted", "registry/quarantine", "runtime/capabilities", "delivery/projection",
+         "registry/outcome", "registry/accepted", "registry/quarantine", "runtime/capabilities", "delivery/projection",
          "credentials/list", "credentials/inspect", "enrollment/status", "pairing/status", "services/resolve"}
 PENDING = {}
 LOCK = threading.Lock()
@@ -84,7 +85,11 @@ def broker(actor, operation, data, body=b""):
     return call("broker", dict(actor=actor, operation=operation, data=data), body)
 
 
-def issue(identity, op, data, preview):
+def issue(identity, op, data, preview, body):
+    # Never retain the value or a reusable verifier. A one-use random key
+    # binds the approval to exactly the bytes reviewed for this request.
+    key = secrets.token_bytes(32)
+    binding = (key, hmac.digest(key, body, "sha256")) if body else None
     challenge = secrets.token_urlsafe(32)
     now = time.monotonic()
     with LOCK:
@@ -92,7 +97,7 @@ def issue(identity, op, data, preview):
             if PENDING[key][0] < now:
                 del PENDING[key]
         require(len(PENDING) < 128, 429, "Too many pending approvals. Try again shortly.")
-        PENDING[challenge] = (now + 120, identity, op, data, preview["revision"], secrets.token_hex(16))
+        PENDING[challenge] = (now + 120, identity, op, data, preview["revision"], secrets.token_hex(16), binding)
     return dict(preview=preview, challenge=challenge)
 
 
@@ -109,20 +114,26 @@ def dispatch(identity, route, packet, body=b""):
     if route == "apply":
         challenge = packet.get("challenge")
         require(isinstance(challenge, str) and isinstance(packet.get("assertion"), dict))
-        op, data, revision, request = take(identity, challenge)
+        op, data, revision, request, binding = take(identity, challenge)
         require((op == "credentials/import") == bool(body))
+        if binding:
+            key, digest = binding
+            require(hmac.compare_digest(digest, hmac.digest(key, body, "sha256")), 409, "Import changed. Preview again.")
         require(call("verify", dict(identity, **packet)) is True, 403, "Passkey or session rejected.")
         audit(actor, op, request, "requested")
         try:
             result = broker(actor, op, dict(data, expectedRevision=revision, requestId=request), body)
-        except Refusal:
-            audit(actor, op, request, "declined")
-            raise
-        except Exception:
-            audit(actor, op, request, "unconfirmed")
-            raise
-        audit(actor, op, request, "accepted")
-        return result
+        except Refusal as exc:
+            if str(exc) in {"stale-preview", "replayed", "rejected"}:
+                audit(actor, op, request, "declined")
+                raise
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        else:
+            audit(actor, op, request, "accepted")
+            return result
+        audit(actor, op, request, "unconfirmed")
+        raise Refusal(502, f"Outcome unconfirmed. Check request {request} in Activity before retrying.")
     require(call("verify", identity) is True, 403, "Session or administrator access expired.")
     if route == "overview":
         result = {"operator": actor, "host": socket.gethostname()}
@@ -145,8 +156,12 @@ def dispatch(identity, route, packet, body=b""):
         require(op in READS)
         return broker(actor, op, data)
     require(route == "preview" and op not in READS and not {"expectedRevision", "requestId"} & data.keys())
+    require((op == "credentials/import") == bool(body))
+    if body:
+        require(all(byte >= 32 and byte != 127 for byte in body))
+        body.decode("utf-8")
     preview = broker(actor, "preview", {"operation": op, "data": data})
-    return issue(identity, op, data, preview)
+    return issue(identity, op, data, preview, body)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -179,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
         require(0 < length <= 65536, 413)
         raw = self.rfile.read(length)
         require(len(raw) == length)
-        if route == "apply" and self.headers.get("Content-Type") == "application/octet-stream":
+        if route in ("preview", "apply") and self.headers.get("Content-Type") == "application/octet-stream":
             packet = json.loads(base64.b64decode(self.headers["X-Arbor-Approval"], validate=True))
             body = raw
         else:

@@ -24,13 +24,15 @@ const workspaces = {
     ["3 · Approve on parent","pairing/approve","parent child request",true],
     ["4 · Finish on child","pairing/finish","parent child approval",true],
     ["5 · Confirm on parent","pairing/confirm","parent child certificate",true],
+    ["Control paired access","pairing/control","parent child status",true],
+    ["Trust or withdraw service records","services/trust","parent child status",true],
     ["Send signed probe","pairing/probe","parent child",true],
     ["Cancel pending exchange","pairing/cancel","parent child",true],
   ]],
   Relationships: ["Apply signed policy to the selected subject. Review affected services and descendants before changing authority.", [
     ["Inspect graph","registry/projection"],
     ["Set relationship","relationships/set","issuer subject kind status",true],
-    ["Replace capability grants","capabilities/set","issuer subject capabilities",true],
+    ["Replace capability grants","capabilities/set","issuer subject capabilities expiry",true],
   ]],
   Services: ["Publish an endpoint before registering the service. Withdraw records using the same name and issuer.", [
     ["Resolve service","services/resolve","name"],
@@ -59,7 +61,7 @@ const workspaces = {
     ["Activate replacement","recovery/activate","subject generation",true],
   ]],
   Activity: ["Recent browser operations on this node. An unconfirmed request needs readback before a retry.", [
-    ["Show recent operations","activity"],
+    ["Show recent operations","activity"], ["Check request outcome","registry/outcome","requestId"],
   ]],
 };
 const labels = {credentialId:"Credential ID", grantId:"Grant ID", recipientId:"Recipient node", slot:"Service slot",
@@ -67,7 +69,7 @@ const labels = {credentialId:"Credential ID", grantId:"Grant ID", recipientId:"R
   authorityId:"Authority ID", requestDigest:"Request digest", newPublicKey:"New public key", value:"Public identifier",
   capabilities:"Capabilities, separated by commas", expiry:"Expires at (local time)", host:"Hostname", role:"Approver role"};
 const notes = {
-  "credentials/import":"Enter the value only after preview. It will not appear in the result.",
+  "credentials/import":"Only the protected import channel receives this value. It will not appear in the result.",
   "credentials/grant":"Choose an expiry within the next 24 hours.",
   "capabilities/set":"An empty list revokes all capabilities for this grant.",
   "relationships/set":"Manage signed relationships here. Existing bilateral pairing certificates have their own protocol.",
@@ -137,6 +139,16 @@ function showResult(label, result) {
   lastResult = result;
   $("caption").textContent = label;
   $("result").replaceChildren(detail(result));
+  if (Number.isInteger(result.nextCursor)) {
+    const more = el("button","Next page");
+    const action = current[1];
+    more.onclick = async () => {
+      more.disabled = true;
+      try { showResult(label, await api("read",{operation:action,data:{cursor:result.nextCursor}})); }
+      catch (e) { $("message").textContent = e.message; more.disabled = false; }
+    };
+    $("result").append(more);
+  }
   $("output").hidden = false;
   $("caption").focus();
 }
@@ -147,16 +159,19 @@ function renderAction() {
   if (!current) return;
   const [,op,fields,write] = current;
   $("instructions").textContent = notes[op] || "";
+  $("private").hidden = op !== "credentials/import";
+  $("secret").required = !$("private").hidden;
+  $("secret").value = "";
   $("submit").textContent = write ? "Review change" : "View result";
   const node = overview.identity.nodeId || overview.host;
   for (const name of fields?.split(" ").filter(Boolean) || []) {
     const options = name === "status" ? (op === "relationships/set" ?
-      ["active","standby","suspended","severed"] : ["active","withdrawn"]) : choices[name];
+      ["active","standby","suspended","severed"] : op === "pairing/control" ? ["active","suspended","severed"] : ["active","withdrawn"]) : choices[name];
     const object = objects.includes(name);
     const label = el("label", labels[name] || name[0].toUpperCase() + name.slice(1) + (object ? " · signed JSON" : ""));
     const input = el(options ? "select" : object ? "textarea" : "input");
     input.name = name;
-    input.required = name !== "capabilities";
+    input.required = name !== "capabilities" && !(name === "expiry" && op === "capabilities/set");
     input.autocomplete = "off";
     input.spellcheck = false;
     if (options) for (const item of options) input.append(new Option(item,item));
@@ -244,6 +259,7 @@ $("operation").onsubmit = async event => {
     const data = {};
     for (const [name,raw] of new FormData($("operation"))) {
       const value = raw.trim();
+      if (name === "expiry" && !value) continue;
       if (objects.includes(name)) {
         const parsed = JSON.parse(value);
         data[name] = parsed[name] ?? parsed;
@@ -253,11 +269,12 @@ $("operation").onsubmit = async event => {
       else data[name] = value;
     }
     if (!write) return showResult(label, await api(operation === "activity" ? "activity" : "read",{operation,data}));
-    pending = await api("preview",{operation,data});
+    const importing = operation === "credentials/import";
+    pending = await api("preview",{operation,data},importing ? $("secret").value : undefined);
+    if (importing) $("secret").readOnly = true;
     $("review-title").textContent = label;
     $("review").replaceChildren(detail({operation,...data,...pending.preview}));
-    $("private").hidden = operation !== "credentials/import";
-    $("secret").value = "";
+
     $("error").textContent = "";
     dialog.showModal();
   } catch (e) { $("message").textContent = e instanceof SyntaxError ? "Check the signed JSON." : e.message; }
@@ -303,12 +320,12 @@ $("apply").onclick = async () => {
     dialog.close();
     showResult("Result · " + current[0],result);
   } catch (e) {
-    if (dialog.open) $("error").textContent = e.message + " Cancel and preview again to retry.";
+    if (dialog.open) $("error").textContent = e.message;
     else $("message").textContent = e.message;
   } finally { busy(false); }
 };
 dialog.oncancel = e => { if (working) e.preventDefault(); };
-dialog.onclose = () => { pending = null; $("secret").value = ""; $("review").replaceChildren(); };
+dialog.onclose = () => { $("secret").readOnly = false; pending = null; $("secret").value = ""; $("review").replaceChildren(); };
 $("cancel").onclick = () => dialog.close();
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(JSON.stringify(lastResult,null,2)); }

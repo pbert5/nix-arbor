@@ -20,6 +20,7 @@
       <form id="operation">
         <label>Action<select id="choice"></select></label>
         <div id="fields"></div>
+        <label id="private" hidden>Credential to import<input type="password" id="secret" autocomplete="off" maxlength="65536" spellcheck="false"></label>
         <p id="instructions"></p>
         <button class="primary" id="submit">Review change</button>
       </form>
@@ -36,7 +37,6 @@
   <h2 id="review-title">Review change</h2>
   <p>Verify the target and fingerprints. The approval expires in two minutes.</p>
   <div id="review"></div>
-  <label id="private" hidden>Credential to import<input type="password" id="secret" autocomplete="off" maxlength="65536" spellcheck="false"></label>
   <p role="alert" id="error"></p>
   <div class="row"><button id="cancel">Cancel</button><button class="primary" id="apply">Approve with passkey</button></div>
 </dialog>
