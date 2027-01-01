@@ -21,7 +21,10 @@
     ["Games", "M5 5h14l3 13-3 2-5-5h-4l-5 5-3-2z M6 10h4m-2-2v4 M15 11h.2M18 9h.2"],
     ["Media", "M3 4h18v13H3z M8 21h8 M10 8l5 3-5 3z"],
     ["Requests", "M3 8h18v11H3z M3 8l4-4h10l4 4 M9 13h6m-3-3v6"],
+    ["Media app guide", "M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14 M5 9h4m-4 4h4m6-4h4m-4 4h4"],
     ["Media Management", "M3 5h18v6H3z M3 15h18v6H3z M6 8h.5M6 18h.5 M11 8h7m-7 10h7"],
+    ["Transfers", "M4 7h16m-4-4 4 4-4 4M20 17H4l4 4m-4-4 4-4"],
+    ["Maintenance", "M3 4h18v14H3z M6 12h3l2-5 3 8 2-3h2 M9 21h6"],
     ["Media tools", "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4"],
     ["Private media", "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"],
     ["Image libraries", "M2 7h15v14H2z M6 3h15v14 M5 17l4-5 5 5 M12 10h1"],
@@ -78,6 +81,125 @@
     node.prepend(svg);
   }
 
+  // These notes describe cards, never grant access or supply app URLs.
+  const mediaNotes = new Map([
+    ["Jellyfin", ["Watch movies and TV or play music",
+      "Start here to play something the household already has. Choose a library, pick a title and press Play. Jellyfin remembers where you stopped."]],
+    ["Plex", ["Stream your library with Plex",
+      "Use this if you prefer the Plex player on your TV or phone. The server needs to be linked to a Plex account first. Arbor sign-in alone won’t complete that step."]],
+    ["Audiobookshelf", ["Listen to audiobooks and podcasts",
+      "Choose a book by chapter or a podcast by episode. You can change the playback speed and resume where you left off."]],
+    ["Kavita", ["Read ebooks and comics",
+      "Open a book in the browser, turn pages and save your place. Use the reading controls to zoom in on a comic or adjust the text in an ebook."]],
+    ["Seerr", ["Request a movie or show",
+      "Use this when a title is missing from the library. Search for it and follow the request through approval. Online search needs a connection, and an approved request still needs a file before you can watch it."]],
+    ["Sonarr", ["Organize TV shows and episodes",
+      "Keeps episodes together by series and season. If a show skips from episode 3 to 5, check here to see whether episode 4 is missing or filed under the wrong name."]],
+    ["Radarr", ["Organize movies",
+      "Matches movie files to titles and release years. Use it to see which version of a film you have, where it lives and whether it meets your picture quality preferences."]],
+    ["Lidarr", ["Organize music by artist and album",
+      "Matches tracks to albums and artists. Open an album to check for missing songs or find tracks that landed under the wrong release."]],
+    ["Bazarr", ["Manage subtitles",
+      "Check which movies and episodes have subtitles in your language. It can match subtitle files to videos and adjust the timing if words appear too early or too late."]],
+    ["Prowlarr", ["Manage search sources",
+      "An indexer is a searchable catalog of available files. This tool keeps the list of catalogs and shares it with library managers. It doesn’t transfer the files itself."]],
+    ["qBittorrent", ["Check torrent transfers",
+      "A torrent transfers pieces of a file between computers. This queue shows progress and where each file will be saved. Transfers and sharing are disabled while isolated."]],
+    ["SABnzbd", ["Check Usenet transfers",
+      "Usenet stores files in parts on a server. This queue uses a list called an NZB to find the parts, check them and unpack the finished file. It needs a provider connection."]],
+    ["Tautulli", ["Check Plex playback and history",
+      "See what’s playing, which devices are streaming and whether the server is converting video during playback. Statistics appear once a Plex server is connected."]],
+    ["Tdarr", ["Convert video files",
+      "Use this to make video files easier to play on a device or reduce storage use. Check the conversion rules before starting a job because it can replace the original file."]],
+    ["Recyclarr", ["Keep quality rules consistent",
+      "Applies saved rules for resolution, sound and preferred releases to TV and movie managers. Review the rules before syncing because a sync can change which versions those tools prefer."]],
+    ["Whisparr", ["Organize the private video library",
+      "Manages adult videos in a separate library with its own access group. Check here for private titles and file locations. The household library stays separate."]],
+    ["Private queue", ["Check private torrent transfers",
+      "This second torrent client has its own download folder and access rules. Jobs here stay separate from the household queue. Transfers are disabled while isolated."]],
+    ["Hydrus Network", ["Tag and search images",
+      "Find pictures by combining tags, organize collections and compare duplicates. This opens a shared desktop. Close the browser tab when you’re done so the app stays open for others."]],
+  ]);
+  const guideHash = "#media-guide";
+  const guide = element("div");
+  guide.className = "arbor-guide";
+  const guideTopics = new Map([
+    ["Media", "Watch, listen or read"],
+    ["Requests", "Ask for a title"],
+    ["MediaAdmin", "Organize files"],
+    ["Transfers", "Search and transfer"],
+    ["Maintenance", "Check playback and quality"],
+    ["PrivateMedia", "Manage private media"],
+    ["Hydrus", "Browse and tag images"],
+  ]);
+  const guideHref = name => guideHash + "/" + encodeURIComponent(name.toLowerCase());
+
+  function guideBanner() {
+    const banner = link("", guideHash);
+    banner.className = "arbor-guide-banner";
+    decorate(banner, "Media app guide");
+    const text = element("span");
+    text.append(element("strong", "What am I looking at?"),
+      element("small", "Find the right app and learn what it does."));
+    banner.append(text, element("b", "Open guide →"));
+    return banner;
+  }
+
+  function buildGuide(groups) {
+    const back = link("← Media Management", mediaHash);
+    back.className = "arbor-back";
+    const heading = element("h1", "Media app guide");
+    heading.tabIndex = -1;
+    decorate(heading, "Media app guide");
+    guide.append(back, heading);
+    // Split the larger tools section by task, keeping the gateway's exact entries.
+    const topics = groups.flatMap(([key, title, entries]) => {
+      if (key !== "MediaAdmin") return [[key, title, entries]];
+      const organize = [], transfers = [], maintenance = [];
+      for (const app of entries) {
+        if (["Prowlarr", "qBittorrent", "SABnzbd"].includes(app.name)) transfers.push(app);
+        else if (["Tautulli", "Tdarr", "Recyclarr"].includes(app.name)) maintenance.push(app);
+        else organize.push(app);
+      }
+      return [[key, title, organize], ["Transfers", "Transfers", transfers],
+        ["Maintenance", "Maintenance", maintenance]].filter(([, , apps]) => apps.length);
+    });
+    const nav = element("nav");
+    nav.setAttribute("aria-label", "Jump to a topic");
+    if (topics.length > 1) guide.append(nav);
+    if (groups.some(([key]) => key !== "Hydrus")) {
+      const note = element("p");
+      note.className = "arbor-guide-note";
+      note.append(element("strong", "Downloads are off. "),
+        "You can browse what’s already on Arbor. Requesting a title or adding it to a queue won’t download it.");
+      guide.append(note);
+    }
+    for (const [key, title, entries] of topics) {
+      const topic = guideTopics.get(key);
+      const section = element("h2", topic);
+      section.tabIndex = -1;
+      section.dataset.route = guideHash + "/topic/" + key;
+      decorate(section, title);
+      nav.append(link(topic, section.dataset.route));
+      const grid = element("div");
+      grid.className = "arbor-guide-grid";
+      guide.append(section, grid);
+      for (const { name, href, description } of entries) {
+        const [purpose, explanation] = mediaNotes.get(name) || [description, ""];
+        const article = element("article");
+        article.tabIndex = -1;
+        article.dataset.route = guideHref(name);
+        article.dataset.name = name;
+        const label = element("h3", name);
+        decorate(label, name);
+        const links = element("footer");
+        links.append(link("Open " + name + " ↗", href), link("Back to apps", mediaHash));
+        article.append(label, element("strong", purpose), element("p", explanation), links);
+        grid.append(article);
+      }
+    }
+  }
+
   const account = element("details");
   account.id = "arbor-account";
   const summary = element("summary");
@@ -112,6 +234,7 @@
     portal.replaceChildren();
     home.replaceChildren();
     media.replaceChildren();
+    guide.replaceChildren();
   }
 
   async function signOut(switchUser) {
@@ -155,17 +278,25 @@
     }
   }
 
-  function showView(moveFocus = false) {
+  function showView(previous) {
     if (!home.isConnected) return;
-    const showMedia = media.isConnected && location.hash === mediaHash;
-    home.hidden = showMedia;
+    const route = location.hash;
+    const entry = Array.from(guide.querySelectorAll("[data-route]")).find(el => el.dataset.route === route);
+    const showGuide = guide.isConnected && (route === guideHash || !!entry);
+    const showMedia = media.isConnected && (route === mediaHash ||
+      (!showGuide && route.startsWith(guideHash + "/")));
+    home.hidden = showMedia || showGuide;
     media.hidden = !showMedia;
-    if (moveFocus) {
-      const target = showMedia ? media.querySelector("h1") : home.querySelector(`[href="${mediaHash}"]`);
-      target?.focus();
+    guide.hidden = !showGuide;
+    if (previous !== undefined || entry) {
+      const trigger = Array.from(media.querySelectorAll(".arbor-help")).find(el => el.hash === previous);
+      const target = showGuide ? entry || guide.querySelector("h1")
+        : showMedia ? trigger || media.querySelector("h1") : home.querySelector('[href="#media-management"]');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: entry?.tagName === "ARTICLE" || target === trigger ? "center" : "start" });
     }
   }
-  window.addEventListener("hashchange", () => showView(true));
+  window.addEventListener("hashchange", event => showView(new URL(event.oldURL).hash));
 
   function render(headers, signal) {
     // Fetch exposes raw UTF-8 header bytes as byte strings.
@@ -191,7 +322,8 @@
       const heading = element("h1", "Media Management");
       heading.tabIndex = -1;
       decorate(heading, "Media Management");
-      media.append(back, heading);
+      media.append(back, heading, guideBanner());
+      buildGuide(mediaGroups);
     }
     let apps = 0;
     function addGroup(view, key, title, entries) {
@@ -204,9 +336,19 @@
       for (const { name, description, href } of entries) {
         const card = link(name, href);
         decorate(card, name);
-        const detail = element("small", description);
+        const notes = view === media && mediaNotes.get(name);
+        const detail = element("small", notes ? notes[0] : description);
         card.append(detail);
-        grid.append(card);
+        if (notes) {
+          const tile = element("div");
+          tile.className = "arbor-media-card";
+          tile.dataset.name = name;
+          const help = link("?", guideHref(name));
+          help.className = "arbor-help";
+          help.setAttribute("aria-label", "What does " + name + " do?");
+          tile.append(card, help);
+          grid.append(tile);
+        } else grid.append(card);
         if (key === "Admin") actions.append(link(name, href));
         else apps++;
         if (key === "Grafana" && name === "Grafana") widget("stats", detail, signal);
@@ -230,7 +372,7 @@
     if (!apps) home.append(element("p",
       "Welcome to Arbor. Review your security settings and save recovery codes. Ask your administrator for app access, then sign in again."));
     portal.append(home);
-    if (mediaGroups.length) portal.append(media);
+    if (mediaGroups.length) portal.append(media, guide);
     showView();
     actions.append(element("p", "Sign out of individual apps first. Their sessions may stay open. On shared devices, use a fresh private window or browser profile for the next user."));
     for (const label of ["Switch account", "Sign out"]) {

@@ -91,12 +91,15 @@ async function test(browser) {
   assert.equal(await workspaces.isVisible(), false);
 
   for (const { title, names } of mediaGroups) {
-    const grid = portal.locator(`h2[data-name="${title}"] + div`);
-    assert.deepEqual(await grid.locator("a").evaluateAll(links => links.map(link => ({
-      name: link.dataset.name, href: link.href, description: link.querySelector("small").textContent,
-    }))), names.map(name => ({ name, href: mediaHref(name), description: "Open " + name })));
+    const grid = portal.locator(`h2[data-name="${title}"] + .arbor-card-grid`);
+    assert.deepEqual(await grid.locator("a[data-name]").evaluateAll(links => links.map(link => ({
+      name: link.dataset.name, href: link.href,
+    }))), names.map(name => ({ name, href: mediaHref(name) })));
+    for (const purpose of await grid.locator("small").allTextContents()) {
+      assert.ok(purpose.length > 10 && !purpose.startsWith("Open "));
+    }
   }
-  for (const [selector, expected] of [["h2", 11], [".arbor-card-grid > *", 39]]) {
+  for (const [selector, expected] of [["h2:not(.arbor-guide h2)", 11], [".arbor-card-grid > *", 39]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),
@@ -111,13 +114,13 @@ async function test(browser) {
     .evaluateAll(icons => icons.map(icon => getComputedStyle(icon).maskImage));
   assert.equal(new Set(masks).size, 4);
   assert.ok(masks.every(mask => mask.includes("data:image/svg+xml")));
-  const mediaGrid = portal.locator('h2[data-name="Media"] + div');
+  const mediaGrid = portal.locator('h2[data-name="Media"] + .arbor-card-grid');
   for (const [width, columns] of [[1350, 4], [375, 1]]) {
     await page.setViewportSize({ width, height: 720 });
     assert.ok(await portal.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await mediaGrid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), columns);
   }
-  const plex = portal.locator('[data-name="Plex"]');
+  const plex = mediaGrid.locator('a[data-name="Plex"]');
   await plex.focus();
   assert.notEqual(await plex.evaluate(el => getComputedStyle(el).outlineStyle), "none");
 
@@ -131,14 +134,79 @@ async function test(browser) {
   await back.click();
   await mediaLink.waitFor();
 
+  const guide = portal.locator(".arbor-guide");
+  const banner = portal.locator(".arbor-guide-banner");
+  const guideTitle = guide.getByRole("heading", { name: "Media app guide" });
+  const names = mediaGroups.flatMap(group => group.names);
+  const helpFor = name => portal.getByRole("link", { name: "What does " + name + " do?", exact: true });
+  const checkGuide = async allowed => {
+    await guideTitle.waitFor();
+    const entries = await guide.locator("article").evaluateAll(items => items.map(item => ({
+      name: item.querySelector("h3").textContent,
+      description: item.querySelector("p").textContent,
+      href: item.querySelector("a").href,
+    })));
+    assert.deepEqual(entries.map(item => item.name).sort(), [...allowed].sort());
+    for (const item of entries) {
+      assert.ok(item.description.length > 55);
+      assert.equal(item.href, mediaHref(item.name));
+    }
+  };
+  assert.equal(await portal.locator(".arbor-help").count(), names.length);
+  await mediaLink.click();
+  await mediaHeading.waitFor();
+  await banner.focus();
+  await page.keyboard.press("Enter");
+  await checkGuide(names);
+  assert.equal(new URL(page.url()).hash, "#media-guide");
+  assert.equal(await mediaHeading.isVisible(), false);
+  for (const width of [1350, 375, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.ok(await guide.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await guide.getByRole("link", { name: "Search and transfer" }).click();
+  await guide.locator('h2[data-name="Transfers"]:focus').waitFor();
+  await guide.getByText("← Media Management").click();
+  await mediaHeading.waitFor();
+  for (const name of names) {
+    const help = helpFor(name);
+    await help.focus();
+    await page.keyboard.press("Enter");
+    const entry = guide.locator("article:focus");
+    await entry.waitFor();
+    assert.equal(await entry.getAttribute("data-name"), name);
+    assert.equal(await entry.locator("a").first().getAttribute("href"), mediaHref(name));
+    if (name === "Private queue") {
+      await page.reload();
+      await entry.waitFor();
+      assert.equal(await entry.getAttribute("data-name"), name);
+    }
+    await entry.getByText("Back to apps").click();
+    await mediaHeading.waitFor();
+    assert.ok(await help.evaluate(el => el === document.activeElement));
+  }
+  await helpFor("Jellyfin").click();
+  await guideTitle.waitFor();
+  await page.goBack();
+  await mediaHeading.waitFor();
+  assert.ok(await helpFor("Jellyfin").evaluate(el => el === document.activeElement));
+
   // Every grant can open the subpage by itself, even without a Desktop card.
   for (const { key, title, names } of mediaGroups) {
     headers = { "X-Arbor-User": "akadmin", ["X-Arbor-" + key]: mediaHeaders["X-Arbor-" + key] };
     await page.goto(origin + "/?grant=" + key + "#media-management");
     await mediaHeading.waitFor();
     assert.deepEqual(await portal.getByRole("heading", { level: 2 }).allTextContents(), [title]);
-    assert.deepEqual(await portal.locator(".arbor-card-grid a").evaluateAll(links =>
+    assert.deepEqual(await portal.locator(".arbor-card-grid a[data-name]").evaluateAll(links =>
       links.map(link => link.dataset.name)), ["Media Management", ...names]);
+    await banner.click();
+    await checkGuide(names);
+    if (key !== "PrivateMedia") {
+      assert.equal(await portal.getByText(/Whisparr|Private queue/).count(), 0);
+      await page.goto(origin + "/?grant=" + key + "#media-guide/whisparr");
+      await mediaHeading.waitFor();
+      assert.equal(await guide.isVisible(), false);
+    } else await guide.getByText("← Media Management").click();
     await back.click();
     await mediaLink.waitFor();
     assert.equal(await workspaces.getByRole("link").count(), 1);
@@ -150,6 +218,12 @@ async function test(browser) {
   assert.equal(await portal.getByRole("heading", { level: 1 }).count(), 0);
   assert.equal(await mediaLink.count(), 0);
 
+  await page.goto(origin + "/?grant=Desktop#media-guide");
+  assert.equal(await guide.count(), 0);
+  assert.equal(await banner.count(), 0);
+  headers = adminHeaders;
+  await page.goto(origin + "/?grant=Admin#media-guide/whisparr");
+  await guide.locator('article[data-name="Whisparr"]:focus').waitFor();
   headers = { "X-Arbor-User": "<em>Alice</em>" };
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   assert.equal(await menu.textContent(), "");
