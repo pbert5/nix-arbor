@@ -6,6 +6,7 @@
   dashboards,
   homepageOnly ? false,
   webSSO ? false,
+  registryAdmin ? false,
 }:
 let
   inherit (snapshot)
@@ -15,11 +16,13 @@ let
     infrastructure
     ;
   central = host == services.auth.host;
+  registry = import ./registry-admin.nix;
   portal = import ./portal.nix {
     inherit
       lib
       snapshot
       dashboards
+      registryAdmin
       webSSO
       central
       pkgs
@@ -162,6 +165,7 @@ let
           '';
         };
       }
+      // lib.optionalAttrs (registryAdmin && name == "auth") registry.auth
       // lib.optionalAttrs gated protected
       // lib.optionalAttrs (name == "home") portal.locations
       // lib.optionalAttrs (name == "auth") (
@@ -232,7 +236,11 @@ in
         default = true;
         locations."/".return = 404;
       };
-      "${zone}" = if snapshot.homepages ? ${host} then home else tls // { locations."/".return = 404; };
+      "${zone}" =
+        if snapshot.homepages ? ${host} then
+          (home // { locations = home.locations // lib.optionalAttrs registryAdmin registry.home; })
+        else
+          tls // { locations."/".return = 404; };
       "home.${zone}" = tls // {
         locations."/".return = redirect zone;
       };

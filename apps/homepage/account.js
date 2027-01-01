@@ -35,6 +35,7 @@
     ["Security controls", "M12 2l9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6z M8 12l3 3 5-6"],
     ["Registry & coordination", "M3 4v16h18 M6 15l5-6 4 3 6-8 M16 4h5v5"],
     ["Authentik administration", "M3 10V7l9-5 9 5v3z M6 10v8m4-8v8m4-8v8m4-8v8 M4 18h16m-18 3h20"],
+    ["Manage Registry", "M12 3v18M4 6l8 5 8-5M4 14l8 5 8-5M2 4h4v4H2zM18 4h4v4h-4z"],
     ["Manage users", "M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M2 21v-2c0-7 14-7 14 0v2 M16 10h6m-3-3v6"],
     ["r640-0", "M3 3h18v7H3z M3 14h18v7H3z M6 6.5h.5m3 0h.5 M6 17.5h.5m3 0h.5"],
     ["CrowdSec", "M21 12a9 9 0 1 1-9-9 M17 12a5 5 0 1 1-5-5 M12 12l9-9m-4 0h4v4"],

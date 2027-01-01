@@ -1,0 +1,74 @@
+:root { color-scheme:dark; --mint:#83ebc2; --ink:#e6eff1; --dim:#a5b8bf; --line:#2e424b; --card:#121f28; --bg:#0c141b; --amber:#ffc27a }
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { background:var(--bg); color:var(--ink); margin:0; font:16px/1.5 system-ui,sans-serif }
+header, main { width:min(72rem,92%); margin:auto }
+header, footer, .row, .brand { display:flex; flex-wrap:wrap; align-items:center; gap:1rem }
+header { padding:1.25rem 0; border-bottom:1px solid var(--line); font-size:.95rem; color:var(--dim) }
+.brand { font-size:1.1rem; font-weight:650; gap:.6rem }
+svg { width:2rem }
+#operator { margin-left:auto }
+a { color:var(--mint); text-underline-offset:.3em; text-decoration:none }
+a:hover { text-decoration:underline }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:clamp(2.3rem,5vw,3.4rem); font-weight:580; letter-spacing:-.045em }
+h2 { font-weight:580; letter-spacing:-.02em }
+h3 { font-size:1.05rem; font-weight:600 }
+.row { justify-content:space-between }
+.title { margin:2rem 0 .4rem }
+p { color:var(--dim); max-width:72ch }
+#message, #error { color:var(--amber); margin-bottom:.85rem }
+p:empty, #links:empty { display:none }
+#summary { display:grid; grid-template-columns:2fr repeat(3,1fr); border:1px solid var(--line); border-radius:.9rem; background:linear-gradient(115deg,#18302f,var(--card) 62%); margin:1rem 0 2rem }
+#summary div { min-width:0; padding:1.1rem 1.4rem; border-inline-start:1px solid var(--line) }
+#summary div:first-child { border:none }
+small { display:block; font-size:.82rem; color:var(--dim) }
+strong { display:block; font-variant-numeric:tabular-nums; font-weight:560; font-size:1.45rem; margin-top:.2rem; overflow-wrap:anywhere }
+#summary div:first-child strong { color:var(--mint) }
+#workspace { display:grid; grid-template-columns:13rem minmax(0,1fr); gap:2.5rem }
+nav { display:flex; flex-direction:column; gap:.35rem }
+nav a { padding:.62rem 1rem; color:var(--dim); border-radius:.5rem }
+nav a[aria-current], nav a:hover { background:#183330; color:var(--mint); text-decoration:none }
+#hint { margin:.4rem 0 1.25rem }
+#links { display:grid; gap:.8rem; margin:1rem 0 }
+#links a, form, #output, dialog { border:1px solid var(--line); border-radius:.9rem; background:var(--card); padding:1.4rem }
+#links a:hover { border-color:var(--mint); text-decoration:none }
+#links a small { margin-top:.25rem }
+#fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1rem 0 }
+label { display:grid; gap:.4rem; font-size:.93rem; font-weight:550 }
+.wide { grid-column:1/-1 }
+button,select,input,textarea { font:inherit; color:inherit; background:var(--bg); padding:.7rem .9rem; border:1px solid #425865; border-radius:.5rem }
+select,input,textarea { width:100%; min-width:0; font-weight:400; font-size:1rem }
+button { cursor:pointer; background:#1a2d39; font-size:.94rem; font-weight:550 }
+button:hover { border-color:var(--mint) }
+button.primary { color:#0e2924; background:var(--mint); border-color:var(--mint) }
+button:disabled { cursor:wait; opacity:.6 }
+:focus-visible { outline:3px solid #9bc8ff; outline-offset:3px }
+#instructions { margin:1rem 0; font-size:.93rem }
+#output { margin-top:1.2rem }
+dl { margin:.9rem 0 0; font-size:.92rem }
+dl div { display:grid; grid-template-columns:minmax(7rem,28%) minmax(0,1fr); gap:.8rem; padding:.65rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+dt { color:var(--dim) }
+dd { margin:0 }
+pre,textarea { white-space:pre-wrap; overflow-wrap:anywhere; font: .89rem/1.55 ui-monospace,monospace; margin:0 }
+details { margin-top:.75rem }
+summary { cursor:pointer; color:var(--mint) }
+dialog { width:min(42rem,95%); color:inherit; padding:1.65rem }
+dialog::backdrop { background:#02080cbb }
+dialog .row, #private { margin-top:1rem }
+#review { max-height:45vh; overflow:auto }
+footer { margin:3rem 0; padding:1.5rem 0; font-size:.9rem; border-top:1px solid var(--line) }
+.verify { width:min(26rem,90%); margin:10vh auto }
+.verify p { margin:1rem 0 }
+@media(max-width:800px) {
+  #workspace { grid-template-columns:100%; gap:1.5rem }
+  nav { flex-direction:row; flex-wrap:wrap }
+  nav a { font-size:.88rem; padding:.45rem .65rem }
+  #summary { grid-template-columns:1fr 1fr; margin-bottom:1rem }
+  #summary div { padding:1rem }
+  #summary div:nth-child(3) { border:none }
+  #fields { grid-template-columns:1fr }
+  form, #output, dialog { padding:1rem }
+  dl div { display:block }
+  header span { display:none }
+}

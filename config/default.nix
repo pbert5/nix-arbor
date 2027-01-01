@@ -160,6 +160,7 @@ let
     ../apps/jenkins/jenkins.nix
   ];
   arborParticipant = [
+    ../apps/registry-admin
     inputs.arbor-registry.nixosModules.default
     # The Bao profile supplies its matching service contract exactly once.
     ({ machine, ... }: {

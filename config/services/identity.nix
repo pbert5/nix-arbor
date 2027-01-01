@@ -54,9 +54,9 @@ in
       tls_client_ca = "/var/lib/arbor-identity/ca.pem";
       allow_sign_up = true;
       auto_login = false;
-      role_attribute_path = "\"'Viewer'\"";
+      role_attribute_path = "\"arbor_web_admin == `true` && 'GrafanaAdmin' || 'Viewer'\"";
       role_attribute_strict = true;
-      allow_assign_grafana_admin = false;
+      allow_assign_grafana_admin = true;
     };
     # Grafana uses the default Go HTTP client for JWKS, independently of
     # tls_client_ca. Add only Arbor's public CA alongside the public roots.

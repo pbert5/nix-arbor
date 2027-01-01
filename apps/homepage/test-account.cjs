@@ -19,7 +19,7 @@ async function test(browser) {
     "X-Arbor-Grafana": cards("Grafana", "Registry", "Coordination", "Host metrics",
       "Service health", "Security controls", "Registry & coordination"),
     // Include one unknown host so a missing mapping on any real card duplicates the fallback.
-    "X-Arbor-Admin": cards("Authentik administration", "Manage users", "r640-0", "fixture-host"),
+    "X-Arbor-Admin": cards("Authentik administration", "Manage users", "Manage Registry", "r640-0", "fixture-host"),
   };
   let logout = 503;
   let session = 200;
@@ -59,7 +59,7 @@ async function test(browser) {
   assert.equal(await menu.evaluate(el => el.open), false);
 
   await portal.getByText("12 dashboards · 3 data sources").waitFor();
-  for (const [selector, expected] of [["h2", 5], [":scope > div > *", 18]]) {
+  for (const [selector, expected] of [["h2", 5], [":scope > div > *", 19]]) {
     const styles = await portal.locator(selector).evaluateAll(items => items.map(item => ({
       color: getComputedStyle(item).color,
       icon: item.querySelector("svg[aria-hidden=true] path")?.getAttribute("d"),

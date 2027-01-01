@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registry administration · Nix Arbor</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 30V7M16 20 6 13M16 24l10-7"/><circle cx="16" cy="5" r="3"/><circle cx="5" cy="11" r="3"/><circle cx="27" cy="15" r="3"/></svg>Nix Arbor</a>
+  <span>Administration</span><a id="operator" href="https://auth.arbor.home.arpa/if/user/settings">Account</a>
+</header>
+<main>
+  <div class="row title"><h1>Registry</h1><button id="refresh">Refresh</button></div>
+  <p role="status" id="message">Verifying your administrator session…</p>
+  <section id="summary" aria-label="Current state"></section>
+  <div id="workspace" hidden>
+    <nav aria-label="Registry workspaces"></nav>
+    <section>
+      <h2 id="heading"></h2><p id="hint"></p>
+      <div id="links"></div>
+      <form id="operation">
+        <label>Action<select id="choice"></select></label>
+        <div id="fields"></div>
+        <p id="instructions"></p>
+        <button class="primary" id="submit">Review change</button>
+      </form>
+      <section id="output" hidden>
+        <div class="row"><h3 id="caption" tabindex="-1"></h3><button id="copy">Copy result</button></div>
+        <div id="result"></div>
+      </section>
+    </section>
+  </div>
+  <footer><a href="https://grafana.arbor.home.arpa/arbor/registry">Registry monitoring ↗</a>
+    <a href="https://grafana.arbor.home.arpa/arbor/coordination">Coordination ↗</a></footer>
+</main>
+<dialog aria-labelledby="review-title">
+  <h2 id="review-title">Review change</h2>
+  <p>Verify the target and fingerprints. The approval expires in two minutes.</p>
+  <div id="review"></div>
+  <label id="private" hidden>Credential to import<input type="password" id="secret" autocomplete="off" maxlength="65536" spellcheck="false"></label>
+  <p role="alert" id="error"></p>
+  <div class="row"><button id="cancel">Cancel</button><button class="primary" id="apply">Approve with passkey</button></div>
+</dialog>
+<script src="admin.js"></script>
+</html>

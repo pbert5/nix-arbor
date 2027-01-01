@@ -155,6 +155,7 @@ in
       if secure then
         import ../../apps/nginx/identity-proxy.nix {
           inherit pkgs;
+          registryAdmin = (config.cluster.baoDelivery.enable or false) && webSSO && host == "r640-0";
           dashboards = inputs.arbor-observability.lib.dashboards;
           inherit
             lib
